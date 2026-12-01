@@ -1,0 +1,151 @@
+import { execFileSync } from "node:child_process";
+import { expect, test, type Page } from "@playwright/test";
+import { databaseUrl, servicesUrl } from "./support/env.mjs";
+
+// Drafts, autosave and illustration jobs at phone and desktop widths, against a local database,
+// PostgREST and stand-ins for Supabase Storage and OpenAI (see tests/e2e/support).
+
+const sketch = "tests/e2e/fixtures/sketch.png";
+const saved = "Draft saved to this browser.";
+
+type Control = { imageDelayMs?: number; failImages?: number; failPatches?: number; failUploads?: number };
+const steer = (page: Page, control: Control = {}) => page.request.post(`${servicesUrl}/__control`, { data: control });
+const serviceLog = async (page: Page) => (await page.request.get(`${servicesUrl}/__log`)).json() as Promise<string[]>;
+
+test.beforeEach(async ({ page }) => {
+  // Every test illustrates from the same address, so start each one with an unused daily quota.
+  execFileSync("psql", [databaseUrl, "-q", "-c", "delete from public.map_generation_usage"]);
+  await steer(page);
+});
+
+async function openStudio(page: Page) {
+  await page.goto("/create");
+  await expect(page.getByText("Restoring your saved draft")).toHaveCount(0);
+}
+
+async function uploadSketch(page: Page) {
+  await page.locator('input[type=file]:not([capture])').setInputFiles(sketch);
+  await expect(page.getByText(saved)).toBeVisible();
+}
+
+async function illustrate(page: Page) {
+  await page.getByRole("checkbox", { name: "I own or have the rights" }).check();
+  await page.getByRole("button", { name: "Illustrate sketch" }).click();
+}
+
+const finishedMap = (page: Page) => page.getByAltText("Finished illustrated map");
+// The studio's own alerts; Next.js also renders an empty route announcer with role="alert".
+const alerts = (page: Page) => page.locator("main [role=alert]");
+
+test("restores the draft after a reload without horizontal scrolling", async ({ page }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  await page.getByText("Rotate and crop").click();
+  await page.getByLabel("Frame shape").selectOption("portrait");
+  await page.getByLabel("Map style").selectOption("nautical-parchment");
+  await page.getByLabel("Map title (optional)").fill("The Reedwater Reach");
+  await page.getByLabel("Subtitle or dedication (optional)").fill("Drawn for Ada");
+  await page.getByLabel("Illustration directions (optional)").fill("Use blue only for water.");
+  await expect(page.getByText(saved)).toBeVisible();
+  await page.waitForTimeout(1200);
+
+  await page.reload();
+  await expect(page.getByText(saved)).toBeVisible();
+  await expect(page.getByText("sketch.png")).toBeVisible();
+  await expect(page.getByLabel("Map style")).toHaveValue("nautical-parchment");
+  await expect(page.getByLabel("Map title (optional)")).toHaveValue("The Reedwater Reach");
+  await expect(page.getByLabel("Subtitle or dedication (optional)")).toHaveValue("Drawn for Ada");
+  await expect(page.getByLabel("Illustration directions (optional)")).toHaveValue("Use blue only for water.");
+  await page.getByText("Rotate and crop").click();
+  await expect(page.getByLabel("Frame shape")).toHaveValue("portrait");
+  await expect(page.getByLabel("Prepared sketch")).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("keeps a change made just before the page reloads", async ({ page }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  await page.getByLabel("Map title (optional)").fill("Typed then reloaded");
+  await page.reload(); // Before the 600 ms autosave runs.
+  await expect(page.getByLabel("Map title (optional)")).toHaveValue("Typed then reloaded");
+});
+
+test("retries a save that failed", async ({ page }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  await steer(page, { failPatches: 1 });
+  await page.getByLabel("Map title (optional)").fill("Saved on retry");
+  await expect(page.getByText("Recent changes could not be saved. Retrying…")).toBeVisible();
+  await expect(page.getByText(saved)).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Map title (optional)")).toHaveValue("Saved on retry");
+});
+
+test("a sketch that could not be saved can be uploaded again", async ({ page }) => {
+  await openStudio(page);
+  await steer(page, { failUploads: 1 });
+  await page.locator('input[type=file]:not([capture])').setInputFiles(sketch);
+  await expect(alerts(page).filter({ hasText: "could not be saved" })).toBeVisible();
+  await page.getByRole("checkbox", { name: "I own or have the rights" }).check();
+  await expect(page.getByRole("button", { name: "Illustrate sketch" })).toBeDisabled();
+  await uploadSketch(page);
+  await expect(alerts(page).filter({ hasText: "could not be saved" })).toHaveCount(0);
+});
+
+test("a second tab stops saving after the first tab changes the draft", async ({ page, context }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  const other = await context.newPage();
+  await openStudio(other);
+  await expect(other.getByText("sketch.png")).toBeVisible();
+
+  await page.getByLabel("Map title (optional)").fill("From the first tab");
+  await page.waitForTimeout(1200);
+  await expect(page.getByText(saved)).toBeVisible();
+  await other.getByLabel("Illustration directions (optional)").fill("From the second tab");
+  await expect(alerts(other)).toHaveText("This draft changed in another tab. Reload to continue.");
+
+  await other.reload();
+  await expect(other.getByLabel("Map title (optional)")).toHaveValue("From the first tab");
+  await expect(other.getByLabel("Illustration directions (optional)")).toHaveValue("");
+});
+
+test("an illustration that failed can be tried again", async ({ page }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  await steer(page, { failImages: 1 });
+  await illustrate(page);
+  await expect(alerts(page)).toContainText("Image service declined the request (HTTP 500)", { timeout: 15_000 });
+  await page.getByRole("button", { name: "Illustrate sketch" }).click();
+  await expect(finishedMap(page)).toBeVisible({ timeout: 15_000 });
+  await expect(alerts(page)).toHaveCount(0);
+});
+
+test("a running illustration resumes after a reload, and an edit can be cancelled", async ({ page }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  await steer(page, { imageDelayMs: 6000 });
+  await illustrate(page);
+  await expect(page.getByText("Illustrating your map")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Cancel illustration" })).toBeVisible();
+  await expect(finishedMap(page)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Cancel illustration" })).toHaveCount(0);
+
+  await page.getByLabel("What should change?").fill("Rename Westhaven to Greywatch.");
+  await page.getByRole("button", { name: "Apply edit" }).click();
+  await page.getByRole("button", { name: "Cancel illustration" }).click();
+  await expect(page.getByText("Illustration cancelled.")).toBeVisible();
+  await expect.poll(() => serviceLog(page), { timeout: 10_000 }).toContain("openai /images/edits aborted");
+
+  await page.getByRole("checkbox", { name: "I checked the place names" }).check();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(finishedMap(page)).toBeVisible();
+  await expect(page.getByLabel("Illustration version").locator("option")).toHaveCount(1);
+  await expect(page.getByRole("checkbox", { name: "I checked the place names" })).toBeChecked();
+  const download = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download finished map" }).click()]);
+  expect(download[0].suggestedFilename()).toBe("sketch-v1-illustrated.jpg");
+});

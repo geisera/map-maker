@@ -8,14 +8,15 @@ import type { MapStyle } from "@/types/map";
 import { personalizationLimits, type Draft, type DraftSettings, type DraftVersion, type Personalization } from "@/lib/draft";
 import {
   assetUrl, cancelIllustration, createDraft, downloadUrl, encodeJpeg, fetchDraft, fetchGeneration, fetchSource,
-  prepareSource, requestIllustration, reviewLabels, saveDraft,
+  prepareSource, requestIllustration, reviewLabels, saveDraft, saveDraftOnExit,
 } from "@/lib/draft-client";
 
 import { centeredFrame, frameRatios, fullFrame as uncropped } from "@/lib/framing";
 
 type Framing = "custom" | keyof typeof frameRatios;
 type Edge = keyof typeof uncropped;
-type SaveState = "" | "saving" | "saved" | "failed";
+type SaveState = "" | "saving" | "saved" | "failed" | "conflict";
+const saveRetryMs = 3000;
 type RunningJob = { id: string; cancelling: boolean };
 const pollMs = 2500;
 
@@ -51,6 +52,9 @@ export function MapStudio() {
   const revision = useRef(0);
   const lastSaved = useRef("");
   const saveQueue = useRef(Promise.resolve());
+  const pending = useRef<{ projectId: string; style: MapStyle; settings: DraftSettings; next: string } | null>(null);
+  const [retry, setRetry] = useState(0);
+  const conflicted = useRef(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -136,10 +140,12 @@ export function MapStudio() {
   }, []);
 
   // Save framing, style, directions and personalization shortly after they change. Saves run one at a time.
+  // A failed save retries every few seconds; a conflict with another tab stops saving until reload.
   useEffect(() => {
-    if (!projectId || restoring) return;
+    if (!projectId || restoring || conflicted.current) return;
     const next = snapshot(style, settings);
-    if (next === lastSaved.current) return;
+    pending.current = next === lastSaved.current ? null : { projectId, style, settings, next };
+    if (!pending.current) return;
     const timer = setTimeout(() => {
       saveQueue.current = saveQueue.current.then(async () => {
         if (next === lastSaved.current) return;
@@ -148,15 +154,33 @@ export function MapStudio() {
           const draft = await saveDraft(projectId, revision.current, style, settings);
           revision.current = draft.revision;
           lastSaved.current = next;
+          if (pending.current?.next === next) pending.current = null;
           setSaveState("saved");
         } catch (err) {
-          setSaveState("failed");
-          setError(err instanceof Error && "status" in err && err.status === 409 ? err.message : copy.draft.saveFailed);
+          if (err instanceof Error && "status" in err && err.status === 409) {
+            conflicted.current = true;
+            pending.current = null;
+            setSaveState("conflict");
+            setError(err.message);
+          } else {
+            setSaveState("failed");
+            setTimeout(() => setRetry(count => count + 1), saveRetryMs);
+          }
         }
       });
     }, 600);
     return () => clearTimeout(timer);
-  }, [projectId, restoring, style, settings]);
+  }, [projectId, restoring, style, settings, retry]);
+
+  // Changes made just before the page closes are sent with a keepalive request.
+  useEffect(() => {
+    const flush = () => {
+      const unsaved = pending.current;
+      if (unsaved) saveDraftOnExit(unsaved.projectId, revision.current, unsaved.style, unsaved.settings);
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
 
   useEffect(() => {
     const sheet = canvas.current;
@@ -187,7 +211,7 @@ export function MapStudio() {
     try { bitmap = await createImageBitmap(file); }
     catch { setError("Could not open that image."); setBusy(false); return; }
     const initial: DraftSettings = { turns: 0, framing: "custom", crop: uncropped, directions, personalization: { title: "", subtitle: "" } };
-    setProjectId(""); setSaveState("");
+    setProjectId(""); setSaveState(""); conflicted.current = false; pending.current = null;
     setSourceUrl(URL.createObjectURL(file)); setShowOriginal(false); setFraming("custom");
     setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setTurns(0);
     setPersonalization(initial.personalization);
@@ -244,7 +268,7 @@ export function MapStudio() {
     try { await reviewLabels(target.id, labelsReviewed); }
     catch (err) {
       update(!labelsReviewed);
-      setError(err instanceof Error ? err.message : copy.draft.saveFailed);
+      setError(err instanceof Error ? err.message : copy.draft.reviewFailed);
     }
   }
 
@@ -287,7 +311,7 @@ export function MapStudio() {
         <label><span><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)}/> {copy.rights}</span></label>
         <button className="primary" disabled={!photo || !rights || !projectId} onClick={() => void illustrate("sketch")}>Illustrate sketch</button>
         <small>Illustrating sends your prepared sketch, title, subtitle and directions to OpenAI.</small>
-        {projectId && <small role="status">{saveState === "saving" ? copy.draft.saving : saveState === "saved" ? copy.draft.saved : ""}</small>}
+        {projectId && <small role="status">{saveState === "saving" ? copy.draft.saving : saveState === "saved" ? copy.draft.saved : saveState === "failed" ? copy.draft.saveFailed : ""}</small>}
       </fieldset>
       <section className="preview" aria-label="Map preview" onDragOver={e => e.preventDefault()} onDrop={e => {e.preventDefault(); void upload(e.dataTransfer.files[0]);}}>
         {photo && <nav aria-label="Compare images">

@@ -64,6 +64,14 @@ export async function saveDraft(id: string, revision: number, style: string, set
   })).draft;
 }
 
+// Fire-and-forget save while the page is closing. The browser finishes the request after unload.
+export function saveDraftOnExit(id: string, revision: number, style: string, settings: DraftSettings) {
+  void fetch(`/api/projects/${id}`, {
+    method: "PATCH", keepalive: true, headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ revision, style, settings }),
+  }).catch(() => undefined);
+}
+
 // Starts a background illustration job.
 export async function requestIllustration(request: {
   projectId: string; style: string; directions: string; rights: boolean;
