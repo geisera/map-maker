@@ -113,31 +113,3 @@ export async function renderTerrainStyle(
 
   return canvas.toDataURL("image/png");
 }
-
-export async function illustrateSketch(source: string, style: MapStyle, directions = "", rights = false, mode: "sketch" | "edit" = "sketch"): Promise<string> {
-  const image = await loadImage(source);
-  const canvas = document.createElement("canvas");
-  const scale = Math.min(1, 2048 / Math.max(image.width, image.height));
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Cannot prepare the sketch.");
-  ctx.fillStyle = "white";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("Cannot encode the sketch.")), "image/jpeg", 0.9));
-  const body = new FormData();
-  body.set("image", blob, "sketch.jpg");
-  body.set("style", style);
-  body.set("mode", mode);
-  body.set("rights", rights ? "confirmed" : "");
-  body.set("directions", directions.trim());
-  const response = await fetch("/api/illustrate", {method: "POST", body});
-  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Illustration failed.");
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Cannot open the illustration."));
-    response.blob().then(blob => reader.readAsDataURL(blob)).catch(reject);
-  });
-}

@@ -45,3 +45,14 @@ Added server-side rights recording and input/output moderation, renamed the ink 
 ## Storefront preview
 
 Landing, creation and gallery routes are separate. A keyboard-operable comparison and three original illustrative studies demonstrate the layout. Replace these placeholders with owner-approved generated examples and framed photographs. Pricing, verified print claims and Product offers are pending a configured catalogue.
+
+## Phase 3 · server draft restoration
+
+Added anonymous draft ownership and restoration. An httpOnly `mm_draft` cookie holds a random 256-bit token; Postgres stores only its SHA-256 hash in `map_projects.owner_session`. `owner_user` is reserved for Phase 6 ownership transfer. Migration `20261201233000_draft_restoration.sql` adds draft settings, an optimistic-concurrency revision, `map_assets`, `map_versions`, two service-role RPCs that write a project or version together with its asset, and the private `map-assets` bucket. Rights are now recorded on the draft rather than as a new project per generation.
+
+Routes: `GET/POST /api/projects` restores or starts a draft, `PATCH /api/projects/[id]` saves framing, style and directions against the current revision, `GET /api/assets/[id]` streams an owned image, `PATCH /api/generations/[id]` records label review, and `/api/illustrate` stores each moderated output as a version. Edits read the parent version from storage.
+
+Validated: production build, lint with no errors, 11 unit tests (settings validation, sanitizing, session filters, revision conflicts, asset ownership, upload cleanup, fail-closed configuration) and the three migrations applied to a local Postgres 16 with stubbed Supabase roles, including ownership and parent-version rejection.
+
+TODO(verify): apply the migration to the Supabase project, then check restore, reload during autosave, retry after a failed save and two-tab conflicts end to end against real PostgREST and Storage at 375 px and desktop widths. TODO(legal): draft retention period and deletion; no cleanup job exists yet. Remaining Phase 3 items: HEIC decode, cancellable jobs, personalization and download-mode enforcement.
+
