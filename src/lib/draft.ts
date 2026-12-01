@@ -18,6 +18,15 @@ export type Draft = {
   rightsConfirmed: boolean;
   sourceAssetId: string;
   versions: DraftVersion[];
+  runningGeneration: { id: string; mode: "sketch" | "edit" } | null;
+};
+
+export type GenerationState = {
+  id: string;
+  status: "running" | "succeeded" | "failed" | "cancelled";
+  mode: "sketch" | "edit";
+  error: string | null;
+  version: DraftVersion | null;
 };
 
 export const defaultSettings: DraftSettings = {
