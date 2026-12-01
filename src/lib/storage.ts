@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { defaultSettings, parseSettings, type Draft, type DraftSettings } from "./draft.ts";
+import { defaultSettings, parsePersonalization, parseSettings, type Draft, type DraftSettings, type DraftVersion, type GenerationState, type Personalization } from "./draft.ts";
 
 // Server-only access to Supabase Postgres (PostgREST) and private Storage with the service role.
 // Every query that reads or changes a draft filters by the hashed session that owns it.
@@ -9,6 +9,7 @@ const bucket = "map-assets";
 export class StorageUnavailable extends Error {}
 export class NotFound extends Error {}
 export class Conflict extends Error {}
+export class Busy extends Error {}
 
 function config() {
   const url = process.env.SUPABASE_URL;
@@ -35,6 +36,7 @@ async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     if (body?.code === "P0002") throw new NotFound();
+    if (body?.code === "MMBSY") throw new Busy();
     throw new StorageUnavailable(`Draft database returned HTTP ${response.status}`);
   }
   return response.status === 204 ? (undefined as T) : response.json();
@@ -69,9 +71,14 @@ const eq = (value: string) => `eq.${encodeURIComponent(value)}`;
 type ProjectRow = {
   id: string; title: string; style: string; settings: unknown; revision: number;
   rights_confirmed_at: string | null; source_asset_id: string | null;
-  map_versions: { id: string; asset_id: string; style: string; mode: "sketch" | "edit"; labels_reviewed: boolean }[];
+  map_versions: { id: string; asset_id: string; style: string; mode: "sketch" | "edit"; labels_reviewed: boolean; personalization: unknown }[];
+  map_generations?: { id: string; mode: "sketch" | "edit" }[];
 };
-const projectSelect = "id,title,style,settings,revision,rights_confirmed_at,source_asset_id,map_versions(id,asset_id,style,mode,labels_reviewed,created_at)";
+// Explicit foreign-key hints keep embeds unambiguous now that map_generations also links projects and versions.
+const projectSelect = "id,title,style,settings,revision,rights_confirmed_at,source_asset_id,"
+  + "map_versions!map_versions_project_id_fkey(id,asset_id,style,mode,labels_reviewed,personalization,created_at),"
+  + "map_generations!map_generations_project_id_fkey(id,mode,created_at)";
+const embedFilters = "&map_versions.order=created_at.asc&map_generations.status=eq.running&map_generations.order=created_at.desc&map_generations.limit=1";
 
 function toDraft(row: ProjectRow): Draft {
   return {
@@ -81,13 +88,15 @@ function toDraft(row: ProjectRow): Draft {
     sourceAssetId: row.source_asset_id ?? "",
     versions: (row.map_versions ?? []).map(version => ({
       id: version.id, assetId: version.asset_id, style: version.style, mode: version.mode, labelsReviewed: version.labels_reviewed,
+      personalization: parsePersonalization(version.personalization) ?? { title: "", subtitle: "" },
     })),
+    runningGeneration: row.map_generations?.[0] ? { id: row.map_generations[0].id, mode: row.map_generations[0].mode } : null,
   };
 }
 
 async function findProject(session: string, filter: string) {
   const rows = await rest<ProjectRow[]>(
-    `map_projects?select=${projectSelect}&owner_session=${eq(session)}&source_asset_id=not.is.null${filter}&map_versions.order=created_at.asc`,
+    `map_projects?select=${projectSelect}&owner_session=${eq(session)}&source_asset_id=not.is.null${filter}${embedFilters}`,
   );
   return rows[0] ? toDraft(rows[0]) : null;
 }
@@ -120,7 +129,7 @@ export async function createDraft(session: string, title: string, style: string,
 
 export async function updateDraft(session: string, id: string, revision: number, style: string, settings: DraftSettings) {
   const rows = await rest<ProjectRow[]>(
-    `map_projects?id=${eq(id)}&owner_session=${eq(session)}&revision=eq.${revision}&select=${projectSelect}&map_versions.order=created_at.asc`,
+    `map_projects?id=${eq(id)}&owner_session=${eq(session)}&revision=eq.${revision}&select=${projectSelect}${embedFilters}`,
     { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({
       style, settings, revision: revision + 1, updated_at: new Date().toISOString(),
     }) },
@@ -148,34 +157,17 @@ export async function ownedAsset(session: string, id: string) {
   return { object_key: rows[0].object_key, role: rows[0].role, title: rows[0].map_projects.title };
 }
 
+// Reads the stored image of a version so an edit can start from it.
 export async function versionAsset(session: string, projectId: string, versionId: string) {
-  await ownedDraft(session, projectId);
+  const draft = await ownedDraft(session, projectId);
+  const version = draft.versions.find(item => item.id === versionId);
+  if (!version) throw new NotFound();
   const rows = await rest<{ map_assets: { object_key: string } | null }[]>(
     `map_versions?id=${eq(versionId)}&project_id=${eq(projectId)}&select=map_assets(object_key)`,
   );
   const key = rows[0]?.map_assets?.object_key;
   if (!key) throw new NotFound();
-  return readObject(key);
-}
-
-export async function recordVersion(session: string, projectId: string, parent: string | null, style: string,
-  mode: "sketch" | "edit", directions: string, output: Uint8Array) {
-  const key = `drafts/${projectId}/output-${crypto.randomUUID()}.jpg`;
-  await putObject(key, output);
-  let id: string;
-  try {
-    id = await rest<string>("rpc/record_map_version", { method: "POST", body: JSON.stringify({
-      p_session: session, p_project: projectId, p_parent: parent, p_style: style, p_mode: mode, p_directions: directions,
-      p_object_key: key, p_byte_size: output.length, p_sha256: sha256(output),
-    }) });
-  } catch (error) {
-    await removeObject(key);
-    throw error;
-  }
-  const draft = await ownedDraft(session, projectId);
-  const version = draft.versions.find(item => item.id === id);
-  if (!version) throw new StorageUnavailable("Version was not recorded");
-  return version;
+  return { bytes: await readObject(key), personalization: version.personalization };
 }
 
 export async function setLabelsReviewed(session: string, versionId: string, labelsReviewed: boolean) {
@@ -188,8 +180,84 @@ export async function setLabelsReviewed(session: string, versionId: string, labe
   });
 }
 
+type GenerationRow = {
+  id: string; project_id: string; status: GenerationState["status"]; mode: "sketch" | "edit";
+  error: string | null; version_id: string | null; created_at: string;
+};
+const expiryMs = 6 * 60 * 1000;
+
+export async function startGeneration(session: string, projectId: string, job: {
+  mode: "sketch" | "edit"; style: string; directions: string; personalization: Personalization; prompt: string;
+  parentVersionId: string | null; input: Uint8Array | null;
+}) {
+  const key = job.input ? `drafts/${projectId}/input-${crypto.randomUUID()}.jpg` : null;
+  if (key && job.input) await putObject(key, job.input);
+  try {
+    return await rest<string>("rpc/start_map_generation", { method: "POST", body: JSON.stringify({
+      p_session: session, p_project: projectId, p_mode: job.mode, p_style: job.style, p_directions: job.directions,
+      p_personalization: job.personalization, p_prompt: job.prompt, p_parent: job.parentVersionId,
+      p_input_key: key, p_input_bytes: job.input?.length ?? null, p_input_sha256: job.input ? sha256(job.input) : null,
+    }) });
+  } catch (error) {
+    if (key) await removeObject(key);
+    throw error;
+  }
+}
+
+// The job as the owning session sees it. Jobs past the platform time limit are reported as failed.
+export async function generationState(session: string, id: string): Promise<GenerationState> {
+  const read = () => rest<GenerationRow[]>(
+    `map_generations?id=${eq(id)}&select=id,project_id,status,mode,error,version_id,created_at,map_projects!inner(owner_session)&map_projects.owner_session=${eq(session)}`,
+  );
+  let row = (await read())[0];
+  if (!row) throw new NotFound();
+  if (row.status === "running" && Date.now() - Date.parse(row.created_at) > expiryMs) {
+    await rest("rpc/expire_map_generations", { method: "POST", body: JSON.stringify({ p_project: row.project_id }) });
+    row = (await read())[0] ?? row;
+  }
+  let version: DraftVersion | null = null;
+  if (row.status === "succeeded" && row.version_id) {
+    version = (await ownedDraft(session, row.project_id)).versions.find(item => item.id === row.version_id) ?? null;
+  }
+  return { id: row.id, status: row.status, mode: row.mode, error: row.error, version };
+}
+
+export async function cancelGeneration(session: string, id: string) {
+  await rest<string>("rpc/cancel_map_generation", { method: "POST", body: JSON.stringify({ p_session: session, p_job: id }) });
+  return generationState(session, id);
+}
+
+// Worker-side calls. The worker already holds an id it created for an owned draft.
+export async function generationRunning(id: string) {
+  const rows = await rest<{ status: string }[]>(`map_generations?id=${eq(id)}&select=status`);
+  return rows[0]?.status === "running";
+}
+
+export async function completeGeneration(id: string, projectId: string, output: Uint8Array) {
+  const key = `drafts/${projectId}/output-${crypto.randomUUID()}.jpg`;
+  await putObject(key, output);
+  let version: string | null;
+  try {
+    version = await rest<string | null>("rpc/complete_map_generation", { method: "POST", body: JSON.stringify({
+      p_job: id, p_object_key: key, p_byte_size: output.length, p_sha256: sha256(output),
+    }) });
+  } catch (error) {
+    await removeObject(key);
+    throw error;
+  }
+  if (!version) await removeObject(key); // Cancelled or expired before the output was stored.
+  return version;
+}
+
+export async function failGeneration(id: string, message: string) {
+  await rest(`map_generations?id=${eq(id)}&status=eq.running`, { method: "PATCH", body: JSON.stringify({
+    status: "failed", error: message.slice(0, 300), finished_at: new Date().toISOString(),
+  }) });
+}
+
 export function draftFailure(error: unknown) {
   if (error instanceof NotFound) return Response.json({ error: "That draft could not be found. Upload your sketch again." }, { status: 404 });
+  if (error instanceof Busy) return Response.json({ error: "An illustration is already running for this draft." }, { status: 409 });
   if (error instanceof Conflict) return Response.json({ error: "This draft changed in another tab. Reload to continue." }, { status: 409 });
   return Response.json({ error: "Draft saving is temporarily unavailable. Try again shortly." }, { status: 503 });
 }

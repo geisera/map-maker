@@ -1,4 +1,4 @@
-import type { Draft, DraftSettings, DraftVersion } from "./draft";
+import type { Draft, DraftSettings, GenerationState, Personalization } from "./draft";
 import { maxAssetBytes } from "./draft";
 
 // Browser-side calls to the draft API. All images stay private behind /api/assets.
@@ -64,9 +64,10 @@ export async function saveDraft(id: string, revision: number, style: string, set
   })).draft;
 }
 
+// Starts a background illustration job.
 export async function requestIllustration(request: {
   projectId: string; style: string; directions: string; rights: boolean;
-  mode: "sketch" | "edit"; image?: Blob; versionId?: string;
+  mode: "sketch" | "edit"; image?: Blob; versionId?: string; personalization?: Personalization;
 }) {
   const body = new FormData();
   body.set("projectId", request.projectId);
@@ -74,13 +75,25 @@ export async function requestIllustration(request: {
   body.set("mode", request.mode);
   body.set("rights", request.rights ? "confirmed" : "");
   body.set("directions", request.directions.trim());
+  if (request.personalization) {
+    body.set("title", request.personalization.title);
+    body.set("subtitle", request.personalization.subtitle);
+  }
   if (request.image) body.set("image", request.image, "sketch.jpg");
   if (request.versionId) body.set("versionId", request.versionId);
-  return (await send<{ version: DraftVersion }>("/api/illustrate", { method: "POST", body })).version;
+  return (await send<{ generation: GenerationState }>("/api/generations", { method: "POST", body })).generation;
+}
+
+export async function fetchGeneration(id: string) {
+  return (await send<{ generation: GenerationState }>(`/api/generations/${id}`)).generation;
+}
+
+export async function cancelIllustration(id: string) {
+  return (await send<{ generation: GenerationState }>(`/api/generations/${id}/cancel`, { method: "POST" })).generation;
 }
 
 export function reviewLabels(versionId: string, labelsReviewed: boolean) {
-  return send<void>(`/api/generations/${versionId}`, {
+  return send<void>(`/api/versions/${versionId}`, {
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ labelsReviewed }),
   });
 }

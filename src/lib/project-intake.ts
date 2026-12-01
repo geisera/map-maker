@@ -1,5 +1,5 @@
 export async function moderate(key: string, jpeg: string, directions: string) {
-  const response = await fetch("https://api.openai.com/v1/moderations", {
+  const response = await fetch(`${process.env.OPENAI_BASE_URL || "https://api.openai.com/v1"}/moderations`, {
     method: "POST", signal: AbortSignal.timeout(12000),
     headers: {Authorization: `Bearer ${key}`, "Content-Type": "application/json"},
     body: JSON.stringify({model:"omni-moderation-latest", input:[
