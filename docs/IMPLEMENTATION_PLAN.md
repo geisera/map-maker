@@ -41,3 +41,7 @@ TODO(verify): owner-supplied showcase pairs and licensing, retail prices, SKU co
 ## Phase 1 implementation
 
 Added server-side rights recording and input/output moderation, renamed the ink style with legacy request compatibility, and linked policy stubs. Verified the Next.js production build and two intake unit tests. TODO(legal): owner review of all three policies. TODO(verify): end-to-end sandbox generation and owner-approved gallery assets.
+
+## Storefront preview
+
+Landing, creation and gallery routes are separate. A keyboard-operable comparison and three original illustrative studies demonstrate the layout. Replace these placeholders with owner-approved generated examples and framed photographs. Pricing, verified print claims and Product offers are pending a configured catalogue.
