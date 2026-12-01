@@ -13,15 +13,21 @@ export async function POST(request: Request) {
   if (form?.get("rights") !== "confirmed") return Response.json({error:copy.rightsRequired},{status:400});
   if (!(image instanceof Blob) || image.type !== "image/jpeg" || !image.size || image.size > 4_000_000 || typeof style !== "string" || !Object.hasOwn(treatments, style))
     return Response.json({error: "Choose a valid sketch and map style."}, {status: 400});
+  const mode = form?.get("mode") ?? "sketch";
   const directions = form?.get("directions") ?? "";
   if (typeof directions !== "string" || directions.length > 800)
     return Response.json({error: "Keep illustration directions under 801 characters."}, {status: 400});
+  if ((mode !== "sketch" && mode !== "edit") || (mode === "edit" && !directions.trim()))
+    return Response.json({error: "Enter instructions for the map edit."}, {status: 400});
+
   const edit = new FormData();
   edit.set("image", image, "sketch.jpg");
   edit.set("model", process.env.OPENAI_IMAGE_MODEL || "gpt-image-2");
   edit.set("quality", "high");
   edit.set("output_format", "jpeg");
-  edit.set("prompt", `Redraw this specific sketch as a finished illustrated fantasy atlas plate. Orient the lettering upright. Remove the table, page edges, shadows and camera perspective. Preserve every shoreline silhouette, road connection, settlement and mountain position relative to the upright drawing. Transcribe legible names exactly beside their features. Use only names or titles supplied in the sketch or the illustration directions. Give the main peak sculptural relief, develop existing woods and settlements into miniature illustrations and keep labels clear. Use a balanced border around the entire map. ${treatments[style as keyof typeof treatments]} Additional art direction: ${directions}`);
+  edit.set("prompt", mode === "edit"
+    ? `Edit this finished fantasy map. Apply only the requested changes. Preserve its framing, illustration style, layout, and all geography and labels that are unaffected by the edit. Requested changes: ${directions}`
+    : `Redraw this specific sketch as a finished illustrated fantasy atlas plate. Orient the lettering upright. Remove the table, page edges, shadows and camera perspective. Preserve every shoreline silhouette, road connection, settlement and mountain position relative to the upright drawing. Transcribe legible names exactly beside their features. Use only names or titles supplied in the sketch or the illustration directions. Give the main peak sculptural relief, develop existing woods and settlements into miniature illustrations and keep labels clear. Use a balanced border around the entire map. ${treatments[style as keyof typeof treatments]} Additional art direction: ${directions}`);
   try {
     const encoded = Buffer.from(await image.arrayBuffer());
     if (encoded.length < 3 || encoded.readUIntBE(0, 3) !== 0xffd8ff) return Response.json({error:copy.invalid},{status:400});

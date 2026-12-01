@@ -31,6 +31,7 @@ export function MapStudio() {
     ? centeredFrame(turns % 2 ? photo.height : photo.width, turns % 2 ? photo.width : photo.height, frameRatios[framing])
     : customCrop, [photo, framing, turns, customCrop]);
   const [style, setStyle] = useState<MapStyle>("loremaster-ink");
+  const [editDirections, setEditDirections] = useState("");
   const [directions, setDirections] = useState("");
   const [versions, setVersions] = useState<IllustrationVersion[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -74,22 +75,27 @@ export function MapStudio() {
       const bitmap = await createImageBitmap(file);
       setSourceUrl(URL.createObjectURL(file)); setShowOriginal(false); setFraming("custom");
       setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setTurns(0);
+      setEditDirections("");
       setVersions([]); setSelectedIndex(0); setFinished(false);
     } catch { setError("Could not open that image."); }
     finally { setBusy(false); }
   }
 
-  async function illustrate() {
-    if (!photo || !canvas.current || busy) return;
+  async function illustrate(source: string, mapStyle: MapStyle, instructions: string, mode: "sketch" | "edit") {
+    if (busy || !rights) return;
     setBusy(true); setError("");
     try {
-      const image = await illustrateSketch(canvas.current.toDataURL("image/png"), style, directions, rights);
-      setVersions(previous => [...previous, { image, style, labelsReviewed: false }]);
+      const image = await illustrateSketch(source, mapStyle, instructions, rights, mode);
+      setVersions(previous => [...previous, { image, style: mapStyle, labelsReviewed: false }]);
       setSelectedIndex(versions.length);
+      setEditDirections("");
       setShowOriginal(false);
       setFinished(true);
-    } catch (err) { setError(err instanceof Error ? err.message : "Could not illustrate this sketch."); }
-    finally { setBusy(false); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not finish the illustration.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return <main className="atelier">
@@ -124,7 +130,7 @@ export function MapStudio() {
         </select></label>
         <label>Illustration directions (optional)<textarea rows={3} maxLength={800} value={directions} onChange={e => setDirections(e.target.value)} placeholder="Use blue only for water."/></label>
         <label><span><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)}/> {copy.rights}</span></label>
-        <button className="primary" disabled={!photo || !rights} onClick={illustrate}>Illustrate sketch</button>
+        <button className="primary" disabled={!photo || !rights} onClick={() => { if (canvas.current) void illustrate(canvas.current.toDataURL("image/png"), style, directions, "sketch"); }}>Illustrate sketch</button>
         <small>Illustrating sends your prepared sketch and directions to OpenAI.</small>
       </fieldset>
       <section className="preview" aria-label="Map preview" onDragOver={e => e.preventDefault()} onDrop={e => {e.preventDefault(); void upload(e.dataTransfer.files[0]);}}>
@@ -138,7 +144,7 @@ export function MapStudio() {
         <canvas ref={canvas} hidden={!photo || finished || showOriginal} aria-label="Prepared sketch"/>
         {selected && finished && !showOriginal && <>
           <label>Illustration version
-            <select value={selectedIndex} onChange={e => setSelectedIndex(Number(e.target.value))}>
+            <select disabled={busy} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); }}>
               {versions.map((version, index) => <option key={index} value={index}>
                 Version {index + 1} · {version.style.replaceAll("-", " ")}
               </option>)}
@@ -146,6 +152,20 @@ export function MapStudio() {
           </label>
           <small>Versions stay in this tab until you reload or replace the sketch.</small>
           <Image src={result} alt="Finished illustrated map" unoptimized width={1536} height={1024}/>
+          <form onSubmit={event => {
+            event.preventDefault();
+            if (editDirections.trim()) void illustrate(selected.image, selected.style, editDirections, "edit");
+          }}>
+            <fieldset disabled={busy || !rights}>
+              <legend>Edit this map</legend>
+              <label>What should change?
+                <textarea rows={3} maxLength={800} value={editDirections}
+                  onChange={event => setEditDirections(event.target.value)}
+                  placeholder="Rename Westhaven to Greywatch." />
+              </label>
+              <button disabled={!editDirections.trim()}>Apply edit</button>
+            </fieldset>
+          </form>
           <label><input type="checkbox" checked={selected.labelsReviewed} onChange={e => {
             const labelsReviewed = e.target.checked;
             setVersions(previous => previous.map((version, index) =>
