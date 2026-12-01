@@ -17,8 +17,8 @@ import type { MapStyle } from "@/types/map";
 
 const styles: { id: MapStyle; name: string; note: string; swatches: string[] }[] = [
   {
-    id: "tolkien-ink",
-    name: "Tolkien Ink",
+    id: "loremaster-ink",
+    name: "Loremaster's Ink",
     note: "Fine-line classic",
     swatches: ["#6e735c", "#c5bd9f", "#e7dfc8"],
   },

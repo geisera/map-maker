@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { copy } from "@/content/copy";
 import Image from "next/image";
 import { Compass, Download, RotateCw, Upload } from "lucide-react";
 import { illustrateSketch } from "@/lib/terrainRenderer";
@@ -10,11 +11,12 @@ const uncropped = { top: 0, right: 0, bottom: 0, left: 0 };
 type Edge = keyof typeof uncropped;
 
 export function MapStudio() {
+  const [rights, setRights] = useState(false);
   const [photo, setPhoto] = useState<ImageBitmap | null>(null);
   const [name, setName] = useState("");
   const [turns, setTurns] = useState(0);
   const [crop, setCrop] = useState(uncropped);
-  const [style, setStyle] = useState<MapStyle>("tolkien-ink");
+  const [style, setStyle] = useState<MapStyle>("loremaster-ink");
   const [directions, setDirections] = useState("");
   const [result, setResult] = useState("");
   const [finished, setFinished] = useState(false);
@@ -51,7 +53,7 @@ export function MapStudio() {
     setBusy(true);
     try {
       const bitmap = await createImageBitmap(file);
-      setPhoto(bitmap); setName(file.name); setCrop(uncropped); setTurns(0);
+      setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setTurns(0);
       setResult(""); setFinished(false);
     } catch { setError("Could not open that image."); }
     finally { setBusy(false); }
@@ -61,7 +63,7 @@ export function MapStudio() {
     if (!photo || !canvas.current || busy) return;
     setBusy(true); setError("");
     try {
-      const image = await illustrateSketch(canvas.current.toDataURL("image/png"), style, directions);
+      const image = await illustrateSketch(canvas.current.toDataURL("image/png"), style, directions, rights);
       setResult(image); setFinished(true);
     } catch (err) { setError(err instanceof Error ? err.message : "Could not illustrate this sketch."); }
     finally { setBusy(false); }
@@ -87,10 +89,11 @@ export function MapStudio() {
           <button onClick={() => {setCrop(uncropped); setTurns(0); setFinished(false); setResult("");}}>Reset framing</button>
         </details>}
         <label>Map style<select value={style} onChange={e => setStyle(e.target.value as MapStyle)}>
-          <option value="tolkien-ink">Tolkien Ink</option><option value="nautical-parchment">Nautical Parchment</option><option value="vibrant-watercolor">Vibrant Watercolor</option>
+          <option value="loremaster-ink">Loremaster's Ink</option><option value="nautical-parchment">Nautical Parchment</option><option value="vibrant-watercolor">Vibrant Watercolor</option>
         </select></label>
         <label>Illustration directions (optional)<textarea rows={3} maxLength={800} value={directions} onChange={e => setDirections(e.target.value)} placeholder="Use blue only for water."/></label>
-        <button className="primary" disabled={!photo} onClick={illustrate}>Illustrate sketch</button>
+        <label><span><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)}/> {copy.rights}</span></label>
+        <button className="primary" disabled={!photo || !rights} onClick={illustrate}>Illustrate sketch</button>
         <small>Illustrating sends your prepared sketch and directions to OpenAI.</small>
       </fieldset>
       <section className="preview" aria-label="Map preview" onDragOver={e => e.preventDefault()} onDrop={e => {e.preventDefault(); void upload(e.dataTransfer.files[0]);}}>

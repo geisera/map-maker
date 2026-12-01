@@ -27,7 +27,7 @@ The typed schema lives in `src/types/map.ts`. A manifest is a `MapScene`:
 {
   schemaVersion: 1,
   title: string,
-  style: "tolkien-ink" | "nautical-parchment" | "vibrant-watercolor",
+  style: "loremaster-ink" | "nautical-parchment" | "vibrant-watercolor",
   sourceImage: string | null, // original image data URL
   sketchOpacity: number,      // 0–100
   items: MapItem[]

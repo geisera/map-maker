@@ -1,0 +1,1 @@
+Supply six to nine original sketches with permission to display each sketch, finished map and framed photograph. For the style comparison supply one identical sketch rendered in all three styles. Include alt text, credit and a rights record for each set. Only publish approved assets.

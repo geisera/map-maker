@@ -1,5 +1,5 @@
 export type MapStyle =
-  | "tolkien-ink"
+  | "loremaster-ink"
   | "nautical-parchment"
   | "vibrant-watercolor";
 

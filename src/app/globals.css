@@ -17,3 +17,6 @@ details label {text-transform:capitalize;font-weight:400;margin:10px 0}summary {
 .drop {min-height:340px;width:100%;justify-content:center;border:1px dashed #888f7e;background:#f6f3eb}
 nav {display:flex;gap:6px}[role=alert] {color:#882d21}
 @media(max-width:700px){.workbench{grid-template-columns:1fr}.drop{min-height:170px}}
+:root {accent-color:#344f40}
+:focus-visible {outline:3px solid #985323;outline-offset:3px}
+footer nav {gap:1rem;flex-wrap:wrap}footer a {color:#344f40}

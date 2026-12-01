@@ -4,7 +4,7 @@ const palettes: Record<
   MapStyle,
   { shadow: [number, number, number]; mid: [number, number, number]; light: [number, number, number] }
 > = {
-  "tolkien-ink": {
+  "loremaster-ink": {
     shadow: [67, 55, 39],
     mid: [156, 137, 103],
     light: [235, 224, 196],
@@ -114,7 +114,7 @@ export async function renderTerrainStyle(
   return canvas.toDataURL("image/png");
 }
 
-export async function illustrateSketch(source: string, style: MapStyle, directions = ""): Promise<string> {
+export async function illustrateSketch(source: string, style: MapStyle, directions = "", rights = false): Promise<string> {
   const image = await loadImage(source);
   const canvas = document.createElement("canvas");
   const scale = Math.min(1, 2048 / Math.max(image.width, image.height));
@@ -129,6 +129,7 @@ export async function illustrateSketch(source: string, style: MapStyle, directio
   const body = new FormData();
   body.set("image", blob, "sketch.jpg");
   body.set("style", style);
+  body.set("rights", rights ? "confirmed" : "");
   body.set("directions", directions.trim());
   const response = await fetch("/api/illustrate", {method: "POST", body});
   if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Illustration failed.");
