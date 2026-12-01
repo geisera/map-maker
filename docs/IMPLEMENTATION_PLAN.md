@@ -4,7 +4,7 @@
 
 The deployed codebase uses Next.js 16.4.6 App Router, React 19.3, TypeScript, lucide-react and global CSS. The active / page renders MapStudio. Uploaded sketches and edits live in React state. The browser fits the sketch within 2048 px, encodes JPEG and posts multipart data to /api/illustrate. That route calls OpenAI Images edits with OPENAI_API_KEY, OPENAI_IMAGE_MODEL (default gpt-image-2), high quality and JPEG output. No output dimensions are requested or validated. The older editor components and /api/map-edit remain in the tree. There are no tracked test suites or test scripts. No database, checkout or fulfilment integration exists.
 
-**Decision required before changing the app, per the brief.** Prodigi v4 marks an order Complete when all items have shipping notifications. This cannot trigger the requested delivered email or timeline entry truthfully. Option A: end automatic notifications at dispatch and link to tracking when available. Option B: integrate a carrier tracking service, track parcels individually, and mark delivered only after every parcel has a confirmed delivery event. Shipments without a tracking reference would need manual confirmation. Recommendation: A for initial release. No commerce code or live orders in this phase.
+**Approved decision.** Shipped is the final automatic customer status. Send tracking when supplied. For split orders, wait until every item ships before marking the whole order shipped.
 
 ## Integration contracts
 
@@ -37,3 +37,7 @@ Proposed packages: stripe for Checkout and signature verification; @supabase/sup
 Server secrets: OPENAI_API_KEY, SUPABASE_SERVICE_ROLE_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, PRODIGI_API_KEY, UPSCALE_API_TOKEN, RESEND_API_KEY, TURNSTILE_SECRET_KEY and worker invocation secret. Configure OPENAI_IMAGE_MODEL, Supabase URL and publishable key, private bucket names, PUBLIC_APP_URL, COMMERCE_MODE, verified sender, upscaler model/endpoint, Turnstile site key and authorized admin account IDs. Derive Prodigi host from an allowlisted mode and reject incompatible Stripe key modes. Only public client identifiers enter browser bundles. Keep preview/test data separate from production.
 
 TODO(verify): owner-supplied showcase pairs and licensing, retail prices, SKU coverage, destination-specific shipping times, frame mockups, bleed, paper descriptions, HEIC support, upscaler limits, callback behavior, real sandbox receipt and measured performance. TODO(legal): rights, privacy and retention, terms, refunds, reprints and promotional consent. Withhold unsupported marketing claims pending verification.
+
+## Phase 1 implementation
+
+Added server-side rights recording and input/output moderation, renamed the ink style with legacy request compatibility, and linked policy stubs. Verified the Next.js production build and two intake unit tests. TODO(legal): owner review of all three policies. TODO(verify): end-to-end sandbox generation and owner-approved gallery assets.

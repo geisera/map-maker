@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import type { LabelKind, MapEditCommand, MapStyle } from "@/types/map";
 
 const styleNames: Record<string, MapStyle> = {
-  "tolkien ink": "tolkien-ink",
+  "loremaster ink": "loremaster-ink",
   "aged nautical parchment": "nautical-parchment",
   "nautical parchment": "nautical-parchment",
   "vibrant watercolor": "vibrant-watercolor",
 };
 
 const styleLabels: Record<MapStyle, string> = {
-  "tolkien-ink": "Tolkien Ink",
+  "loremaster-ink": "Loremaster's Ink",
   "nautical-parchment": "Aged Nautical Parchment",
   "vibrant-watercolor": "Vibrant Watercolor",
 };
@@ -85,7 +85,7 @@ function isCommand(value: unknown): value is MapEditCommand {
     return typeof command.size === "number" && command.size >= 12 && command.size <= 36;
   }
   if (command.action === "set_style") {
-    return ["tolkien-ink", "nautical-parchment", "vibrant-watercolor"].includes(
+    return ["loremaster-ink", "nautical-parchment", "vibrant-watercolor"].includes(
       String(command.style),
     );
   }
@@ -109,7 +109,7 @@ async function parseWithOpenAI(prompt: string): Promise<MapEditCommand> {
         {
           role: "system",
           content:
-            "Translate the user's map-edit request into exactly one JSON command. Allowed commands: {action:'rename',from:string,to:string}; {action:'add',kind:'capital'|'town'|'region'|'water',text:string,direction?:'north'|'south'|'east'|'west'|'center'}; {action:'region_size',size:number}; {action:'set_style',style:'tolkien-ink'|'nautical-parchment'|'vibrant-watercolor'}; {action:'help'}. Style names: Tolkien Ink, Aged Nautical Parchment, Vibrant Watercolor. For anything else use help. No prose.",
+            "Translate the user's map-edit request into exactly one JSON command. Allowed commands: {action:'rename',from:string,to:string}; {action:'add',kind:'capital'|'town'|'region'|'water',text:string,direction?:'north'|'south'|'east'|'west'|'center'}; {action:'region_size',size:number}; {action:'set_style',style:'loremaster-ink'|'nautical-parchment'|'vibrant-watercolor'}; {action:'help'}. Style names: Loremaster's Ink, Aged Nautical Parchment, Vibrant Watercolor. For anything else use help. No prose.",
         },
         { role: "user", content: prompt },
       ],
