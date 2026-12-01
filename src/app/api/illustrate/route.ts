@@ -1,3 +1,4 @@
+import { reserveGeneration } from "@/lib/generation-limit";
 import { normalizeStyle, treatments } from "@/config/styles";
 import { moderate, recordRights } from "@/lib/project-intake";
 import { copy } from "@/content/copy";
@@ -24,6 +25,9 @@ export async function POST(request: Request) {
   try {
     const encoded = Buffer.from(await image.arrayBuffer());
     if (encoded.length < 3 || encoded.readUIntBE(0, 3) !== 0xffd8ff) return Response.json({error:copy.invalid},{status:400});
+    const allowed = await reserveGeneration(request).catch(() => null);
+    if (allowed === null) return Response.json({error: "Generation limits are temporarily unavailable. Try again later."}, {status: 503});
+    if (!allowed) return Response.json({error: "The daily illustration limit has been reached. Try again after midnight UTC."}, {status: 429});
     const accepted = await moderate(key, encoded.toString("base64"), directions);
     if (!accepted) return Response.json({error:copy.rejected},{status:422});
     const projectId = await recordRights(style);
