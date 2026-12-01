@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { copy } from "@/content/copy";
 import Image from "next/image";
-import { Compass, Download, RotateCw, Upload } from "lucide-react";
+import { Camera, Compass, Download, RotateCw, Upload } from "lucide-react";
 import { illustrateSketch } from "@/lib/terrainRenderer";
 import type { MapStyle } from "@/types/map";
 
-const uncropped = { top: 0, right: 0, bottom: 0, left: 0 };
+import { centeredFrame, frameRatios, fullFrame as uncropped } from "@/lib/framing";
+
+type Framing = "custom" | keyof typeof frameRatios;
 type Edge = keyof typeof uncropped;
 
 export function MapStudio() {
@@ -15,7 +17,13 @@ export function MapStudio() {
   const [photo, setPhoto] = useState<ImageBitmap | null>(null);
   const [name, setName] = useState("");
   const [turns, setTurns] = useState(0);
-  const [crop, setCrop] = useState(uncropped);
+  const [customCrop, setCrop] = useState(uncropped);
+  const [framing, setFraming] = useState<Framing>("custom");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [showOriginal, setShowOriginal] = useState(false);
+  const crop = useMemo(() => photo && framing !== "custom"
+    ? centeredFrame(turns % 2 ? photo.height : photo.width, turns % 2 ? photo.width : photo.height, frameRatios[framing])
+    : customCrop, [photo, framing, turns, customCrop]);
   const [style, setStyle] = useState<MapStyle>("loremaster-ink");
   const [directions, setDirections] = useState("");
   const [result, setResult] = useState("");
@@ -23,7 +31,9 @@ export function MapStudio() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl); }, [sourceUrl]);
   useEffect(() => () => photo?.close(), [photo]);
 
   useEffect(() => {
@@ -53,6 +63,7 @@ export function MapStudio() {
     setBusy(true);
     try {
       const bitmap = await createImageBitmap(file);
+      setSourceUrl(URL.createObjectURL(file)); setShowOriginal(false); setFraming("custom");
       setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setTurns(0);
       setResult(""); setFinished(false);
     } catch { setError("Could not open that image."); }
@@ -64,7 +75,7 @@ export function MapStudio() {
     setBusy(true); setError("");
     try {
       const image = await illustrateSketch(canvas.current.toDataURL("image/png"), style, directions, rights);
-      setResult(image); setFinished(true);
+      setShowOriginal(false); setResult(image); setFinished(true);
     } catch (err) { setError(err instanceof Error ? err.message : "Could not illustrate this sketch."); }
     finally { setBusy(false); }
   }
@@ -77,16 +88,24 @@ export function MapStudio() {
         <legend>Sketch and style</legend>
         <input hidden ref={picker} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
         <button onClick={() => picker.current?.click()}><Upload size={16}/>{photo ? "Replace sketch" : "Upload sketch"}</button>
+        <input hidden ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
+        <button onClick={() => camera.current?.click()}><Camera size={16}/> Take a photo</button>
         <small>{name || "PNG, JPG or WebP · up to 12 MB"}</small>
         {photo && <details><summary>Rotate and crop</summary>
-          <button onClick={() => {setTurns((turns + 1) % 4); setCrop({top:crop.left,right:crop.top,bottom:crop.right,left:crop.bottom}); setFinished(false); setResult("");}}><RotateCw size={16}/> Rotate 90°</button>
-          {(Object.keys(crop) as Edge[]).map(edge => <label key={edge}>{edge} trim · {crop[edge]}%
+          <button onClick={() => {setShowOriginal(false); setTurns((turns + 1) % 4); setCrop({top:customCrop.left,right:customCrop.top,bottom:customCrop.right,left:customCrop.bottom}); setFinished(false); setResult("");}}><RotateCw size={16}/> Rotate 90°</button>
+          <label>Frame shape<select value={framing} onChange={e => {
+            setFraming(e.target.value as Framing); setShowOriginal(false); setFinished(false); setResult("");
+          }}>
+            <option value="custom">Free trim</option><option value="square">Square (1:1)</option>
+            <option value="portrait">Portrait (2:3)</option><option value="landscape">Landscape (3:2)</option>
+          </select></label>
+          {framing === "custom" && (Object.keys(crop) as Edge[]).map(edge => <label key={edge}>{edge} trim · {crop[edge]}%
             <input type="range" min="0" max="90" value={crop[edge]} onChange={e => {
               const opposite = {left:"right",right:"left",top:"bottom",bottom:"top"} as const;
-              setCrop({...crop,[edge]:Math.min(Number(e.target.value), 95 - crop[opposite[edge]])}); setFinished(false); setResult("");
+              setShowOriginal(false); setCrop({...crop,[edge]:Math.min(Number(e.target.value), 95 - crop[opposite[edge]])}); setFinished(false); setResult("");
             }}/>
           </label>)}
-          <button onClick={() => {setCrop(uncropped); setTurns(0); setFinished(false); setResult("");}}>Reset framing</button>
+          <button onClick={() => {setFraming("custom"); setShowOriginal(false); setCrop(uncropped); setTurns(0); setFinished(false); setResult("");}}>Reset framing</button>
         </details>}
         <label>Map style<select value={style} onChange={e => setStyle(e.target.value as MapStyle)}>
           <option value="loremaster-ink">Loremaster's Ink</option><option value="nautical-parchment">Nautical Parchment</option><option value="vibrant-watercolor">Vibrant Watercolor</option>
@@ -97,10 +116,15 @@ export function MapStudio() {
         <small>Illustrating sends your prepared sketch and directions to OpenAI.</small>
       </fieldset>
       <section className="preview" aria-label="Map preview" onDragOver={e => e.preventDefault()} onDrop={e => {e.preventDefault(); void upload(e.dataTransfer.files[0]);}}>
-        {result && <nav aria-label="Compare images"><button aria-pressed={!finished} onClick={() => setFinished(false)}>Sketch</button><button aria-pressed={finished} onClick={() => setFinished(true)}>Finished map</button></nav>}
+        {photo && <nav aria-label="Compare images">
+          <button aria-pressed={showOriginal} onClick={() => setShowOriginal(true)}>Original photo</button>
+          <button aria-pressed={!showOriginal && !finished} onClick={() => { setShowOriginal(false); setFinished(false); }}>Prepared sketch</button>
+          {result && <button aria-pressed={!showOriginal && finished} onClick={() => { setShowOriginal(false); setFinished(true); }}>Finished map</button>}
+        </nav>}
+        {sourceUrl && showOriginal && <Image src={sourceUrl} alt="Original uploaded sketch" unoptimized width={photo?.width || 1} height={photo?.height || 1}/>}
         {!photo && <button className="drop" disabled={busy} onClick={() => picker.current?.click()}><Upload/> Drop your sketch here or browse</button>}
-        <canvas ref={canvas} hidden={!photo || finished} aria-label="Prepared sketch"/>
-        {result && finished && <Image src={result} alt="Finished illustrated map" unoptimized width={1536} height={1024}/>}
+        <canvas ref={canvas} hidden={!photo || finished || showOriginal} aria-label="Prepared sketch"/>
+        {result && finished && !showOriginal && <Image src={result} alt="Finished illustrated map" unoptimized width={1536} height={1024}/>}
         {result && <a className="download" href={result} download={name.replace(/\.[^.]+$/, "")+"-illustrated.jpg"}><Download size={16}/> Download finished map</a>}
         {busy && <p role="status">Preparing your map…</p>}
         {error && <p role="alert">{error}</p>}
