@@ -1,0 +1,44 @@
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+# Map Maker Atelier
+
+## Architecture
+
+The map uses two independent visual layers:
+
+1. **Raster terrain:** The original sketch and its styled terrain image are separate image layers. `src/lib/terrainRenderer.ts` transforms the source image in a browser canvas and returns a new raster data URL. `MapCanvas` displays these images independently; changing, moving, or deleting a label or landmark never redraws the terrain.
+2. **Vector scene graph:** Place labels and landmarks are HTML/SVG-rendered elements positioned over the raster layer. They remain individually selectable, editable, and draggable. Proof export deliberately flattens both layers only at download time.
+
+The local style renderer is isolated behind `renderTerrainStyle(imageDataUrl, style)`. It currently applies palette mapping, edge ink, grain, and a parchment wash. A future remote renderer can replace this function without changing the map editing model.
+
+## Scene-graph JSON schema
+
+The typed schema lives in `src/types/map.ts`. A manifest is a `MapScene`:
+
+```ts
+{
+  schemaVersion: 1,
+  title: string,
+  style: "tolkien-ink" | "nautical-parchment" | "vibrant-watercolor",
+  sourceImage: string | null, // original image data URL
+  sketchOpacity: number,      // 0–100
+  items: MapItem[]
+}
+```
+
+`MapItem` is a discriminated union. A place label has `type: "label"`, `kind: "capital" | "town" | "region" | "water"`, `text`, normalized `x` and `y` coordinates (0–100), and a font `size`. A landmark has `type: "landmark"`, `kind: "mountain" | "castle" | "port" | "forest"`, and normalized `x` and `y` coordinates. Each item has a stable `id`.
+
+## Local commands
+
+- `npm run dev` — start the local Next.js development server.
+- `npm run build` — type-check and create a production build.
+
+Map edits use `POST /api/map-edit`. Without `OPENAI_API_KEY`, deterministic local parsing handles common commands. With a key configured in `.env.local`, natural-language instructions are parsed through OpenAI; the key is only read by the server route. No external storage, checkout, authentication, or print API is connected.
