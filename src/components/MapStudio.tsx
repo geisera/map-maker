@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { copy } from "@/content/copy";
 import Image from "next/image";
-import { Camera, Compass, Download, RotateCw, Upload } from "lucide-react";
+import { Camera, Compass, Download, RotateCw, Upload, X } from "lucide-react";
 import type { MapStyle } from "@/types/map";
 import { personalizationLimits, type Draft, type DraftSettings, type DraftVersion, type Personalization } from "@/lib/draft";
 import {
-  assetUrl, createDraft, downloadUrl, encodeJpeg, fetchDraft, fetchSource,
+  assetUrl, cancelIllustration, createDraft, downloadUrl, encodeJpeg, fetchDraft, fetchGeneration, fetchSource,
   prepareSource, requestIllustration, reviewLabels, saveDraft,
 } from "@/lib/draft-client";
 
@@ -16,6 +16,8 @@ import { centeredFrame, frameRatios, fullFrame as uncropped } from "@/lib/framin
 type Framing = "custom" | keyof typeof frameRatios;
 type Edge = keyof typeof uncropped;
 type SaveState = "" | "saving" | "saved" | "failed";
+type RunningJob = { id: string; cancelling: boolean };
+const pollMs = 2500;
 
 const snapshot = (style: MapStyle, settings: DraftSettings) => JSON.stringify({ style, settings });
 
@@ -44,6 +46,8 @@ export function MapStudio() {
   const [error, setError] = useState("");
   const [projectId, setProjectId] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("");
+  const [job, setJob] = useState<RunningJob | null>(null);
+  const [notice, setNotice] = useState("");
   const revision = useRef(0);
   const lastSaved = useRef("");
   const saveQueue = useRef(Promise.resolve());
@@ -71,7 +75,42 @@ export function MapStudio() {
     setVersions(draft.versions);
     setSelectedIndex(Math.max(0, draft.versions.length - 1));
     setFinished(draft.versions.length > 0);
+    // An illustration that was still running when the page closed resumes here.
+    setJob(draft.runningGeneration ? { id: draft.runningGeneration.id, cancelling: false } : null);
   }
+
+  // Follow the running job until it succeeds, fails or is cancelled.
+  const jobId = job?.id;
+  useEffect(() => {
+    if (!jobId) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      try {
+        const state = await fetchGeneration(jobId);
+        if (stopped) return;
+        if (state.status === "running") { timer = setTimeout(check, pollMs); return; }
+        setJob(null);
+        if (state.status === "succeeded" && state.version) {
+          const version = state.version;
+          setVersions(previous => {
+            const next = previous.some(item => item.id === version.id) ? previous : [...previous, version];
+            setSelectedIndex(next.findIndex(item => item.id === version.id));
+            return next;
+          });
+          setEditDirections(""); setShowOriginal(false); setFinished(true);
+        } else if (state.status === "cancelled") {
+          setNotice(copy.draft.cancelled);
+        } else {
+          setError(state.error || copy.generationFailed);
+        }
+      } catch {
+        if (!stopped) timer = setTimeout(check, pollMs * 2);
+      }
+    };
+    timer = setTimeout(check, pollMs);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [jobId]);
 
   // Restore the latest draft owned by this browser.
   useEffect(() => {
@@ -138,8 +177,8 @@ export function MapStudio() {
   }, [photo, crop, turns]);
 
   async function upload(file?: File) {
-    if (!file || busy || restoring) return;
-    setError("");
+    if (!file || busy || restoring || job) return;
+    setError(""); setNotice("");
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 12 * 1024 * 1024) {
       setError("Choose a PNG, JPG or WebP file up to 12 MB."); return;
     }
@@ -168,23 +207,32 @@ export function MapStudio() {
   }
 
   async function illustrate(mode: "sketch" | "edit") {
-    if (busy || !rights || !projectId) return;
+    if (busy || job || !rights || !projectId) return;
     const sheet = canvas.current;
     if (mode === "sketch" && !sheet) return;
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setNotice("");
     try {
-      const version = mode === "sketch" && sheet
+      const started = mode === "sketch" && sheet
         ? await requestIllustration({ projectId, style, directions, personalization, rights, mode, image: await encodeJpeg(sheet) })
         : await requestIllustration({ projectId, style: selected.style, directions: editDirections, rights, mode, versionId: selected.id });
-      setVersions(previous => [...previous, version]);
-      setSelectedIndex(versions.length);
-      setEditDirections("");
-      setShowOriginal(false);
-      setFinished(true);
+      setJob({ id: started.id, cancelling: false });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not finish the illustration.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function cancel() {
+    if (!job || job.cancelling) return;
+    setJob({ ...job, cancelling: true });
+    try {
+      const state = await cancelIllustration(job.id);
+      // A job that finished first is picked up by the next status check.
+      if (state.status === "cancelled") { setJob(null); setNotice(copy.draft.cancelled); }
+    } catch (err) {
+      setJob({ ...job, cancelling: false });
+      setError(err instanceof Error ? err.message : copy.generationFailed);
     }
   }
 
@@ -200,7 +248,7 @@ export function MapStudio() {
     }
   }
 
-  const locked = busy || restoring;
+  const locked = busy || restoring || job !== null;
   return <main className="atelier">
     <header><Compass aria-hidden="true" /> Map Maker Atelier</header>
     <h1>Illustrate your map</h1>
@@ -252,7 +300,7 @@ export function MapStudio() {
         <canvas ref={canvas} hidden={!photo || finished || showOriginal} aria-label="Prepared sketch"/>
         {selected && finished && !showOriginal && <>
           <label>Illustration version
-            <select disabled={busy} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); }}>
+            <select disabled={locked} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); }}>
               {versions.map((version, index) => <option key={version.id} value={index}>
                 Version {index + 1} · {version.style.replaceAll("-", " ")}
               </option>)}
@@ -264,7 +312,7 @@ export function MapStudio() {
             event.preventDefault();
             if (editDirections.trim()) void illustrate("edit");
           }}>
-            <fieldset disabled={busy || !rights}>
+            <fieldset disabled={locked || !rights}>
               <legend>Edit this map</legend>
               <label>What should change?
                 <textarea rows={3} maxLength={800} value={editDirections}
@@ -279,6 +327,11 @@ export function MapStudio() {
         </>}
         {restoring && <p role="status">{copy.draft.restoring}</p>}
         {busy && <p role="status">Preparing your map…</p>}
+        {job && <div className="job">
+          <p role="status">{job.cancelling ? copy.draft.cancelling : copy.draft.illustrating}</p>
+          <button type="button" disabled={job.cancelling} onClick={() => void cancel()}><X size={16}/> {copy.draft.cancel}</button>
+        </div>}
+        {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
         {photo && !projectId && !busy && !restoring && <p role="alert">{copy.draft.unsaved}</p>}
       </section>

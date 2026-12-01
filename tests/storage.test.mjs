@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Conflict, createDraft, latestDraft, NotFound, ownedAsset, StorageUnavailable, updateDraft } from "../src/lib/storage.ts";
+import { Busy, Conflict, completeGeneration, createDraft, latestDraft, NotFound, ownedAsset, startGeneration, StorageUnavailable, updateDraft } from "../src/lib/storage.ts";
 import { defaultSettings } from "../src/lib/draft.ts";
 
 const session = "a".repeat(64);
@@ -9,6 +9,7 @@ const row = {
   settings: { ...defaultSettings, turns: 1 }, revision: 2, rights_confirmed_at: "2026-12-01T00:00:00Z",
   source_asset_id: "22222222-2222-4222-8222-222222222222",
   map_versions: [{ id: "33333333-3333-4333-8333-333333333333", asset_id: "44444444-4444-4444-8444-444444444444", style: "loremaster-ink", mode: "sketch", labels_reviewed: true, personalization: { title: "Reach", subtitle: "" } }],
+  map_generations: [{ id: "55555555-5555-4555-8555-555555555555", mode: "sketch" }],
 };
 
 function stubFetch(t, handler) {
@@ -27,10 +28,12 @@ test("restoring a draft filters by the owning session and maps versions", async 
   const draft = await latestDraft(session);
   assert.match(calls[0].url, new RegExp(`owner_session=eq\\.${session}`));
   assert.match(calls[0].url, /order=updated_at\.desc&limit=1/);
+  assert.match(calls[0].url, /map_generations\.status=eq\.running/);
   assert.equal(calls[0].init.headers.Authorization, "Bearer service-key");
   assert.deepEqual(draft, {
     id: row.id, title: row.title, style: row.style, settings: row.settings, revision: 2, rightsConfirmed: true,
     sourceAssetId: row.source_asset_id,
+    runningGeneration: { id: "55555555-5555-4555-8555-555555555555", mode: "sketch" },
     versions: [{ id: row.map_versions[0].id, assetId: row.map_versions[0].asset_id, style: "loremaster-ink", mode: "sketch", labelsReviewed: true, personalization: { title: "Reach", subtitle: "" } }],
   });
 });
@@ -66,4 +69,34 @@ test("a failed project insert removes the uploaded source object", async t => {
 test("missing configuration fails closed", async () => {
   delete process.env.SUPABASE_URL;
   await assert.rejects(latestDraft(session), StorageUnavailable);
+});
+
+const job = { mode: "sketch", style: "loremaster-ink", directions: "", personalization: { title: "", subtitle: "" }, prompt: "p", parentVersionId: null };
+
+test("a busy draft rejects a new job and removes its uploaded input", async t => {
+  const calls = stubFetch(t, url => url.includes("/rpc/start_map_generation")
+    ? Response.json({ code: "MMBSY", message: "generation already running" }, { status: 400 })
+    : new Response("{}", { status: 200 }));
+  await assert.rejects(startGeneration(session, row.id, { ...job, input: new Uint8Array([0xff, 0xd8, 0xff]) }), Busy);
+  const upload = calls.find(call => call.init.method === "POST" && call.url.includes("/input-"));
+  const removal = calls.find(call => call.init.method === "DELETE");
+  assert.ok(upload.url.endsWith(JSON.parse(removal.init.body).prefixes[0]));
+});
+
+test("edit jobs upload nothing and send the parent version", async t => {
+  const calls = stubFetch(t, () => Response.json("66666666-6666-4666-8666-666666666666"));
+  const id = await startGeneration(session, row.id, { ...job, mode: "edit", parentVersionId: row.map_versions[0].id, input: null });
+  assert.equal(id, "66666666-6666-4666-8666-666666666666");
+  assert.equal(calls.length, 1);
+  const body = JSON.parse(calls[0].init.body);
+  assert.equal(body.p_parent, row.map_versions[0].id);
+  assert.equal(body.p_input_key, null);
+});
+
+test("an output that arrives after cancellation is removed", async t => {
+  const calls = stubFetch(t, url => url.includes("/rpc/complete_map_generation") ? Response.json(null) : new Response("{}", { status: 200 }));
+  assert.equal(await completeGeneration("66666666-6666-4666-8666-666666666666", row.id, new Uint8Array([0xff, 0xd8, 0xff])), null);
+  const upload = calls.find(call => call.init.method === "POST" && call.url.includes("/output-"));
+  const removal = calls.find(call => call.init.method === "DELETE");
+  assert.ok(upload.url.endsWith(JSON.parse(removal.init.body).prefixes[0]));
 });
