@@ -12,6 +12,12 @@ import { centeredFrame, frameRatios, fullFrame as uncropped } from "@/lib/framin
 type Framing = "custom" | keyof typeof frameRatios;
 type Edge = keyof typeof uncropped;
 
+type IllustrationVersion = {
+  image: string;
+  style: MapStyle;
+  labelsReviewed: boolean;
+};
+
 export function MapStudio() {
   const [rights, setRights] = useState(false);
   const [photo, setPhoto] = useState<ImageBitmap | null>(null);
@@ -26,7 +32,10 @@ export function MapStudio() {
     : customCrop, [photo, framing, turns, customCrop]);
   const [style, setStyle] = useState<MapStyle>("loremaster-ink");
   const [directions, setDirections] = useState("");
-  const [result, setResult] = useState("");
+  const [versions, setVersions] = useState<IllustrationVersion[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const selected = versions[selectedIndex];
+  const result = selected?.image;
   const [finished, setFinished] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -65,7 +74,7 @@ export function MapStudio() {
       const bitmap = await createImageBitmap(file);
       setSourceUrl(URL.createObjectURL(file)); setShowOriginal(false); setFraming("custom");
       setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setTurns(0);
-      setResult(""); setFinished(false);
+      setVersions([]); setSelectedIndex(0); setFinished(false);
     } catch { setError("Could not open that image."); }
     finally { setBusy(false); }
   }
@@ -75,7 +84,10 @@ export function MapStudio() {
     setBusy(true); setError("");
     try {
       const image = await illustrateSketch(canvas.current.toDataURL("image/png"), style, directions, rights);
-      setShowOriginal(false); setResult(image); setFinished(true);
+      setVersions(previous => [...previous, { image, style, labelsReviewed: false }]);
+      setSelectedIndex(versions.length);
+      setShowOriginal(false);
+      setFinished(true);
     } catch (err) { setError(err instanceof Error ? err.message : "Could not illustrate this sketch."); }
     finally { setBusy(false); }
   }
@@ -92,9 +104,9 @@ export function MapStudio() {
         <button onClick={() => camera.current?.click()}><Camera size={16}/> Take a photo</button>
         <small>{name || "PNG, JPG or WebP · up to 12 MB"}</small>
         {photo && <details><summary>Rotate and crop</summary>
-          <button onClick={() => {setShowOriginal(false); setTurns((turns + 1) % 4); setCrop({top:customCrop.left,right:customCrop.top,bottom:customCrop.right,left:customCrop.bottom}); setFinished(false); setResult("");}}><RotateCw size={16}/> Rotate 90°</button>
+          <button onClick={() => {setShowOriginal(false); setTurns((turns + 1) % 4); setCrop({top:customCrop.left,right:customCrop.top,bottom:customCrop.right,left:customCrop.bottom}); setFinished(false);}}><RotateCw size={16}/> Rotate 90°</button>
           <label>Frame shape<select value={framing} onChange={e => {
-            setFraming(e.target.value as Framing); setShowOriginal(false); setFinished(false); setResult("");
+            setFraming(e.target.value as Framing); setShowOriginal(false); setFinished(false);
           }}>
             <option value="custom">Free trim</option><option value="square">Square (1:1)</option>
             <option value="portrait">Portrait (2:3)</option><option value="landscape">Landscape (3:2)</option>
@@ -102,10 +114,10 @@ export function MapStudio() {
           {framing === "custom" && (Object.keys(crop) as Edge[]).map(edge => <label key={edge}>{edge} trim · {crop[edge]}%
             <input type="range" min="0" max="90" value={crop[edge]} onChange={e => {
               const opposite = {left:"right",right:"left",top:"bottom",bottom:"top"} as const;
-              setShowOriginal(false); setCrop({...crop,[edge]:Math.min(Number(e.target.value), 95 - crop[opposite[edge]])}); setFinished(false); setResult("");
+              setShowOriginal(false); setCrop({...crop,[edge]:Math.min(Number(e.target.value), 95 - crop[opposite[edge]])}); setFinished(false);
             }}/>
           </label>)}
-          <button onClick={() => {setFraming("custom"); setShowOriginal(false); setCrop(uncropped); setTurns(0); setFinished(false); setResult("");}}>Reset framing</button>
+          <button onClick={() => {setFraming("custom"); setShowOriginal(false); setCrop(uncropped); setTurns(0); setFinished(false);}}>Reset framing</button>
         </details>}
         <label>Map style<select value={style} onChange={e => setStyle(e.target.value as MapStyle)}>
           <option value="loremaster-ink">Loremaster's Ink</option><option value="nautical-parchment">Nautical Parchment</option><option value="vibrant-watercolor">Vibrant Watercolor</option>
@@ -124,8 +136,24 @@ export function MapStudio() {
         {sourceUrl && showOriginal && <Image src={sourceUrl} alt="Original uploaded sketch" unoptimized width={photo?.width || 1} height={photo?.height || 1}/>}
         {!photo && <button className="drop" disabled={busy} onClick={() => picker.current?.click()}><Upload/> Drop your sketch here or browse</button>}
         <canvas ref={canvas} hidden={!photo || finished || showOriginal} aria-label="Prepared sketch"/>
-        {result && finished && !showOriginal && <Image src={result} alt="Finished illustrated map" unoptimized width={1536} height={1024}/>}
-        {result && <a className="download" href={result} download={name.replace(/\.[^.]+$/, "")+"-illustrated.jpg"}><Download size={16}/> Download finished map</a>}
+        {selected && finished && !showOriginal && <>
+          <label>Illustration version
+            <select value={selectedIndex} onChange={e => setSelectedIndex(Number(e.target.value))}>
+              {versions.map((version, index) => <option key={index} value={index}>
+                Version {index + 1} · {version.style.replaceAll("-", " ")}
+              </option>)}
+            </select>
+          </label>
+          <small>Versions stay in this tab until you reload or replace the sketch.</small>
+          <Image src={result} alt="Finished illustrated map" unoptimized width={1536} height={1024}/>
+          <label><input type="checkbox" checked={selected.labelsReviewed} onChange={e => {
+            const labelsReviewed = e.target.checked;
+            setVersions(previous => previous.map((version, index) =>
+              index === selectedIndex ? { ...version, labelsReviewed } : version
+            ));
+          }}/> I checked the place names against my sketch.</label>
+        </>}
+        {result && finished && !showOriginal && <a className="download" href={result} download={name.replace(/\.[^.]+$/, "")+`-v${selectedIndex + 1}-illustrated.jpg`}><Download size={16}/> Download finished map</a>}
         {busy && <p role="status">Preparing your map…</p>}
         {error && <p role="alert">{error}</p>}
       </section>
