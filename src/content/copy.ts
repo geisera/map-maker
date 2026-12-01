@@ -5,6 +5,15 @@ export const copy = {
   rejected: "This illustration could not pass content review. Try another sketch or revise your directions.",
   policies: {terms: "Terms", privacy: "Privacy", refunds: "Refunds and reprints"},
   pending: "TODO(legal) · This policy is awaiting review before print orders open.",
+  draft: {
+    restoring: "Restoring your saved draft…",
+    saving: "Saving draft…",
+    saved: "Draft saved to this browser.",
+    note: "Your draft and its versions are saved to this browser. Clearing cookies or switching devices starts a new draft.",
+    unsaved: "This sketch could not be saved, so it cannot be illustrated yet. Upload it again to retry.",
+    saveFailed: "Recent changes could not be saved. They will be retried with your next change.",
+    restoreFailed: "Your saved draft could not be restored. Upload your sketch to start again.",
+  },
 };
 
 export const storefront = {

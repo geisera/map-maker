@@ -4,19 +4,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { copy } from "@/content/copy";
 import Image from "next/image";
 import { Camera, Compass, Download, RotateCw, Upload } from "lucide-react";
-import { illustrateSketch } from "@/lib/terrainRenderer";
 import type { MapStyle } from "@/types/map";
+import type { Draft, DraftSettings, DraftVersion } from "@/lib/draft";
+import {
+  assetUrl, createDraft, downloadUrl, encodeJpeg, fetchDraft, fetchSource,
+  prepareSource, requestIllustration, reviewLabels, saveDraft,
+} from "@/lib/draft-client";
 
 import { centeredFrame, frameRatios, fullFrame as uncropped } from "@/lib/framing";
 
 type Framing = "custom" | keyof typeof frameRatios;
 type Edge = keyof typeof uncropped;
+type SaveState = "" | "saving" | "saved" | "failed";
 
-type IllustrationVersion = {
-  image: string;
-  style: MapStyle;
-  labelsReviewed: boolean;
-};
+const snapshot = (style: MapStyle, settings: DraftSettings) => JSON.stringify({ style, settings });
 
 export function MapStudio() {
   const [rights, setRights] = useState(false);
@@ -33,18 +34,87 @@ export function MapStudio() {
   const [style, setStyle] = useState<MapStyle>("loremaster-ink");
   const [editDirections, setEditDirections] = useState("");
   const [directions, setDirections] = useState("");
-  const [versions, setVersions] = useState<IllustrationVersion[]>([]);
+  const [versions, setVersions] = useState<DraftVersion[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const selected = versions[selectedIndex];
-  const result = selected?.image;
   const [finished, setFinished] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [restoring, setRestoring] = useState(true);
   const [error, setError] = useState("");
+  const [projectId, setProjectId] = useState("");
+  const [saveState, setSaveState] = useState<SaveState>("");
+  const revision = useRef(0);
+  const lastSaved = useRef("");
+  const saveQueue = useRef(Promise.resolve());
   const canvas = useRef<HTMLCanvasElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const settings = useMemo<DraftSettings>(() => ({ turns, framing, crop: customCrop, directions }), [turns, framing, customCrop, directions]);
   useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl); }, [sourceUrl]);
   useEffect(() => () => photo?.close(), [photo]);
+
+  function applyDraft(draft: Draft) {
+    const mapStyle = draft.style as MapStyle;
+    setProjectId(draft.id);
+    revision.current = draft.revision;
+    lastSaved.current = snapshot(mapStyle, draft.settings);
+    setName(draft.title);
+    setStyle(mapStyle);
+    setTurns(draft.settings.turns);
+    setFraming(draft.settings.framing);
+    setCrop(draft.settings.crop);
+    setDirections(draft.settings.directions);
+    setRights(draft.rightsConfirmed);
+    setVersions(draft.versions);
+    setSelectedIndex(Math.max(0, draft.versions.length - 1));
+    setFinished(draft.versions.length > 0);
+  }
+
+  // Restore the latest draft owned by this browser.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const draft = await fetchDraft();
+        if (!draft || cancelled) return;
+        const blob = await fetchSource(draft);
+        const bitmap = await createImageBitmap(blob);
+        if (cancelled) { bitmap.close(); return; }
+        setPhoto(bitmap);
+        setSourceUrl(URL.createObjectURL(blob));
+        applyDraft(draft);
+        setSaveState("saved");
+      } catch {
+        if (!cancelled) setError(copy.draft.restoreFailed);
+      } finally {
+        if (!cancelled) setRestoring(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Save framing, style and directions shortly after they change. Saves run one at a time.
+  useEffect(() => {
+    if (!projectId || restoring) return;
+    const next = snapshot(style, settings);
+    if (next === lastSaved.current) return;
+    const timer = setTimeout(() => {
+      saveQueue.current = saveQueue.current.then(async () => {
+        if (next === lastSaved.current) return;
+        setSaveState("saving");
+        try {
+          const draft = await saveDraft(projectId, revision.current, style, settings);
+          revision.current = draft.revision;
+          lastSaved.current = next;
+          setSaveState("saved");
+        } catch (err) {
+          setSaveState("failed");
+          setError(err instanceof Error && "status" in err && err.status === 409 ? err.message : copy.draft.saveFailed);
+        }
+      });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [projectId, restoring, style, settings]);
 
   useEffect(() => {
     const sheet = canvas.current;
@@ -65,28 +135,44 @@ export function MapStudio() {
   }, [photo, crop, turns]);
 
   async function upload(file?: File) {
-    if (!file || busy) return;
+    if (!file || busy || restoring) return;
     setError("");
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 12 * 1024 * 1024) {
       setError("Choose a PNG, JPG or WebP file up to 12 MB."); return;
     }
     setBusy(true);
+    let bitmap: ImageBitmap;
+    try { bitmap = await createImageBitmap(file); }
+    catch { setError("Could not open that image."); setBusy(false); return; }
+    const initial: DraftSettings = { turns: 0, framing: "custom", crop: uncropped, directions };
+    setProjectId(""); setSaveState("");
+    setSourceUrl(URL.createObjectURL(file)); setShowOriginal(false); setFraming("custom");
+    setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setTurns(0);
+    setEditDirections("");
+    setVersions([]); setSelectedIndex(0); setFinished(false);
     try {
-      const bitmap = await createImageBitmap(file);
-      setSourceUrl(URL.createObjectURL(file)); setShowOriginal(false); setFraming("custom");
-      setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setTurns(0);
-      setEditDirections("");
-      setVersions([]); setSelectedIndex(0); setFinished(false);
-    } catch { setError("Could not open that image."); }
-    finally { setBusy(false); }
+      const draft = await createDraft(await prepareSource(bitmap), file.name, style, initial);
+      revision.current = draft.revision;
+      lastSaved.current = snapshot(style, initial);
+      setProjectId(draft.id);
+      setSaveState("saved");
+    } catch {
+      // The persistent notice below explains that this sketch is unsaved.
+    } finally {
+      setBusy(false);
+    }
   }
 
-  async function illustrate(source: string, mapStyle: MapStyle, instructions: string, mode: "sketch" | "edit") {
-    if (busy || !rights) return;
+  async function illustrate(mode: "sketch" | "edit") {
+    if (busy || !rights || !projectId) return;
+    const sheet = canvas.current;
+    if (mode === "sketch" && !sheet) return;
     setBusy(true); setError("");
     try {
-      const image = await illustrateSketch(source, mapStyle, instructions, rights, mode);
-      setVersions(previous => [...previous, { image, style: mapStyle, labelsReviewed: false }]);
+      const version = mode === "sketch" && sheet
+        ? await requestIllustration({ projectId, style, directions, rights, mode, image: await encodeJpeg(sheet) })
+        : await requestIllustration({ projectId, style: selected.style, directions: editDirections, rights, mode, versionId: selected.id });
+      setVersions(previous => [...previous, version]);
       setSelectedIndex(versions.length);
       setEditDirections("");
       setShowOriginal(false);
@@ -98,11 +184,24 @@ export function MapStudio() {
     }
   }
 
+  async function markReviewed(labelsReviewed: boolean) {
+    const target = selected;
+    const update = (value: boolean) => setVersions(previous => previous.map(version =>
+      version.id === target.id ? { ...version, labelsReviewed: value } : version));
+    update(labelsReviewed);
+    try { await reviewLabels(target.id, labelsReviewed); }
+    catch (err) {
+      update(!labelsReviewed);
+      setError(err instanceof Error ? err.message : copy.draft.saveFailed);
+    }
+  }
+
+  const locked = busy || restoring;
   return <main className="atelier">
     <header><Compass aria-hidden="true" /> Map Maker Atelier</header>
     <h1>Illustrate your map</h1>
     <div className="workbench">
-      <fieldset disabled={busy}>
+      <fieldset disabled={locked}>
         <legend>Sketch and style</legend>
         <input hidden ref={picker} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
         <button onClick={() => picker.current?.click()}><Upload size={16}/>{photo ? "Replace sketch" : "Upload sketch"}</button>
@@ -126,35 +225,36 @@ export function MapStudio() {
           <button onClick={() => {setFraming("custom"); setShowOriginal(false); setCrop(uncropped); setTurns(0); setFinished(false);}}>Reset framing</button>
         </details>}
         <label>Map style<select value={style} onChange={e => setStyle(e.target.value as MapStyle)}>
-          <option value="loremaster-ink">Loremaster's Ink</option><option value="nautical-parchment">Nautical Parchment</option><option value="vibrant-watercolor">Vibrant Watercolor</option>
+          <option value="loremaster-ink">Loremaster&apos;s Ink</option><option value="nautical-parchment">Nautical Parchment</option><option value="vibrant-watercolor">Vibrant Watercolor</option>
         </select></label>
         <label>Illustration directions (optional)<textarea rows={3} maxLength={800} value={directions} onChange={e => setDirections(e.target.value)} placeholder="Use blue only for water."/></label>
         <label><span><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)}/> {copy.rights}</span></label>
-        <button className="primary" disabled={!photo || !rights} onClick={() => { if (canvas.current) void illustrate(canvas.current.toDataURL("image/png"), style, directions, "sketch"); }}>Illustrate sketch</button>
+        <button className="primary" disabled={!photo || !rights || !projectId} onClick={() => void illustrate("sketch")}>Illustrate sketch</button>
         <small>Illustrating sends your prepared sketch and directions to OpenAI.</small>
+        {projectId && <small role="status">{saveState === "saving" ? copy.draft.saving : saveState === "saved" ? copy.draft.saved : ""}</small>}
       </fieldset>
       <section className="preview" aria-label="Map preview" onDragOver={e => e.preventDefault()} onDrop={e => {e.preventDefault(); void upload(e.dataTransfer.files[0]);}}>
         {photo && <nav aria-label="Compare images">
           <button aria-pressed={showOriginal} onClick={() => setShowOriginal(true)}>Original photo</button>
           <button aria-pressed={!showOriginal && !finished} onClick={() => { setShowOriginal(false); setFinished(false); }}>Prepared sketch</button>
-          {result && <button aria-pressed={!showOriginal && finished} onClick={() => { setShowOriginal(false); setFinished(true); }}>Finished map</button>}
+          {selected && <button aria-pressed={!showOriginal && finished} onClick={() => { setShowOriginal(false); setFinished(true); }}>Finished map</button>}
         </nav>}
         {sourceUrl && showOriginal && <Image src={sourceUrl} alt="Original uploaded sketch" unoptimized width={photo?.width || 1} height={photo?.height || 1}/>}
-        {!photo && <button className="drop" disabled={busy} onClick={() => picker.current?.click()}><Upload/> Drop your sketch here or browse</button>}
+        {!photo && !restoring && <button className="drop" disabled={busy} onClick={() => picker.current?.click()}><Upload/> Drop your sketch here or browse</button>}
         <canvas ref={canvas} hidden={!photo || finished || showOriginal} aria-label="Prepared sketch"/>
         {selected && finished && !showOriginal && <>
           <label>Illustration version
             <select disabled={busy} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); }}>
-              {versions.map((version, index) => <option key={index} value={index}>
+              {versions.map((version, index) => <option key={version.id} value={index}>
                 Version {index + 1} · {version.style.replaceAll("-", " ")}
               </option>)}
             </select>
           </label>
-          <small>Versions stay in this tab until you reload or replace the sketch.</small>
-          <Image src={result} alt="Finished illustrated map" unoptimized width={1536} height={1024}/>
+          <small>{copy.draft.note}</small>
+          <Image src={assetUrl(selected.assetId)} alt="Finished illustrated map" unoptimized width={1536} height={1024}/>
           <form onSubmit={event => {
             event.preventDefault();
-            if (editDirections.trim()) void illustrate(selected.image, selected.style, editDirections, "edit");
+            if (editDirections.trim()) void illustrate("edit");
           }}>
             <fieldset disabled={busy || !rights}>
               <legend>Edit this map</legend>
@@ -166,16 +266,13 @@ export function MapStudio() {
               <button disabled={!editDirections.trim()}>Apply edit</button>
             </fieldset>
           </form>
-          <label><input type="checkbox" checked={selected.labelsReviewed} onChange={e => {
-            const labelsReviewed = e.target.checked;
-            setVersions(previous => previous.map((version, index) =>
-              index === selectedIndex ? { ...version, labelsReviewed } : version
-            ));
-          }}/> I checked the place names against my sketch.</label>
+          <label><input type="checkbox" checked={selected.labelsReviewed} onChange={e => void markReviewed(e.target.checked)}/> I checked the place names against my sketch.</label>
+          <a className="download" href={downloadUrl(selected.assetId, `v${selectedIndex + 1}`)} download><Download size={16}/> Download finished map</a>
         </>}
-        {result && finished && !showOriginal && <a className="download" href={result} download={name.replace(/\.[^.]+$/, "")+`-v${selectedIndex + 1}-illustrated.jpg`}><Download size={16}/> Download finished map</a>}
+        {restoring && <p role="status">{copy.draft.restoring}</p>}
         {busy && <p role="status">Preparing your map…</p>}
         {error && <p role="alert">{error}</p>}
+        {photo && !projectId && !busy && !restoring && <p role="alert">{copy.draft.unsaved}</p>}
       </section>
     </div>
   </main>;

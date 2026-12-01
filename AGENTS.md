@@ -40,5 +40,6 @@ The typed schema lives in `src/types/map.ts`. A manifest is a `MapScene`:
 
 - `npm run dev` — start the local Next.js development server.
 - `npm run build` — type-check and create a production build.
+- `npm test` — run the Node unit tests in `tests/`.
 
-Map edits use `POST /api/map-edit`. Without `OPENAI_API_KEY`, deterministic local parsing handles common commands. With a key configured in `.env.local`, natural-language instructions are parsed through OpenAI; the key is only read by the server route. No external storage, checkout, authentication, or print API is connected.
+Map edits use `POST /api/map-edit`. Without `OPENAI_API_KEY`, deterministic local parsing handles common commands. With a key configured in `.env.local`, natural-language instructions are parsed through OpenAI; the key is only read by the server route. Drafts are stored in Supabase Postgres and the private `map-assets` Storage bucket, owned by an anonymous httpOnly session cookie (`src/lib/session.ts`, `src/lib/storage.ts`). No checkout, account authentication, or print API is connected.

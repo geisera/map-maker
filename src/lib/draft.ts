@@ -1,0 +1,62 @@
+// Pure draft validation shared by the API routes and tests. Keep this module free of imports.
+
+export const maxAssetBytes = 4_000_000;
+export const framings = ["custom", "square", "portrait", "landscape"] as const;
+export type DraftFraming = typeof framings[number];
+export type DraftCrop = { top: number; right: number; bottom: number; left: number };
+export type DraftSettings = { turns: number; framing: DraftFraming; crop: DraftCrop; directions: string };
+
+export type DraftVersion = { id: string; assetId: string; style: string; mode: "sketch" | "edit"; labelsReviewed: boolean };
+export type Draft = {
+  id: string;
+  title: string;
+  style: string;
+  settings: DraftSettings;
+  revision: number;
+  rightsConfirmed: boolean;
+  sourceAssetId: string;
+  versions: DraftVersion[];
+};
+
+export const defaultSettings: DraftSettings = {
+  turns: 0, framing: "custom", crop: { top: 0, right: 0, bottom: 0, left: 0 }, directions: "",
+};
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && uuidPattern.test(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function trim(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 90 ? value : null;
+}
+
+export function parseSettings(value: unknown): DraftSettings | null {
+  if (!isRecord(value) || !isRecord(value.crop)) return null;
+  const { turns, framing, directions } = value;
+  if (!Number.isInteger(turns) || (turns as number) < 0 || (turns as number) > 3) return null;
+  if (typeof framing !== "string" || !(framings as readonly string[]).includes(framing)) return null;
+  if (typeof directions !== "string" || directions.length > 800) return null;
+  const crop = { top: trim(value.crop.top), right: trim(value.crop.right), bottom: trim(value.crop.bottom), left: trim(value.crop.left) };
+  if (crop.top === null || crop.right === null || crop.bottom === null || crop.left === null) return null;
+  if (crop.left + crop.right > 95 || crop.top + crop.bottom > 95) return null;
+  return { turns: turns as number, framing: framing as DraftFraming, crop: crop as DraftCrop, directions };
+}
+
+export function parseTitle(value: unknown) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200);
+}
+
+export function isJpeg(bytes: Uint8Array) {
+  return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+}
+
+export function downloadName(title: string, suffix: string) {
+  const base = title.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "map";
+  return `${base}-${suffix}.jpg`;
+}
