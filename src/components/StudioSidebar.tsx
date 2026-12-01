@@ -176,7 +176,7 @@ export function StudioSidebar({
 
       <button type="button" className="convert-button" disabled={!sketchUrl || converting || locked} onClick={onConvert}>
         {converting ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}
-        {converting ? "Styling your terrain…" : "Convert sketch"}
+        {converting ? "Preparing your map…" : "Illustrate sketch"}
         {!converting && <span className="convert-arrow">→</span>}
       </button>
 
@@ -202,7 +202,7 @@ export function StudioSidebar({
         <div className="layer-row"><span className="layer-swatch terrain-swatch" /><span>Terrain illustration</span><span className="layer-eye">●</span></div>
         <div className="layer-row"><span className="layer-swatch vector-swatch" /><span>Labels &amp; markers</span><span className="layer-eye">●</span></div>
       </div>
-      <div className="sidebar-bottom-note"><span className="local-dot" /> Everything stays on this device</div>
+      <div className="sidebar-bottom-note"><span className="local-dot" /> Illustrate sketch sends your sketch to OpenAI.</div>
     </aside>
   );
 }

@@ -45,15 +45,15 @@ function loadImage(source: string): Promise<HTMLImageElement> {
 
 async function flattenProof(scene: MapScene, terrainUrl: string | null): Promise<string> {
   const canvas = document.createElement("canvas");
-  canvas.width = 1200;
-  canvas.height = 800;
+  const terrain = terrainUrl ? await loadImage(terrainUrl) : null;
+  canvas.width = terrain?.naturalWidth || 1200;
+  canvas.height = terrain?.naturalHeight || 800;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Your browser could not create the proof canvas.");
   context.fillStyle = "#e9dfc5";
   context.fillRect(0, 0, canvas.width, canvas.height);
 
-  if (terrainUrl) {
-    const terrain = await loadImage(terrainUrl);
+  if (terrain) {
     context.drawImage(terrain, 0, 0, canvas.width, canvas.height);
   }
   if (scene.sourceImage && scene.sketchOpacity > 0) {
@@ -214,10 +214,10 @@ export function ProofModal({
           <div className="proof-preview-column">
             <div className="proof-preview-frame">
               {!displayProof && !currentError && !existingProof && <div className="proof-loading"><span className="spinner" /> Flattening your map…</div>}
-              {displayProof && <NextImage src={displayProof} alt="Watermark-free flattened map proof" width={1200} height={800} unoptimized />}
+              {displayProof && <NextImage src={displayProof} alt="Watermark-free flattened map proof" width={1200} height={800} style={{height: "auto", objectFit: "contain"}} unoptimized />}
               {currentError && <p className="proof-error">{currentError}</p>}
             </div>
-            <div className="proof-preview-caption"><span><CheckCircle2 size={14} /> WATERMARK-FREE PROOF</span><span>Raster + vector · 1200 × 800 px</span></div>
+            <div className="proof-preview-caption"><span><CheckCircle2 size={14} /> WATERMARK-FREE PROOF</span><span>Full illustration resolution</span></div>
             <div className="proof-downloads">
               <button type="button" className="download-button" disabled={!displayProof} onClick={() => displayProof && downloadDataUrl(displayProof, "map-maker-proof.png")}><Download size={15} /> Download PNG proof</button>
               <button type="button" className="download-button secondary" onClick={downloadManifest}><ArrowDownToLine size={15} /> Scene-graph JSON</button>
