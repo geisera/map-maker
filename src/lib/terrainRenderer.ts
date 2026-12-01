@@ -114,7 +114,7 @@ export async function renderTerrainStyle(
   return canvas.toDataURL("image/png");
 }
 
-export async function illustrateSketch(source: string, style: MapStyle): Promise<string> {
+export async function illustrateSketch(source: string, style: MapStyle, directions = ""): Promise<string> {
   const image = await loadImage(source);
   const canvas = document.createElement("canvas");
   const scale = Math.min(1, 2048 / Math.max(image.width, image.height));
@@ -129,6 +129,7 @@ export async function illustrateSketch(source: string, style: MapStyle): Promise
   const body = new FormData();
   body.set("image", blob, "sketch.jpg");
   body.set("style", style);
+  body.set("directions", directions.trim());
   const response = await fetch("/api/illustrate", {method: "POST", body});
   if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Illustration failed.");
   return new Promise((resolve, reject) => {
