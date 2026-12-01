@@ -12,6 +12,10 @@ export async function POST(request: Request) {
   if (form?.get("rights") !== "confirmed") return Response.json({error:copy.rightsRequired},{status:400});
   if (!(image instanceof Blob) || image.type !== "image/jpeg" || !image.size || image.size > 4_000_000 || typeof style !== "string" || !Object.hasOwn(treatments, style))
     return Response.json({error: "Choose a valid sketch and map style."}, {status: 400});
+  const title = form?.get("title") ?? "";
+  if (typeof title !== "string" || title.length > 100)
+    return Response.json({error: "Keep the map title to 100 characters."}, {status: 400});
+  const titleInstruction = title.trim() ? ` Use this exact map title in the cartouche: ${JSON.stringify(title.trim())}.` : "";
   const directions = form?.get("directions") ?? "";
   if (typeof directions !== "string" || directions.length > 800)
     return Response.json({error: "Keep illustration directions under 801 characters."}, {status: 400});
@@ -20,11 +24,11 @@ export async function POST(request: Request) {
   edit.set("model", process.env.OPENAI_IMAGE_MODEL || "gpt-image-2");
   edit.set("quality", "high");
   edit.set("output_format", "jpeg");
-  edit.set("prompt", `Redraw this specific sketch as a finished illustrated fantasy atlas plate. Orient the lettering upright. Remove the table, page edges, shadows and camera perspective. Preserve every shoreline silhouette, road connection, settlement and mountain position relative to the upright drawing. Transcribe legible names exactly beside their features. Use only names or titles supplied in the sketch or the illustration directions. Give the main peak sculptural relief, develop existing woods and settlements into miniature illustrations and keep labels clear. Use a balanced border around the entire map. ${treatments[style as keyof typeof treatments]} Additional art direction: ${directions}`);
+  edit.set("prompt", `Redraw this specific sketch as a finished illustrated fantasy atlas plate. Orient the lettering upright. Remove the table, page edges, shadows and camera perspective. Preserve every shoreline silhouette, road connection, settlement and mountain position relative to the upright drawing. Transcribe legible names exactly beside their features. Use only names or titles supplied in the sketch or supplied by the user. Give the main peak sculptural relief, develop existing woods and settlements into miniature illustrations and keep labels clear. Use a balanced border around the entire map. ${treatments[style as keyof typeof treatments]} Additional art direction: ${directions}${titleInstruction}`);
   try {
     const encoded = Buffer.from(await image.arrayBuffer());
     if (encoded.length < 3 || encoded.readUIntBE(0, 3) !== 0xffd8ff) return Response.json({error:copy.invalid},{status:400});
-    const accepted = await moderate(key, encoded.toString("base64"), directions);
+    const accepted = await moderate(key, encoded.toString("base64"), [title, directions].filter(Boolean).join("\n"));
     if (!accepted) return Response.json({error:copy.rejected},{status:422});
     const projectId = await recordRights(style);
     const response = await fetch("https://api.openai.com/v1/images/edits", {method: "POST", headers: {Authorization: `Bearer ${key}`}, body: edit, signal: AbortSignal.timeout(280000)});
