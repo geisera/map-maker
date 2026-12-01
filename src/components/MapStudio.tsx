@@ -15,7 +15,7 @@ import { MapCanvas, type MapTool } from "@/components/MapCanvas";
 import { ProofModal, type PrintFormatId } from "@/components/ProofModal";
 import { StudioSidebar } from "@/components/StudioSidebar";
 import { createSampleSketch } from "@/lib/sampleSketch";
-import { renderTerrainStyle } from "@/lib/terrainRenderer";
+import { illustrateSketch, renderTerrainStyle } from "@/lib/terrainRenderer";
 import type { LabelKind, MapEditResponse, MapItem, MapScene, MapStyle } from "@/types/map";
 
 const initialItems: MapItem[] = [
@@ -87,12 +87,12 @@ export function MapStudio() {
     setSceneRevision((current) => current + 1);
   }
 
-  const convertSource = useCallback(async (source: string, style: MapStyle) => {
+  const convertSource = useCallback(async (source: string, style: MapStyle, illustrate = false) => {
     const requestId = ++conversionId.current;
     setConverting(true);
     setErrorMessage(null);
     try {
-      const result = await renderTerrainStyle(source, style);
+      const result = await (illustrate ? illustrateSketch : renderTerrainStyle)(source, style);
       if (requestId === conversionId.current) setTerrainUrl(result);
     } catch (error) {
       if (requestId === conversionId.current) {
@@ -106,7 +106,7 @@ export function MapStudio() {
   const loadSample = useCallback(() => {
     if (locked) return;
     const sample = createSampleSketch();
-    updateScene((current) => ({ ...current, sourceImage: sample, sketchOpacity: 0 }));
+    updateScene((current) => ({ ...initialScene, style: current.style, sourceImage: sample, sketchOpacity: 0 }));
     setFileName("Shattered Isles · sample sketch");
     void convertSource(sample, scene.style);
   }, [convertSource, locked, scene.style]);
@@ -135,9 +135,11 @@ export function MapStudio() {
     if (locked) return;
     conversionId.current += 1;
     setConverting(false);
-    updateScene((current) => ({ ...current, sourceImage: dataUrl, sketchOpacity: 0 }));
+    updateScene((current) => ({ ...current, title: name.replace(/\.[^.]+$/, ""), items: [], sourceImage: dataUrl, sketchOpacity: 0 }));
     setTerrainUrl(null);
     setFileName(name);
+    setSelectedId(null);
+    void convertSource(dataUrl, scene.style);
     setErrorMessage(null);
   }
 
@@ -290,7 +292,7 @@ export function MapStudio() {
           onLoadSample={loadSample}
           onOpacityChange={(value) => updateScene((current) => ({ ...current, sketchOpacity: value }))}
           onConvert={() => {
-            if (scene.sourceImage) void convertSource(scene.sourceImage, scene.style);
+            if (scene.sourceImage) void convertSource(scene.sourceImage, scene.style, true);
           }}
         />
         <MapCanvas
@@ -314,7 +316,7 @@ export function MapStudio() {
       <footer className="global-footer">
         <span><span className="footer-brand-dot" /> MAP MAKER <b>ATELIER</b> <span className="copyright">© 2025</span></span>
         <span className="footer-center">MADE FOR WORLDS WORTH GETTING LOST IN</span>
-        <span className="footer-right"><span className="local-dot" /> YOUR MAP DATA STAYS LOCAL</span>
+        <span className="footer-right"><span className="local-dot" /> MAP MAKER STUDIO</span>
       </footer>
 
       {errorMessage && (

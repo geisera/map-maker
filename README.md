@@ -19,6 +19,6 @@ Open [http://localhost:3000](http://localhost:3000). Use **Load sample sketch** 
 - Conversational edits through `POST /api/map-edit`; deterministic local parsing works without API keys.
 - Watermark-free PNG proof and JSON scene-graph downloads, print-format estimates, and proof approval lock.
 
-To use OpenAI for natural-language parsing instead of the local command parser, add `OPENAI_API_KEY` to `.env.local`. That sends the edit prompt to OpenAI from the server route. Sketch images and map state remain in the browser.
+To use OpenAI for natural-language parsing instead of the local command parser, add `OPENAI_API_KEY` to `.env.local`. That sends the edit prompt to OpenAI from the server route. Uploading a sketch or choosing a style creates a free browser preview. **Illustrate sketch** sends one resized sketch to the OpenAI Images edit endpoint, using the same server key. Set OPENAI_IMAGE_MODEL to override gpt-image-2. The PNG proof uses the resulting image dimensions. Names drawn by the model are raster artwork; labels added in the studio remain editable.
 
 No authentication, hosted storage, checkout, or print fulfillment is connected in this prototype. See [AGENTS.md](./AGENTS.md) for the layer architecture and scene-graph schema.

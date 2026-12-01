@@ -84,6 +84,7 @@ export function MapCanvas({
   const draggingId = useRef<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [aspect, setAspect] = useState(1.5);
   const [zoom, setZoom] = useState(100);
 
   function getPosition(event: React.PointerEvent | React.MouseEvent) {
@@ -165,11 +166,11 @@ export function MapCanvas({
       </div>
 
       <div className="map-stage-wrap">
-        <div className="map-frame">
+        <div className="map-frame" style={{width: `min(100%, 900px, calc(66vh * ${aspect} + 18px))`, overflowY: "auto"}}>
           <div
             ref={mapRef}
             className={`map-stage ${tool !== "select" && !locked ? "placing" : ""}`}
-            style={{ transform: `scale(${zoom / 100})` }}
+            style={{ aspectRatio: aspect, transform: `scale(${zoom / 100})` }}
             onClick={handleMapClick}
             onPointerMove={handlePointerMove}
             onPointerUp={() => {
@@ -188,7 +189,7 @@ export function MapCanvas({
             aria-label="Interactive fantasy map canvas"
           >
             {terrainUrl ? (
-              <Image className="terrain-layer" src={terrainUrl} alt="Styled terrain base layer" fill sizes="100vw" unoptimized />
+              <Image className="terrain-layer" src={terrainUrl} onLoad={event => setAspect(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)} alt="Styled terrain base layer" fill sizes="100vw" unoptimized />
             ) : (
               <div className="empty-terrain">Preparing your map…</div>
             )}
@@ -204,13 +205,6 @@ export function MapCanvas({
               />
             )}
             <div className="map-vignette" aria-hidden="true" />
-            <div className="map-compass" aria-hidden="true">
-              <span>N</span>
-              <div className="compass-rose"><i /><b /></div>
-              <small>W&nbsp;&nbsp;&nbsp; E</small>
-              <span>S</span>
-            </div>
-            <div className="map-scale" aria-hidden="true"><span /> 200 leagues</div>
             {items.map((item) => {
               const isSelected = selectedId === item.id;
               return (
