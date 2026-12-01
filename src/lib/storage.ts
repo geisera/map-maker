@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { defaultSettings, parseSettings, type Draft, type DraftSettings } from "./draft.ts";
+import { defaultSettings, parsePersonalization, parseSettings, type Draft, type DraftSettings, type Personalization } from "./draft.ts";
 
 // Server-only access to Supabase Postgres (PostgREST) and private Storage with the service role.
 // Every query that reads or changes a draft filters by the hashed session that owns it.
@@ -69,9 +69,9 @@ const eq = (value: string) => `eq.${encodeURIComponent(value)}`;
 type ProjectRow = {
   id: string; title: string; style: string; settings: unknown; revision: number;
   rights_confirmed_at: string | null; source_asset_id: string | null;
-  map_versions: { id: string; asset_id: string; style: string; mode: "sketch" | "edit"; labels_reviewed: boolean }[];
+  map_versions: { id: string; asset_id: string; style: string; mode: "sketch" | "edit"; labels_reviewed: boolean; personalization: unknown }[];
 };
-const projectSelect = "id,title,style,settings,revision,rights_confirmed_at,source_asset_id,map_versions(id,asset_id,style,mode,labels_reviewed,created_at)";
+const projectSelect = "id,title,style,settings,revision,rights_confirmed_at,source_asset_id,map_versions(id,asset_id,style,mode,labels_reviewed,personalization,created_at)";
 
 function toDraft(row: ProjectRow): Draft {
   return {
@@ -81,6 +81,7 @@ function toDraft(row: ProjectRow): Draft {
     sourceAssetId: row.source_asset_id ?? "",
     versions: (row.map_versions ?? []).map(version => ({
       id: version.id, assetId: version.asset_id, style: version.style, mode: version.mode, labelsReviewed: version.labels_reviewed,
+      personalization: parsePersonalization(version.personalization) ?? { title: "", subtitle: "" },
     })),
   };
 }
@@ -149,24 +150,26 @@ export async function ownedAsset(session: string, id: string) {
 }
 
 export async function versionAsset(session: string, projectId: string, versionId: string) {
-  await ownedDraft(session, projectId);
+  const draft = await ownedDraft(session, projectId);
+  const version = draft.versions.find(item => item.id === versionId);
+  if (!version) throw new NotFound();
   const rows = await rest<{ map_assets: { object_key: string } | null }[]>(
     `map_versions?id=${eq(versionId)}&project_id=${eq(projectId)}&select=map_assets(object_key)`,
   );
   const key = rows[0]?.map_assets?.object_key;
   if (!key) throw new NotFound();
-  return readObject(key);
+  return { bytes: await readObject(key), personalization: version.personalization };
 }
 
 export async function recordVersion(session: string, projectId: string, parent: string | null, style: string,
-  mode: "sketch" | "edit", directions: string, output: Uint8Array) {
+  mode: "sketch" | "edit", directions: string, personalization: Personalization, output: Uint8Array) {
   const key = `drafts/${projectId}/output-${crypto.randomUUID()}.jpg`;
   await putObject(key, output);
   let id: string;
   try {
     id = await rest<string>("rpc/record_map_version", { method: "POST", body: JSON.stringify({
       p_session: session, p_project: projectId, p_parent: parent, p_style: style, p_mode: mode, p_directions: directions,
-      p_object_key: key, p_byte_size: output.length, p_sha256: sha256(output),
+      p_personalization: personalization, p_object_key: key, p_byte_size: output.length, p_sha256: sha256(output),
     }) });
   } catch (error) {
     await removeObject(key);

@@ -4,9 +4,11 @@ export const maxAssetBytes = 4_000_000;
 export const framings = ["custom", "square", "portrait", "landscape"] as const;
 export type DraftFraming = typeof framings[number];
 export type DraftCrop = { top: number; right: number; bottom: number; left: number };
-export type DraftSettings = { turns: number; framing: DraftFraming; crop: DraftCrop; directions: string };
+export type Personalization = { title: string; subtitle: string };
+export type DraftSettings = { turns: number; framing: DraftFraming; crop: DraftCrop; directions: string; personalization: Personalization };
+export const personalizationLimits = { title: 100, subtitle: 120 } as const;
 
-export type DraftVersion = { id: string; assetId: string; style: string; mode: "sketch" | "edit"; labelsReviewed: boolean };
+export type DraftVersion = { id: string; assetId: string; style: string; mode: "sketch" | "edit"; labelsReviewed: boolean; personalization: Personalization };
 export type Draft = {
   id: string;
   title: string;
@@ -20,6 +22,7 @@ export type Draft = {
 
 export const defaultSettings: DraftSettings = {
   turns: 0, framing: "custom", crop: { top: 0, right: 0, bottom: 0, left: 0 }, directions: "",
+  personalization: { title: "", subtitle: "" },
 };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,7 +47,33 @@ export function parseSettings(value: unknown): DraftSettings | null {
   const crop = { top: trim(value.crop.top), right: trim(value.crop.right), bottom: trim(value.crop.bottom), left: trim(value.crop.left) };
   if (crop.top === null || crop.right === null || crop.bottom === null || crop.left === null) return null;
   if (crop.left + crop.right > 95 || crop.top + crop.bottom > 95) return null;
-  return { turns: turns as number, framing: framing as DraftFraming, crop: crop as DraftCrop, directions };
+  // Drafts saved before personalization existed have no personalization field.
+  const personalization = value.personalization === undefined
+    ? { title: "", subtitle: "" } : parsePersonalization(value.personalization);
+  if (!personalization) return null;
+  return { turns: turns as number, framing: framing as DraftFraming, crop: crop as DraftCrop, directions, personalization };
+}
+
+// Single-line lettering for the cartouche. Line breaks and control characters are rejected, not stripped,
+// so what the customer sees is exactly what is sent.
+function letteringLine(value: unknown, limit: number) {
+  return typeof value === "string" && value.length <= limit && !/[\u0000-\u001f\u007f]/.test(value) ? value : null;
+}
+
+export function parsePersonalization(value: unknown): Personalization | null {
+  if (!isRecord(value)) return null;
+  const title = letteringLine(value.title, personalizationLimits.title);
+  const subtitle = letteringLine(value.subtitle, personalizationLimits.subtitle);
+  return title === null || subtitle === null ? null : { title, subtitle };
+}
+
+// Prompt text for the cartouche. Values are JSON-quoted so they read as literal lettering.
+export function letteringInstruction({ title, subtitle }: Personalization) {
+  const lines = [
+    title.trim() && `Letter this exact map title in the cartouche: ${JSON.stringify(title.trim())}.`,
+    subtitle.trim() && `Letter this exact line beneath the title, smaller: ${JSON.stringify(subtitle.trim())}.`,
+  ].filter(Boolean);
+  return lines.length ? ` ${lines.join(" ")} Do not add any other title text.` : "";
 }
 
 export function parseTitle(value: unknown) {

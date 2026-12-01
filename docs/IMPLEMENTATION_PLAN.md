@@ -56,3 +56,7 @@ Validated: production build, lint with no errors, 11 unit tests (settings valida
 
 TODO(verify): apply the migration to the Supabase project, then check restore, reload during autosave, retry after a failed save and two-tab conflicts end to end against real PostgREST and Storage at 375 px and desktop widths. TODO(legal): draft retention period and deletion; no cleanup job exists yet. Remaining Phase 3 items: HEIC decode, cancellable jobs, personalization and download-mode enforcement.
 
+
+## Phase 3 · personalization
+
+Personalization is an optional map title (up to 100 characters) and an optional subtitle or dedication (up to 120 characters), each a single line. Both are saved in the draft settings, so they restore with the draft; drafts saved earlier restore with empty values. `/api/illustrate` validates them, moderates them with the directions and passes them to the prompt as JSON-quoted cartouche lettering. Migration `20261201234500_version_personalization.sql` records the lettering used on each version. Edits keep the parent version's lettering unless the edit instruction changes it. Validated with 13 unit tests, the production build and the migration on local Postgres 16.

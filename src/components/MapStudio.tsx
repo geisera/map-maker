@@ -5,7 +5,7 @@ import { copy } from "@/content/copy";
 import Image from "next/image";
 import { Camera, Compass, Download, RotateCw, Upload } from "lucide-react";
 import type { MapStyle } from "@/types/map";
-import type { Draft, DraftSettings, DraftVersion } from "@/lib/draft";
+import { personalizationLimits, type Draft, type DraftSettings, type DraftVersion, type Personalization } from "@/lib/draft";
 import {
   assetUrl, createDraft, downloadUrl, encodeJpeg, fetchDraft, fetchSource,
   prepareSource, requestIllustration, reviewLabels, saveDraft,
@@ -34,6 +34,7 @@ export function MapStudio() {
   const [style, setStyle] = useState<MapStyle>("loremaster-ink");
   const [editDirections, setEditDirections] = useState("");
   const [directions, setDirections] = useState("");
+  const [personalization, setPersonalization] = useState<Personalization>({ title: "", subtitle: "" });
   const [versions, setVersions] = useState<DraftVersion[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const selected = versions[selectedIndex];
@@ -49,7 +50,8 @@ export function MapStudio() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const settings = useMemo<DraftSettings>(() => ({ turns, framing, crop: customCrop, directions }), [turns, framing, customCrop, directions]);
+  const settings = useMemo<DraftSettings>(() => ({ turns, framing, crop: customCrop, directions, personalization }),
+    [turns, framing, customCrop, directions, personalization]);
   useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl); }, [sourceUrl]);
   useEffect(() => () => photo?.close(), [photo]);
 
@@ -64,6 +66,7 @@ export function MapStudio() {
     setFraming(draft.settings.framing);
     setCrop(draft.settings.crop);
     setDirections(draft.settings.directions);
+    setPersonalization(draft.settings.personalization);
     setRights(draft.rightsConfirmed);
     setVersions(draft.versions);
     setSelectedIndex(Math.max(0, draft.versions.length - 1));
@@ -93,7 +96,7 @@ export function MapStudio() {
     return () => { cancelled = true; };
   }, []);
 
-  // Save framing, style and directions shortly after they change. Saves run one at a time.
+  // Save framing, style, directions and personalization shortly after they change. Saves run one at a time.
   useEffect(() => {
     if (!projectId || restoring) return;
     const next = snapshot(style, settings);
@@ -144,10 +147,11 @@ export function MapStudio() {
     let bitmap: ImageBitmap;
     try { bitmap = await createImageBitmap(file); }
     catch { setError("Could not open that image."); setBusy(false); return; }
-    const initial: DraftSettings = { turns: 0, framing: "custom", crop: uncropped, directions };
+    const initial: DraftSettings = { turns: 0, framing: "custom", crop: uncropped, directions, personalization: { title: "", subtitle: "" } };
     setProjectId(""); setSaveState("");
     setSourceUrl(URL.createObjectURL(file)); setShowOriginal(false); setFraming("custom");
     setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setTurns(0);
+    setPersonalization(initial.personalization);
     setEditDirections("");
     setVersions([]); setSelectedIndex(0); setFinished(false);
     try {
@@ -170,7 +174,7 @@ export function MapStudio() {
     setBusy(true); setError("");
     try {
       const version = mode === "sketch" && sheet
-        ? await requestIllustration({ projectId, style, directions, rights, mode, image: await encodeJpeg(sheet) })
+        ? await requestIllustration({ projectId, style, directions, personalization, rights, mode, image: await encodeJpeg(sheet) })
         : await requestIllustration({ projectId, style: selected.style, directions: editDirections, rights, mode, versionId: selected.id });
       setVersions(previous => [...previous, version]);
       setSelectedIndex(versions.length);
@@ -227,10 +231,14 @@ export function MapStudio() {
         <label>Map style<select value={style} onChange={e => setStyle(e.target.value as MapStyle)}>
           <option value="loremaster-ink">Loremaster&apos;s Ink</option><option value="nautical-parchment">Nautical Parchment</option><option value="vibrant-watercolor">Vibrant Watercolor</option>
         </select></label>
+        <label>Map title (optional)<input value={personalization.title} maxLength={personalizationLimits.title}
+          onChange={e => setPersonalization({ ...personalization, title: e.target.value })} placeholder="The Reedwater Reach"/></label>
+        <label>Subtitle or dedication (optional)<input value={personalization.subtitle} maxLength={personalizationLimits.subtitle}
+          onChange={e => setPersonalization({ ...personalization, subtitle: e.target.value })} placeholder="Drawn for Ada, 2026"/></label>
         <label>Illustration directions (optional)<textarea rows={3} maxLength={800} value={directions} onChange={e => setDirections(e.target.value)} placeholder="Use blue only for water."/></label>
         <label><span><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)}/> {copy.rights}</span></label>
         <button className="primary" disabled={!photo || !rights || !projectId} onClick={() => void illustrate("sketch")}>Illustrate sketch</button>
-        <small>Illustrating sends your prepared sketch and directions to OpenAI.</small>
+        <small>Illustrating sends your prepared sketch, title, subtitle and directions to OpenAI.</small>
         {projectId && <small role="status">{saveState === "saving" ? copy.draft.saving : saveState === "saved" ? copy.draft.saved : ""}</small>}
       </fieldset>
       <section className="preview" aria-label="Map preview" onDragOver={e => e.preventDefault()} onDrop={e => {e.preventDefault(); void upload(e.dataTransfer.files[0]);}}>
