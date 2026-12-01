@@ -7,7 +7,7 @@ h1 {font:normal clamp(36px,5vw,62px)/1.1 Georgia,serif;margin:32px 0}
 .workbench {display:grid;grid-template-columns:minmax(235px,310px) 1fr;gap:24px;align-items:start}
 fieldset,.preview {border:1px solid #d4cec0;border-radius:10px;background:#fffdf7;padding:20px;min-width:0}
 fieldset {display:grid;gap:14px}legend,summary,label {font-weight:600}
-button,.download,select,textarea {font:inherit;border:1px solid #b7bcac;border-radius:5px;padding:9px 12px;color:inherit;background:#fffdf7}
+button,.download,select,textarea,input:not([type]),input[type=text] {font:inherit;border:1px solid #b7bcac;border-radius:5px;padding:9px 12px;color:inherit;background:#fffdf7}
 button,.download,summary {cursor:pointer}button:disabled {opacity:.5;cursor:default}
 .primary,.download,button[aria-pressed=true] {background:#344f40;color:white;text-decoration:none}
 label {display:grid;gap:5px}textarea {resize:vertical}small {font-size:13px;color:#59675e;overflow-wrap:anywhere}
