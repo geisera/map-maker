@@ -68,3 +68,22 @@ Illustrations now run as background jobs. `POST /api/generations` validates the 
 Validated: production build, lint with no errors, 16 unit tests, and all five migrations on local Postgres 16. A local end-to-end run used PostgREST 12.2.3 on that database, with stand-ins for Storage and OpenAI (`OPENAI_BASE_URL`). It covered draft create, restore, save, stale revision and foreign-session asset access. It also covered a job that succeeds, a busy draft, restore during a running job, an edit cancelled mid-request (the stand-in saw the request aborted), the daily limit, label review and download headers. Headless Chrome at 375 px and 1280 px uploaded, illustrated, reloaded mid-job, then cancelled an edit and restored the reviewed version, with no page errors.
 
 TODO(verify): one real OpenAI generation through `after()` on Vercel, and a cancellation there.
+
+## Phase 3 · reload, retry and device-width tests
+
+Added a Playwright suite (`tests/e2e/studio.spec.ts`, `playwright.config.ts`). It runs at 375 px and 1280 px against the migrations on a real Postgres through PostgREST 12.2.3, with a local stand-in for Supabase Storage and OpenAI that can inject failures and delays. Its 7 scenarios per width cover:
+
+- draft restore without horizontal scrolling
+- a change made just before reload
+- an automatic retry after a failed save
+- re-uploading after a failed sketch save
+- a two-tab conflict
+- retrying a failed illustration
+- resuming a running illustration after reload, cancelling an edit (the stand-in confirms the image request was aborted), label review persistence and download
+
+CI (`.github/workflows/ci.yml`) runs lint, unit tests, the build and this suite.
+
+The suite found two gaps, which are now fixed. Changes typed within 600 ms of closing or reloading were lost; they are now sent with a keepalive request on `pagehide`. A failed autosave only retried after the next edit; it now retries every 3 seconds and shows "Retrying…", and a conflict with another tab stops autosave until reload. Removing the keepalive flush makes the reload test fail, so the test does cover it.
+
+Phase 3 status: complete except HEIC decode and download-mode enforcement, both deferred.
+
