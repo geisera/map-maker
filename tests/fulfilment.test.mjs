@@ -105,12 +105,13 @@ test("the Stripe delivery address becomes the Prodigi recipient's details", () =
 test("order emails name the order, its total and tracking, and escape customer text", () => {
   const order = { id: "o1", reference: "MMA-ABC", to: "ada@example.com", name: "Ada <b>Lovelace</b>", totalCents: 15639, currency: "USD",
     description: "2 × Stretched canvas, 24 × 36 in" };
-  const confirmed = composeEmail("confirmed", order, "https://app.test");
+  const confirmed = composeEmail("confirmed", order, "https://app.test", { SUPABASE_SERVICE_ROLE_KEY: "service-key" });
   assert.equal(confirmed.subject, "Your print order MMA-ABC is confirmed");
   assert.match(confirmed.text, /\$156\.39 for 2 × Stretched canvas, 24 × 36 in/);
-  assert.match(confirmed.text, /Order status: https:\/\/app\.test\/order\/o1/);
+  assert.match(confirmed.text, /Order status: https:\/\/app\.test\/order\/o1\?key=/);
   assert.match(confirmed.html, /Hello Ada &lt;b&gt;Lovelace&lt;\/b&gt;,|Hello Ada,/);
   assert.ok(!confirmed.html.includes("<b>"));
+  assert.match(composeEmail("confirmed", order, "https://app.test", {}).text, /Order status: https:\/\/app\.test\/order\/o1$/m);
   const shipped = composeEmail("shipped", { ...order, shipments: [{ id: "s", carrier: "USPS", service: "Priority", trackingNumber: "9400", trackingUrl: "https://t.test/9400", dispatchedAt: null, status: "Shipped" }] }, null);
   assert.equal(shipped.subject, "Your print order MMA-ABC has shipped");
   assert.match(shipped.text, /USPS Priority: tracking number 9400 \(https:\/\/t\.test\/9400\)/);
@@ -124,4 +125,23 @@ test("a carrier name repeated in the service is shown once", () => {
   assert.equal(carrierLabel("UPS", null), "UPS");
   assert.equal(carrierLabel(null, "Ground"), "Ground");
   assert.equal(carrierLabel(null, null), "Carrier");
+});
+
+test("order links carry a key that opens only that order", async () => {
+  const { orderKey, orderUrl, validOrderKey } = await import("../src/lib/order-link.ts");
+  const env = { SUPABASE_SERVICE_ROLE_KEY: "service-key" };
+  const id = "11111111-1111-4111-8111-111111111111";
+  const key = orderKey(id, env);
+  assert.match(key, /^[A-Za-z0-9_-]{32}$/);
+  assert.equal(orderUrl("https://shop.test/", id, env), `https://shop.test/order/${id}?key=${key}`);
+  assert.ok(validOrderKey(id, key, env));
+  assert.ok(!validOrderKey("22222222-2222-4222-8222-222222222222", key, env));
+  assert.ok(!validOrderKey(id, key, { SUPABASE_SERVICE_ROLE_KEY: "other" }));
+  assert.ok(!validOrderKey(id, null, env));
+  assert.ok(!validOrderKey(id, key.slice(1), env));
+  // A dedicated secret takes precedence.
+  assert.notEqual(orderKey(id, { ...env, ORDER_LINK_SECRET: "dedicated" }), key);
+  // Emails link to the keyed address.
+  assert.match(composeEmail("confirmed", { id, reference: "MMA-ABC", to: "a@b.test", name: "Ada", totalCents: 100, currency: "USD", description: "x" },
+    "https://shop.test", env).text, new RegExp(`Order status: https://shop\\.test/order/${id}\\?key=${key}`));
 });
