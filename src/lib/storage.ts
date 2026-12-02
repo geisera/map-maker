@@ -342,3 +342,10 @@ export function draftFailure(error: unknown) {
   if (error instanceof Conflict) return Response.json({ error: "This draft changed in another tab. Reload to continue." }, { status: 409 });
   return Response.json({ error: "Draft saving is temporarily unavailable. Try again shortly." }, { status: 503 });
 }
+
+export async function confirmMapPayment(order: string, reference: string, session: string, total: number, currency: string, country: string) {
+  return rest<boolean>("rpc/confirm_map_payment", {
+    method: "POST",
+    body: JSON.stringify({ p_order: order, p_reference: reference, p_session: session, p_total: total, p_currency: currency, p_country: country }),
+  });
+}
