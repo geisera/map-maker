@@ -188,3 +188,9 @@ Not built: partial refunds from the admin, reprinting a damaged order, and dispu
 ## Fix · edits lost on reload during a save
 
 An edit made while an earlier autosave was still in flight was lost if the page reloaded: the exit save carried the same base revision as the in-flight save, so whichever arrived second was refused as a conflict. Each studio page now has a writer id and numbers its saves; migration `20261202210000_draft_writers.sql` adds `map_projects.last_writer`/`last_writer_seq` and `save_map_draft`, which applies a save at the current revision, or a newer save from the page that wrote last, ignores an older one from that page, and still refuses stale saves from any other tab. The e2e test holds a save's response after the database applies it, edits, reloads, and checks the newest edit survives.
+
+## Sales tax · Stripe Tax
+
+Checkout sessions use `automatic_tax` with tax-exclusive prices (prints `txcd_99999999`, shipping `txcd_92010001`), unless `STRIPE_TAX=off`. The quote, order total and Prodigi cost stay pre-tax. The checkout route compares Stripe's pre-tax amount with the quote; the webhook passes the pre-tax total and the tax to the eight-argument `confirm_map_payment` (migration `20261202220000_sales_tax.sql`, applied to Map Maker Sandbox), which stores `tax_cents`. The order page shows sales tax and total paid; emails, refunds and the admin use total plus tax. Stripe errors are logged with their message, so an inactive Stripe Tax account is visible in the logs.
+
+TODO(legal): register for sales tax where required, and tell Prodigi (resale exemption) so it does not charge sales tax on the wholesale order as well.

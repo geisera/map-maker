@@ -17,6 +17,8 @@ test("a paid order is printed from the approved proof, sent to Prodigi once, and
   expect(JSON.parse(field(row.id, "customer"))).toMatchObject({ name: "Ada Lovelace", email: "ada@example.com",
     address: { line1: "1 Market St", city: "Harrisburg", state: "PA", postalCode: "17101", country: "US" } });
   expect(field(row.id, "print_asset_key")).toBe(`${row.id}.jpg`);
+  // The order total stays pre-tax; Stripe Tax's amount is recorded beside it.
+  expect([field(row.id, "total_cents"), field(row.id, "tax_cents")]).toEqual(["3479", "209"]);
   const event = JSON.parse(sql(`select detail from public.map_order_events where order_id = '${row.id}' and kind = 'print_file'`));
   expect(event).toMatchObject({ width: 3600, height: 5400 });
 
@@ -37,6 +39,9 @@ test("a paid order is printed from the approved proof, sent to Prodigi once, and
   expect((await pay(page, row)).status()).toBe(204);
   await page.goto(`/order/${row.id}`);
   await expect(page.getByText("Your print has been sent to our print partner.")).toBeVisible();
+  await expect(page.getByText("Sales tax")).toBeVisible();
+  await expect(page.getByText("$2.09")).toBeVisible();
+  await expect(page.getByText("$36.88")).toBeVisible();
   await expect(page.getByText("Sent to printer")).toBeVisible();
   await page.waitForTimeout(1000);
   expect(await prodigiOrders(page)).toHaveLength(1);
@@ -54,7 +59,8 @@ test("a paid order is printed from the approved proof, sent to Prodigi once, and
   expect(sentEmails.map(item => item.subject)).toEqual([
     `Your print order ${row.merchant_reference} is confirmed`, `Your print order ${row.merchant_reference} has shipped`]);
   expect(sentEmails[0].to).toEqual(["ada@example.com"]);
-  expect(sentEmails[0].text).toContain("$34.79 for 1 × Fine art poster, 12 × 18 in");
+  // $34.79 plus the stand-in's 6% sales tax ($2.09).
+  expect(sentEmails[0].text).toContain("$36.88 for 1 × Fine art poster, 12 × 18 in");
   expect(sentEmails[1].text).toContain("tracking number 9400100000000000000000");
 
   // A callback with the wrong token is refused, and the daily sweep needs the cron secret.

@@ -41,7 +41,10 @@ export async function POST(request: Request) {
         session.amount_total == null || !session.currency)
       return new Response("Payment details do not match", { status: 409 });
 
-    await confirmMapPayment(order, reference, session.id, session.amount_total, session.currency.toUpperCase(), customer.address.country, customer);
+    // The order total is pre-tax; Stripe Tax's amount is recorded separately.
+    const tax = session.total_details?.amount_tax ?? 0;
+    await confirmMapPayment(order, reference, session.id, session.amount_total - tax, session.currency.toUpperCase(),
+      customer.address.country, customer, tax);
     after(() => fulfilOrder(order));
     return new Response(null, { status: 204 });
   } catch {

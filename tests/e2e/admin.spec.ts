@@ -66,12 +66,12 @@ test("a held order can be sent at Prodigi's current price, then cancelled at Pro
   const [sent] = await prodigiOrders(page);
   expect(sent.request.merchantReference).toBe(row.merchant_reference);
 
-  // Cancel and refund: Prodigi cancels, Stripe refunds the full $34.79, and the customer is emailed.
+  // Cancel and refund: Prodigi cancels, Stripe refunds the full $36.88 ($34.79 + $2.09 tax), and the customer is emailed.
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Cancel and refund" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Cancelled and refunded" })).toContainText("34.79 USD");
+  await expect(page.getByRole("status").filter({ hasText: "Cancelled and refunded" })).toContainText("36.88 USD");
   expect(field(row.id, "fulfilment_status")).toBe("cancelled");
-  expect(field(row.id, "refunded_cents")).toBe("3479");
+  expect(field(row.id, "refunded_cents")).toBe("3688");
   const refunds = await (await page.request.get(`${servicesUrl}/__stripe/refunds`)).json();
   expect(refunds).toHaveLength(1);
   expect((await prodigiOrders(page))[0].order).toMatchObject({ status: { stage: "Cancelled" } });

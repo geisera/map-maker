@@ -1,6 +1,7 @@
 import { maxCopies, pricing, products, shippingMethods, sizes, usStates, type Product } from "@/config/catalog";
 import { connection } from "next/server";
 import { commerceConfig, CommerceUnavailable } from "@/lib/commerce";
+import { automaticTax } from "@/lib/stripe";
 
 // What the studio may offer. Ordering stays hidden unless checkout is configured for this deployment.
 export async function GET() {
@@ -20,6 +21,7 @@ export async function GET() {
     enabled: mode !== null,
     ...(problem ? { disabledReason: problem } : {}),
     testMode: mode === "test",
+    taxAtCheckout: automaticTax(),
     pricingConfirmed: pricing.pricingConfirmed,
     maxCopies,
     shippingMethods: Object.keys(shippingMethods),
