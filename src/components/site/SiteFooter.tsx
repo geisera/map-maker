@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { copy } from "@/content/copy";
 import { LogoMark } from "./Logo";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function SiteFooter() {
   return <footer className="mt-auto border-t border-line">
@@ -10,10 +11,13 @@ export function SiteFooter() {
         <LogoMark className="size-6" />
         <span>Map Maker Atelier</span>
       </div>
-      <nav aria-label="Policies" className="flex flex-wrap gap-x-6 gap-y-2">
-        {Object.entries(copy.policies).map(([path, label]) =>
-          <Link key={path} href={"/" + path} className="text-sm/6 text-muted hover:text-ink">{label}</Link>)}
-      </nav>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+        <nav aria-label="Policies" className="flex flex-wrap gap-x-6 gap-y-2">
+          {Object.entries(copy.policies).map(([path, label]) =>
+            <Link key={path} href={"/" + path} className="text-sm/6 text-muted hover:text-ink">{label}</Link>)}
+        </nav>
+        <ThemeToggle />
+      </div>
     </div>
   </footer>;
 }

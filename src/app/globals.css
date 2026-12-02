@@ -7,50 +7,30 @@
    Semantic colours switch with the visitor's system theme, so components use one class
    (bg-surface, text-ink, …) instead of pairing light and dark: variants. */
 :root {
-  --paper: #f5f2ea;        /* page background */
-  --surface: #fffdf7;      /* cards and panels */
-  --well: #ebe6d9;         /* recessed areas: previews, drop zones */
-  --ink: #23362d;          /* primary text */
-  --muted: #5a675f;        /* secondary text */
-  --line: #d6cfbf;         /* borders and dividers */
-  --field: #ffffff;        /* form controls */
-  --primary: #344f40;      /* forest green: primary actions */
-  --primary-strong: #263d31;
-  --on-primary: #ffffff;
-  --accent: #985323;       /* rust: focus rings, highlights */
-  --danger: #8a2d21;
-  --danger-soft: #fbeae6;
-  --warn: #5d4211;
-  --warn-soft: #f6ead0;
-  --success: #2f5d3d;
-  --success-soft: #e6f0e7;
-  --scrim: rgb(16 32 24 / 0.6);
-  color-scheme: light;
+  /* Each token is light-dark(light, dark). The theme follows the system unless the footer toggle
+     sets data-theme="light" or data-theme="dark" on <html> (see src/components/site/ThemeToggle.tsx). */
+  color-scheme: light dark;
+  --paper: light-dark(#f5f2ea, #131916);
+  --surface: light-dark(#fffdf7, #1b231f);
+  --well: light-dark(#ebe6d9, #222b26);
+  --ink: light-dark(#23362d, #ece6d8);
+  --muted: light-dark(#5a675f, #a7b1a6);
+  --line: light-dark(#d6cfbf, #34413a);
+  --field: light-dark(#ffffff, #161d19);
+  --primary: light-dark(#344f40, #8fb79f);
+  --primary-strong: light-dark(#263d31, #a9cab6);
+  --on-primary: light-dark(#ffffff, #0f1a14);
+  --accent: light-dark(#985323, #d7955f);
+  --danger: light-dark(#8a2d21, #f0a090);
+  --danger-soft: light-dark(#fbeae6, #3a1f1a);
+  --warn: light-dark(#5d4211, #f0d79a);
+  --warn-soft: light-dark(#f6ead0, #36301b);
+  --success: light-dark(#2f5d3d, #9fd0ae);
+  --success-soft: light-dark(#e6f0e7, #1c3124);
+  --scrim: light-dark(rgb(16 32 24 / 0.6), rgb(0 0 0 / 0.65));
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #131916;
-    --surface: #1b231f;
-    --well: #222b26;
-    --ink: #ece6d8;
-    --muted: #a7b1a6;
-    --line: #34413a;
-    --field: #161d19;
-    --primary: #8fb79f;
-    --primary-strong: #a9cab6;
-    --on-primary: #0f1a14;
-    --accent: #d7955f;
-    --danger: #f0a090;
-    --danger-soft: #3a1f1a;
-    --warn: #f0d79a;
-    --warn-soft: #36301b;
-    --success: #9fd0ae;
-    --success-soft: #1c3124;
-    --scrim: rgb(0 0 0 / 0.65);
-    color-scheme: dark;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 @theme inline {
   --color-paper: var(--paper);
