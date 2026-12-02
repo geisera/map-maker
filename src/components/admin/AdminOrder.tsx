@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { ArrowLeftIcon } from "@heroicons/react/20/solid";
-import { Alert, Badge, Button } from "@/components/ui";
+import { Alert, Badge, Button, cx } from "@/components/ui";
 import { carrierLabel } from "@/lib/shipping";
-import { money, statusLabels, statusTone, when } from "./format";
+import { money, statusLabels, statusTone, when, whenExact } from "./format";
+import { history, type Tone } from "./history";
+
+const dots: Record<Tone, string> = { neutral: "bg-line", success: "bg-success", warn: "bg-accent", error: "bg-danger" };
 
 type Detail = {
   order: {
@@ -117,16 +120,22 @@ export function AdminOrder() {
 
     <section aria-labelledby="history">
       <h2 id="history" className="text-base font-semibold text-ink">History</h2>
+      <p className="mt-1 text-sm text-muted">Newest first.</p>
       <ol className="mt-4 divide-y divide-line rounded-lg bg-surface shadow-xs ring-1 ring-line">
-        {detail.events.map(event => <li key={event.id} className="px-4 py-3 text-sm sm:grid sm:grid-cols-4 sm:gap-4">
-          <span className="text-muted">{when(event.created_at)}</span>
-          <span className="font-medium text-ink">{event.kind.replaceAll("_", " ")}</span>
-          <code className="col-span-2 break-all text-xs text-muted">{Object.keys(event.detail).length ? JSON.stringify(event.detail) : ""}</code>
-        </li>)}
-        {detail.emails.map(email => <li key={email.kind} className="px-4 py-3 text-sm sm:grid sm:grid-cols-4 sm:gap-4">
-          <span className="text-muted">{when(email.created_at)}</span>
-          <span className="font-medium text-ink">{email.kind} email</span>
-          <span className="col-span-2 text-muted">{email.status}</span>
+        {history(detail.events, detail.emails).map(entry => <li key={entry.key} className="flex gap-3 px-4 py-4 sm:px-5">
+          <span aria-hidden="true" className={cx("mt-1.5 size-2.5 shrink-0 rounded-full", dots[entry.tone])} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <p className="text-sm font-medium text-ink">{entry.title}</p>
+              <time dateTime={entry.at} className="text-xs text-muted tabular-nums">{whenExact(entry.at)}</time>
+            </div>
+            {entry.lines.map((line, index) => <p key={index} className="mt-1 text-sm text-muted break-words">{line}</p>)}
+            {entry.facts.length > 0 && <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+              {entry.facts.map(([term, value]) => <Fragment key={term}>
+                <dt className="text-muted">{term}</dt><dd className="break-all text-ink">{value}</dd>
+              </Fragment>)}
+            </dl>}
+          </div>
         </li>)}
       </ol>
     </section>
