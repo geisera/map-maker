@@ -1,14 +1,21 @@
 import { downloadName, isUuid } from "@/lib/draft";
 import { readSession } from "@/lib/session";
-import { draftFailure, NotFound, ownedAsset, readObject } from "@/lib/storage";
+import { readAccount } from "@/lib/account-session";
+import { customerAsset, draftFailure, NotFound, ownedAsset, readObject } from "@/lib/storage";
 
-// Streams a private draft image to the session that owns it.
+// Streams a private draft image to the browser that owns it, or to the signed-in customer who saved it.
 export async function GET(request: Request, ctx: RouteContext<"/api/assets/[id]">) {
   const { id } = await ctx.params;
   try {
+    if (!isUuid(id)) throw new NotFound();
+    // The browser that owns the draft, or a signed-in customer who saved or ordered it.
     const session = await readSession();
-    if (!session || !isUuid(id)) throw new NotFound();
-    const asset = await ownedAsset(session, id);
+    const asset = await (session ? ownedAsset(session, id) : Promise.reject(new NotFound())).catch(async error => {
+      if (!(error instanceof NotFound)) throw error;
+      const account = await readAccount();
+      if (!account) throw error;
+      return customerAsset(account.id, account.email, id);
+    });
     const bytes = await readObject(asset.object_key);
     const headers: Record<string, string> = {
       "Content-Type": "image/jpeg",

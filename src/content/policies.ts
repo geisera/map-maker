@@ -31,6 +31,9 @@ export function policies(contact = contactLine()): Record<"terms" | "privacy" | 
           "Only upload sketches you made or have the rights to use. Do not upload anything unlawful, hateful, sexual, or that infringes someone else's rights. Sketches and illustrations are checked automatically, and we may refuse or remove content that breaks these rules.",
           "Each browser can start a limited number of illustrations per day.",
         ] },
+        { heading: "Your account", paragraphs: [
+          "You do not need to sign up. Your email address is your account: sign in on the Your maps page with a one-time code we email you to keep your maps on any device and see the orders you paid for with that address. Keep access to your email secure, because anyone who can read it can sign in.",
+        ] },
         { heading: "Your sketches and illustrations", paragraphs: [
           "You keep whatever rights you have in your sketch. As between you and us, you may use the illustrations made from it for any lawful purpose. Because illustrations are made by AI, they may not be protected by copyright, and similar images may be made for other people.",
           "You let us store, process and send your sketch and illustrations to our service providers so that we can run the studio and print your orders. We do not use them for marketing without your permission.",
@@ -62,6 +65,7 @@ export function policies(contact = contactLine()): Record<"terms" | "privacy" | 
         { heading: "What we collect", paragraphs: [], list: [
           "Your maps: the sketches you upload, the illustrations made from them, the style, framing, title and directions you choose, and whether you checked the place names.",
           "A draft cookie: a random identifier (mm_draft) that links this browser to its draft. We store only a scrambled form of it. You do not need an account.",
+          "Your account, if you sign in: your email address and when you last signed in. There is no password; sign-in codes are stored only in scrambled form and expire after 10 minutes.",
           "Orders: your name, email address, phone number if you give one, delivery address, what you ordered, what you paid and the sales tax. Stripe collects your card or other payment details; we never see or store them.",
           "Technical records: server logs of requests and errors, kept by our hosting provider for a short time.",
         ] },
@@ -81,13 +85,13 @@ export function policies(contact = contactLine()): Record<"terms" | "privacy" | 
           "Resend, which sends our order emails.",
         ] },
         { heading: "Cookies and storage", paragraphs: [
-          "We use one cookie for customers, mm_draft, which keeps your draft for 30 days after your last visit. Your light or dark theme choice is kept in your browser's local storage. We do not use advertising or analytics cookies.",
+          "We use two cookies for customers: mm_draft, which keeps your draft for 30 days after your last visit, and, if you sign in, mm_account, which keeps you signed in for 90 days. Your light or dark theme choice is kept in your browser's local storage. We do not use advertising or analytics cookies.",
         ] },
         { heading: "How long we keep it", paragraphs: [
-          `Drafts, with their sketches and illustrations, are deleted ${business.draftRetentionDays} days after they were last changed, unless you ordered a print from them. Orders, the maps they were made from, their print files and your delivery details are kept for as long as we need them for tax and accounting, normally seven years.`,
+          `Drafts, with their sketches and illustrations, are deleted ${business.draftRetentionDays} days after they were last changed, unless you ordered a print from them or saved them to your account. Maps saved to your account are kept until 12 months after you last sign in. Orders, the maps they were made from, their print files and your delivery details are kept for as long as we need them for tax and accounting, normally seven years.`,
         ] },
         { heading: "Your choices", paragraphs: [
-          "You can start a new draft at any time by clearing this site's cookies. You can ask to see, correct or delete the information we hold about you; we will keep only what the law requires us to keep.",
+          "You do not need an account to use the studio or to order. When you pay, your email address becomes your account: sign in with it on the Your maps page to see your orders and saved maps. You can start a new draft at any time by clearing this site's cookies. You can ask to see, correct or delete the information we hold about you, including your account; we will keep only what the law requires us to keep.",
           "The site is not intended for children under 13, and we do not knowingly collect their information.",
         ] },
         { heading: "Changes and contact", paragraphs: [

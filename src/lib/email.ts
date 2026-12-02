@@ -42,6 +42,7 @@ export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string 
       "Reply to this email and we will put it right or refund you.");
   }
   if (link) lines.push("", `Order status: ${link}`);
+  if (appUrl && order.to) lines.push(`All your maps and orders: ${appUrl}/account (sign in with ${order.to})`);
   lines.push("", `Order ${order.reference}`, "Map Maker Atelier");
   const text = lines.join("\n");
   const html = lines.map(line => line ? `<p>${escape(line).replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1">$1</a>')}</p>` : "").join("\n");
@@ -100,4 +101,13 @@ export async function sendOrderEmail(kind: EmailKind, order: EmailOrder, env: Re
     await finishEmail(order.id, kind, "failed");
     return "failed";
   }
+}
+
+// Sends a sign-in code. Throws when email is not configured or the provider refuses it.
+export async function sendSignInCode(to: string, message: { subject: string; text: string; html: string },
+  env: Record<string, string | undefined> = process.env) {
+  const from = env.EMAIL_FROM?.trim();
+  if (!from || !env.RESEND_API_KEY?.trim()) throw new Error("Email is not configured (RESEND_API_KEY and EMAIL_FROM).");
+  return deliver(env, { from, to: [to], subject: message.subject, text: message.text, html: message.html,
+    reply_to: env.EMAIL_REPLY_TO?.trim() || undefined }, `sign-in-${createHash("sha256").update(to + message.subject + Date.now()).digest("hex").slice(0, 24)}`);
 }

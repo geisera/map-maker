@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { copy } from "@/content/copy";
 import Image from "next/image";
@@ -186,14 +187,15 @@ export function MapStudio() {
     return () => clearTimeout(timer);
   }, [projectId, restoring, style, settings, retry]);
 
-  // Changes made just before the page closes are sent with a keepalive request.
+  // Changes made just before the page closes, or before the studio is left, are sent with a keepalive request.
   useEffect(() => {
     const flush = () => {
       const unsaved = pending.current;
       if (unsaved) saveDraftOnExit(unsaved.projectId, revision.current, unsaved.style, unsaved.settings, pageWriter());
     };
     window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
+    // Leaving the studio by a link inside the site unmounts it without a pagehide; send unsaved changes then too.
+    return () => { window.removeEventListener("pagehide", flush); flush(); };
   }, []);
 
   useEffect(() => {
@@ -306,6 +308,7 @@ export function MapStudio() {
         <p className="mt-2 text-sm text-muted">Upload a sketch, frame it, choose a style, then illustrate.</p>
       </div>
       {projectId && <p role="status" className={cx("text-sm", saveState === "failed" ? "text-danger" : "text-muted")}>{saveText}</p>}
+      {projectId && <p className="text-sm"><Link href="/account" className="font-medium text-accent underline underline-offset-2">{copy.draft.keep}</Link></p>}
     </div>
 
     <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">

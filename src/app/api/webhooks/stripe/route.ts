@@ -5,7 +5,7 @@ import { isUuid } from "@/lib/draft";
 import { fulfilOrder } from "@/lib/fulfilment";
 import { customerFrom } from "@/lib/customer";
 import { recordDisputeAlert, syncRefund } from "@/lib/operations";
-import { confirmMapPayment, recordDispute } from "@/lib/storage";
+import { confirmMapPayment, ensureCustomer, fulfilmentOrder, linkProject, recordDispute } from "@/lib/storage";
 
 // Fulfilment starts in after(), so the route keeps the platform's longest duration for it.
 export const maxDuration = 300;
@@ -45,7 +45,12 @@ export async function POST(request: Request) {
     const tax = session.total_details?.amount_tax ?? 0;
     await confirmMapPayment(order, reference, session.id, session.amount_total - tax, session.currency.toUpperCase(),
       customer.address.country, customer, tax);
-    after(() => fulfilOrder(order));
+    // As in Shopify, the payment email is the customer's account: its maps and orders appear when they sign in.
+    after(async () => {
+      if (customer.email) await ensureCustomer(customer.email).then(id => linkOrderProject(order, id))
+        .catch(error => console.error("[account] could not link order", error instanceof Error ? error.message : error));
+      await fulfilOrder(order);
+    });
     return new Response(null, { status: 204 });
   } catch {
     return new Response("Payment confirmation unavailable", { status: 503 });
@@ -71,4 +76,9 @@ async function chargeEvent(stripe: Stripe, event: Stripe.Event) {
     await recordDisputeAlert(order, reference, dispute.reason ?? null);
   }
   return new Response(null, { status: 204 });
+}
+
+async function linkOrderProject(orderId: string, customerId: string) {
+  const order = await fulfilmentOrder(orderId);
+  await linkProject(order.project_id, customerId);
 }
