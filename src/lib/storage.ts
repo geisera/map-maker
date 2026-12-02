@@ -10,6 +10,8 @@ export class StorageUnavailable extends Error {}
 export class NotFound extends Error {}
 export class Conflict extends Error {}
 export class Busy extends Error {}
+export class LabelsNotReviewed extends Error {}
+export class QuoteExpired extends Error {}
 
 function config() {
   const url = process.env.SUPABASE_URL;
@@ -37,6 +39,8 @@ async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
     const body = await response.json().catch(() => ({}));
     if (body?.code === "P0002") throw new NotFound();
     if (body?.code === "MMBSY") throw new Busy();
+    if (body?.code === "MMLBL") throw new LabelsNotReviewed();
+    if (body?.code === "MMEXP") throw new QuoteExpired();
     throw new StorageUnavailable(`Draft database returned HTTP ${response.status}`);
   }
   return response.status === 204 ? (undefined as T) : response.json();
@@ -255,8 +259,84 @@ export async function failGeneration(id: string, message: string) {
   }) });
 }
 
+// ---- Checkout records (Phase 4). Every read filters by the session that owns the draft. ----
+
+export type ProofRow = {
+  id: string; project_id: string; version_id: string; output_sha256: string; product: string; size: string;
+  sku: string; attributes: Record<string, string>; transform: unknown; approved_at: string;
+};
+export type QuoteRow = {
+  id: string; project_id: string; proof_id: string; copies: number; shipping_method: string; currency: string;
+  unit_cost_cents: number; shipping_cost_cents: number; unit_markup_cents: number; unit_price_cents: number;
+  shipping_price_cents: number; total_cents: number; expires_at: string;
+};
+export type OrderRow = {
+  id: string; project_id: string; quote_id: string; proof_id: string; merchant_reference: string; status: string;
+  currency: string; total_cents: number; stripe_session_id: string | null; created_at: string;
+};
+const owned = (session: string) => `map_projects!inner(owner_session)&map_projects.owner_session=${eq(session)}`;
+// Drops the embedded ownership join from a row before returning it.
+function strip<T extends object>(row: T & { map_projects?: unknown }): T {
+  const copy: Record<string, unknown> = { ...row };
+  delete copy.map_projects;
+  return copy as T;
+}
+
+export async function approveProof(session: string, projectId: string, versionId: string, proof: {
+  product: string; size: string; sku: string; attributes: Record<string, string>; transform: unknown;
+}) {
+  const id = await rest<string>("rpc/approve_map_proof", { method: "POST", body: JSON.stringify({
+    p_session: session, p_project: projectId, p_version: versionId, p_product: proof.product, p_size: proof.size,
+    p_sku: proof.sku, p_attributes: proof.attributes, p_transform: proof.transform,
+  }) });
+  return ownedProof(session, id);
+}
+
+export async function ownedProof(session: string, id: string) {
+  const rows = await rest<ProofRow[]>(`map_proofs?id=${eq(id)}&select=*,${owned(session)}`);
+  if (!rows[0]) throw new NotFound();
+  return strip(rows[0]);
+}
+
+export async function insertQuote(quote: Omit<QuoteRow, "id"> & { destination_country: string; supplier_quote: unknown }) {
+  const rows = await rest<QuoteRow[]>("map_quotes?select=*", {
+    method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(quote),
+  });
+  return rows[0];
+}
+
+export async function ownedQuote(session: string, id: string) {
+  const rows = await rest<QuoteRow[]>(`map_quotes?id=${eq(id)}&select=*,${owned(session)}`);
+  if (!rows[0]) throw new NotFound();
+  return strip(rows[0]);
+}
+
+export async function openOrder(session: string, quoteId: string) {
+  const id = await rest<string>("rpc/open_map_order", { method: "POST", body: JSON.stringify({ p_session: session, p_quote: quoteId }) });
+  return ownedOrder(session, id);
+}
+
+export async function ownedOrder(session: string, id: string) {
+  const rows = await rest<OrderRow[]>(`map_orders?id=${eq(id)}&select=*,${owned(session)}`);
+  if (!rows[0]) throw new NotFound();
+  return strip(rows[0]);
+}
+
+// Records the Stripe session once. Returns false when another request recorded a different session first.
+export async function attachCheckoutSession(orderId: string, sessionId: string) {
+  const rows = await rest<{ id: string }[]>(`map_orders?id=${eq(orderId)}&stripe_session_id=is.null&select=id`, {
+    method: "PATCH", headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ stripe_session_id: sessionId, updated_at: new Date().toISOString() }),
+  });
+  if (rows[0]) return true;
+  const current = await rest<{ stripe_session_id: string | null }[]>(`map_orders?id=${eq(orderId)}&select=stripe_session_id`);
+  return current[0]?.stripe_session_id === sessionId;
+}
+
 export function draftFailure(error: unknown) {
   if (error instanceof NotFound) return Response.json({ error: "That draft could not be found. Upload your sketch again." }, { status: 404 });
+  if (error instanceof LabelsNotReviewed) return Response.json({ error: "Check the place names against your sketch before ordering a print." }, { status: 409 });
+  if (error instanceof QuoteExpired) return Response.json({ error: "This price has expired. Get a new price to continue." }, { status: 409 });
   if (error instanceof Busy) return Response.json({ error: "An illustration is already running for this draft." }, { status: 409 });
   if (error instanceof Conflict) return Response.json({ error: "This draft changed in another tab. Reload to continue." }, { status: 409 });
   return Response.json({ error: "Draft saving is temporarily unavailable. Try again shortly." }, { status: 503 });

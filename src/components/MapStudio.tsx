@@ -12,6 +12,7 @@ import {
 } from "@/lib/draft-client";
 
 import { centeredFrame, frameRatios, fullFrame as uncropped } from "@/lib/framing";
+import { OrderPrint } from "@/components/checkout/OrderPrint";
 
 type Framing = "custom" | keyof typeof frameRatios;
 type Edge = keyof typeof uncropped;
@@ -348,6 +349,7 @@ export function MapStudio() {
           </form>
           <label><input type="checkbox" checked={selected.labelsReviewed} onChange={e => void markReviewed(e.target.checked)}/> I checked the place names against my sketch.</label>
           <a className="download" href={downloadUrl(selected.assetId, `v${selectedIndex + 1}`)} download><Download size={16}/> Download finished map</a>
+          {projectId && !job && <OrderPrint key={selected.id} projectId={projectId} versionId={selected.id} imageUrl={assetUrl(selected.assetId)} labelsReviewed={selected.labelsReviewed}/>}
         </>}
         {restoring && <p role="status">{copy.draft.restoring}</p>}
         {busy && <p role="status">Preparing your map…</p>}

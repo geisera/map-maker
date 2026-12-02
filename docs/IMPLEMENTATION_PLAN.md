@@ -87,3 +87,40 @@ The suite found two gaps, which are now fixed. Changes typed within 600 ms of cl
 
 Phase 3 status: complete except HEIC decode and download-mode enforcement, both deferred.
 
+## Phase 4 · checkout (test mode)
+
+Approved decisions:
+- **Products:** posters (`GLOBAL-FAP`), framed prints (`GLOBAL-CFPM`, frame colour black, white or natural) and stretched canvas (`GLOBAL-CAN`, edges mirrored, black or white).
+- **Sizes:** 12 × 18, 16 × 24 and 24 × 36 in, all 2:3 to match the studio frames.
+- **Market:** US delivery only, in USD.
+- **Pricing:** Prodigi cost plus a fixed per-print markup (placeholder $15.00), with shipping at cost.
+- **Integrations:** Prodigi and Stripe run through local stand-ins until keys exist.
+
+`COMMERCE_MODE` (`off` by default, `test` or `live`) gates checkout. Test mode requires an `sk_test_`/`rk_test_` Stripe key and uses Prodigi's sandbox host; it is the only mode that honours `PRODIGI_API_BASE` and `STRIPE_API_BASE` stand-ins. Live mode requires a live key, `PUBLIC_APP_URL` and `pricing.pricingConfirmed`.
+
+Flow and gate:
+
+1. **Proof (`POST /api/proofs`).** The server reads the stored version, measures the JPEG, checks the SKU against Prodigi product details (dimensions in any unit, options, a US-shipping variant and a 2:3 default print area) and computes the transform: orientation, centred cover crop, trim size, bleed, safe margin, print-area pixels and effective DPI. `approve_map_proof` records it only for a version the session owns whose place names were checked, binding that version's image hash.
+2. **Quote (`POST /api/quotes`).** The server re-checks the product and quotes the proof through Prodigi for the US in USD. It converts amounts to integer cents without floating point and stores an immutable quote. Database checks enforce unit price = cost + markup, shipping = cost and total = unit × copies + shipping. The quote expires after 30 minutes.
+3. **Checkout (`POST /api/checkout`).** `open_map_order` opens one order per quote (idempotent, refused once the quote expires) with a unique `MMA-` merchant reference. It creates a hosted Checkout Session with an idempotency key, line items and shipping taken only from the quote, US-only address collection, and delayed payment methods excluded. The order is accepted only if Stripe's `amount_total` and currency equal the quote; the session id is then recorded once.
+4. **Order page.** `/order/[id]` shows the pending order to the browser that placed it.
+
+The database rejects updates to proofs and quotes, and only the service role can write checkout tables.
+
+Validated: build, lint, 23 unit tests, all seven migrations on local Postgres 16, and 20 e2e tests at 375 px and 1280 px. The e2e checkout tests use Prodigi and Stripe stand-ins and cover:
+- a canvas proof, quote and checkout, with exact cents compared across the UI, database and Stripe parameters
+- the cancel-return notice and the order page
+- approval withdrawn when the print changes
+- a print Prodigi does not offer is refused
+- a server refusal for unchecked place names
+
+TODO(verify):
+- every SKU, option value, bleed and safe margin against the Prodigi sandbox
+- the real markup, then set `pricingConfirmed`
+- one real Stripe test Checkout and one Prodigi sandbox quote with real keys
+- frame and canvas mockups, paper descriptions and delivery times
+
+TODO(legal): US sales tax (Stripe Tax is not enabled), and the terms, refunds and privacy policies before live mode.
+
+Phase 5 confirms payment through the Stripe webhook. It must check the shipping address country, currency and amount against the quote before it submits to Prodigi.
+

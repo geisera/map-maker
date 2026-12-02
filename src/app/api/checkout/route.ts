@@ -1,0 +1,42 @@
+import { products, type Product, type ProductKey, type ShippingMethod, type SizeKey } from "@/config/catalog";
+import { commerceConfig } from "@/lib/commerce";
+import { checkoutFailure } from "@/lib/checkout-errors";
+import { isUuid } from "@/lib/draft";
+import { readSession } from "@/lib/session";
+import { createCheckoutSession } from "@/lib/stripe";
+import { attachCheckoutSession, NotFound, openOrder, ownedProof, ownedQuote } from "@/lib/storage";
+
+// Opens (or reopens) the order for a quote and returns the hosted Stripe Checkout URL.
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  if (!isUuid(body?.quoteId)) return Response.json({ error: "Get a price before checking out." }, { status: 400 });
+  try {
+    const config = commerceConfig();
+    const session = await readSession();
+    if (!session) throw new NotFound();
+    const quote = await ownedQuote(session, body.quoteId);
+    const proof = await ownedProof(session, quote.proof_id);
+    const order = await openOrder(session, quote.id);
+    if (order.status !== "pending_payment") return Response.json({ error: "This order is already closed." }, { status: 409 });
+    if (order.total_cents !== quote.total_cents || order.currency !== quote.currency)
+      return Response.json({ error: "The order total no longer matches its price. Get a new price." }, { status: 409 });
+
+    const product: Product = products[proof.product as ProductKey];
+    const option = product.option ?? null;
+    const optionValue = option ? proof.attributes[option.attribute] : undefined;
+    const checkout = await createCheckoutSession(config, {
+      id: order.id, merchantReference: order.merchant_reference, currency: quote.currency, totalCents: quote.total_cents,
+      copies: quote.copies, unitPriceCents: quote.unit_price_cents, shippingPriceCents: quote.shipping_price_cents,
+      shippingMethod: quote.shipping_method as ShippingMethod, product: proof.product as ProductKey, size: proof.size as SizeKey,
+      optionLabel: option && optionValue ? `${option.label}: ${option.values[optionValue]}` : null,
+      expiresAt: quote.expires_at,
+    }, config.appUrl ?? new URL(request.url).origin);
+    if (checkout.amount_total !== quote.total_cents || checkout.currency?.toUpperCase() !== quote.currency || !checkout.url)
+      return Response.json({ error: "Payment could not be started. Try again shortly." }, { status: 502 });
+    if (!await attachCheckoutSession(order.id, checkout.id))
+      return Response.json({ error: "This order already has a checkout in progress." }, { status: 409 });
+    return Response.json({ url: checkout.url, orderId: order.id }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return checkoutFailure(error);
+  }
+}

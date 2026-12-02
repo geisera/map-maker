@@ -2,16 +2,83 @@
 //   /rest/v1/*     proxied to PostgREST on the e2e database
 //   /storage/v1/*  private object storage kept in memory
 //   /openai/v1/*   moderation that always passes and an image edit that returns a fixture
+//   /prodigi/v4.0  product details and quotes for the catalogue's SKUs (Prodigi sandbox stand-in)
+//   /v1/*          Stripe Checkout Session creation (Stripe test-mode stand-in), /__stripe/* to inspect
 // Tests steer failures and timing through /__control and read what happened from /__log.
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { ports, serviceRoleKey } from "./env.mjs";
 
 const illustration = readFileSync(new URL("../fixtures/illustration.jpg", import.meta.url));
-const defaults = { imageDelayMs: 1500, failImages: 0, failPatches: 0, failUploads: 0 };
+const defaults = { imageDelayMs: 1500, failImages: 0, failPatches: 0, failUploads: 0, unavailableSkus: [] };
 let control = { ...defaults };
 let log = [];
 const objects = new Map();
+const sessions = new Map();
+
+// ---- Prodigi stand-in: SKUs look like GLOBAL-CAN-24X36. Costs are deterministic for assertions. ----
+const productOptions = { "GLOBAL-CFPM": { color: ["black", "white", "natural"] }, "GLOBAL-CAN": { wrap: ["MirrorWrap", "ImageWrap", "Black", "White"] }, "GLOBAL-FAP": {} };
+const shippingCosts = { Budget: "5.99", Standard: "8.99", Express: "19.99" };
+function parseSku(sku) {
+  const match = /^(GLOBAL-(?:FAP|CFPM|CAN))-(\d+)X(\d+)$/i.exec(sku);
+  return match ? { prefix: match[1].toUpperCase(), short: Number(match[2]), long: Number(match[3]) } : null;
+}
+const unitCostCents = ({ prefix, short, long }) => Math.round(short * long * 5) + (prefix === "GLOBAL-CFPM" ? 2000 : prefix === "GLOBAL-CAN" ? 1000 : 0);
+const dollars = cents => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+
+function prodigi(path, body, response) {
+  log.push(`prodigi ${path}`);
+  const product = /^\/products\/(.+)$/.exec(path);
+  if (product) {
+    const sku = decodeURIComponent(product[1]);
+    const parsed = parseSku(sku);
+    if (!parsed || control.unavailableSkus.includes(sku.toUpperCase())) return send(response, 404, { outcome: "NotFound" });
+    const options = productOptions[parsed.prefix];
+    const [name] = Object.keys(options);
+    const variants = (name ? options[name].map(value => ({ [name]: value })) : [{}]).map(attributes => ({
+      attributes, shipsTo: ["US", "GB", "DE"],
+      printAreaSizes: { default: { horizontalResolution: parsed.short * 300, verticalResolution: parsed.long * 300 } },
+    }));
+    return send(response, 200, { outcome: "Ok", product: {
+      sku: sku.toUpperCase(), description: `Stand-in ${sku}`,
+      productDimensions: { width: parsed.short, height: parsed.long, units: "in" },
+      attributes: options, printAreas: { default: { required: true } }, variants,
+    } });
+  }
+  if (path === "/quotes") {
+    const request = JSON.parse(body.toString());
+    const item = request.items?.[0];
+    const parsed = parseSku(item?.sku ?? "");
+    if (!parsed || control.unavailableSkus.includes(String(item.sku).toUpperCase())) return send(response, 400, { outcome: "ValidationFailed" });
+    const quotes = Object.entries(shippingCosts).map(([method, shipping]) => ({
+      shipmentMethod: method,
+      costSummary: { items: { amount: dollars(unitCostCents(parsed) * item.copies), currency: "USD" }, shipping: { amount: shipping, currency: "USD" } },
+      shipments: [], items: [{ sku: item.sku, copies: item.copies, unitCost: { amount: dollars(unitCostCents(parsed)), currency: "USD" } }],
+    }));
+    return send(response, 200, { outcome: "Created", quotes: request.shippingMethod ? quotes.filter(q => q.shipmentMethod === request.shippingMethod) : quotes });
+  }
+  send(response, 404, {});
+}
+
+// ---- Stripe stand-in: Checkout Session creation with idempotency keys, as the stripe SDK sends it. ----
+function stripeCreateSession(request, body, response) {
+  const key = request.headers["idempotency-key"];
+  if (key && sessions.has(key)) return send(response, 200, sessions.get(key));
+  const form = new URLSearchParams(body.toString());
+  const unit = Number(form.get("line_items[0][price_data][unit_amount]"));
+  const quantity = Number(form.get("line_items[0][quantity]"));
+  const shipping = Number(form.get("shipping_options[0][shipping_rate_data][fixed_amount][amount]"));
+  const id = `cs_test_${sessions.size + 1}${Date.now()}`;
+  const session = {
+    id, object: "checkout.session", mode: form.get("mode"), currency: form.get("currency"),
+    amount_total: unit * quantity + shipping, client_reference_id: form.get("client_reference_id"),
+    url: `http://127.0.0.1:${ports.services}/__stripe/pay/${id}`, status: "open", payment_status: "unpaid",
+    params: Object.fromEntries(form),
+  };
+  sessions.set(key ?? id, session);
+  log.push(`stripe create ${id}`);
+  send(response, 200, session);
+}
 
 const readBody = request => new Promise(resolve => {
   const chunks = [];
@@ -82,6 +149,20 @@ http.createServer(async (request, response) => {
       return send(response, 200, control);
     }
     if (url.pathname.startsWith("/openai/v1/")) return await openai(url.pathname.slice(10), request, response);
+    if (url.pathname.startsWith("/prodigi/v4.0/")) {
+      if (request.headers["x-api-key"] !== "e2e-prodigi") return send(response, 401, { outcome: "NotAuthenticated" });
+      return prodigi(url.pathname.slice(13), body, response);
+    }
+    if (url.pathname === "/v1/checkout/sessions" && request.method === "POST") {
+      if (request.headers.authorization !== "Bearer sk_test_e2e") return send(response, 401, { error: { type: "invalid_request_error" } });
+      return stripeCreateSession(request, body, response);
+    }
+    if (url.pathname === "/__stripe/sessions") return send(response, 200, [...sessions.values()]);
+    if (url.pathname.startsWith("/__stripe/pay/")) {
+      const session = [...sessions.values()].find(item => item.id === url.pathname.slice(14));
+      if (!session) return send(response, 404, "No such session", "text/plain");
+      return send(response, 200, `<!doctype html><title>Stand-in checkout</title><h1>Stand-in Stripe Checkout</h1><p>Total $${dollars(session.amount_total)}</p>`, "text/html");
+    }
     if (request.headers.authorization !== `Bearer ${serviceRoleKey}`) return send(response, 401, { message: "Invalid service key" });
     if (url.pathname.startsWith("/storage/v1/object/"))
       return storage(decodeURIComponent(url.pathname.slice(19)), request.method, body, response);
