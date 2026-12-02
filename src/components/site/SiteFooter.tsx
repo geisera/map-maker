@@ -1,0 +1,19 @@
+// Site footer (template: 01-with-four-tiers footer, simplified to one row of links).
+import Link from "next/link";
+import { copy } from "@/content/copy";
+import { LogoMark } from "./Logo";
+
+export function SiteFooter() {
+  return <footer className="mt-auto border-t border-line">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+      <div className="flex items-center gap-2 text-sm text-muted">
+        <LogoMark className="size-6" />
+        <span>Map Maker Atelier</span>
+      </div>
+      <nav aria-label="Policies" className="flex flex-wrap gap-x-6 gap-y-2">
+        {Object.entries(copy.policies).map(([path, label]) =>
+          <Link key={path} href={"/" + path} className="text-sm/6 text-muted hover:text-ink">{label}</Link>)}
+      </nav>
+    </div>
+  </footer>;
+}

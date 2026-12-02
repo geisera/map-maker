@@ -36,6 +36,10 @@ The typed schema lives in `src/types/map.ts`. A manifest is a `MapScene`:
 
 `MapItem` is a discriminated union. A place label has `type: "label"`, `kind: "capital" | "town" | "region" | "water"`, `text`, normalized `x` and `y` coordinates (0–100), and a font `size`. A landmark has `type: "landmark"`, `kind: "mountain" | "castle" | "port" | "forest"`, and normalized `x` and `y` coordinates. Each item has a stable `id`.
 
+## UI
+
+Styling is Tailwind CSS v4 (`src/app/globals.css`). Semantic colour tokens (`bg-paper`, `bg-surface`, `bg-well`, `text-ink`, `text-muted`, `ring-line`, `bg-primary`, `text-accent`, …) are CSS variables that switch with the visitor's system light or dark theme, so components should use them instead of raw colours or `dark:` pairs. Shared components (buttons, fields, select, checkbox, alert, badge, panel, segmented control) live in `src/components/ui`, the header, footer and FAQ in `src/components/site`; they follow the Tailwind UI snippets in `/templates`, which are reference material only and are excluded from lint and the Tailwind build. Icons come from `@heroicons/react`; overlays and disclosures use `@headlessui/react`.
+
 ## Local commands
 
 - `npm run dev` — start the local Next.js development server.

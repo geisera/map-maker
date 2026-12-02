@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { copy } from "@/content/copy";
 import Image from "next/image";
-import { Camera, Compass, Download, RotateCw, Upload } from "lucide-react";
+import { ArrowDownTrayIcon, ArrowPathIcon, ArrowUpTrayIcon, CameraIcon, PhotoIcon, SparklesIcon } from "@heroicons/react/20/solid";
+import { Alert, Button, Checkbox, Field, Input, Panel, Segmented, Select, Textarea, buttonClass, cx } from "@/components/ui";
 import type { MapStyle } from "@/types/map";
 import { personalizationLimits, type Draft, type DraftSettings, type DraftVersion, type Personalization } from "@/lib/draft";
 import {
@@ -285,82 +286,148 @@ export function MapStudio() {
   }
 
   const locked = busy || restoring || job !== null;
-  return <main className="atelier">
-    <header><Compass aria-hidden="true" /> Map Maker Atelier</header>
-    <h1>Illustrate your map</h1>
-    <div className="workbench">
-      <fieldset disabled={locked}>
-        <legend>Sketch and style</legend>
+  const view = showOriginal ? "original" : finished && selected ? "finished" : "prepared";
+  const showView = (next: "original" | "prepared" | "finished") => {
+    setShowOriginal(next === "original");
+    if (next !== "original") setFinished(next === "finished");
+  };
+  const saveText = saveState === "saving" ? copy.draft.saving : saveState === "saved" ? copy.draft.saved : saveState === "failed" ? copy.draft.saveFailed : "";
+  const step = (n: number, label: string) => <span className="flex items-center gap-2">
+    <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-on-primary">{n}</span>{label}
+  </span>;
+
+  return <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Illustrate your map</h1>
+        <p className="mt-2 text-sm text-muted">Upload a sketch, frame it, choose a style, then illustrate.</p>
+      </div>
+      {projectId && <p role="status" className={cx("text-sm", saveState === "failed" ? "text-danger" : "text-muted")}>{saveText}</p>}
+    </div>
+
+    <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+      <fieldset disabled={locked} className="min-w-0 space-y-6 disabled:opacity-90">
+        <legend className="sr-only">Sketch and style</legend>
         <input hidden ref={picker} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
-        <button onClick={() => picker.current?.click()}><Upload size={16}/>{photo ? "Replace sketch" : "Upload sketch"}</button>
         <input hidden ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
-        <button onClick={() => camera.current?.click()}><Camera size={16}/> Take a photo</button>
-        <small>{name || "PNG, JPG or WebP · up to 12 MB"}</small>
-        {photo && <>
-          <label>Crop orientation<select value={landscape ? "landscape" : "portrait"} onChange={e => {
-            setLandscape(e.target.value === "landscape"); setCrop(uncropped); setShowOriginal(false); setFinished(false);
-          }}><option value="portrait">Portrait (2:3)</option><option value="landscape">Landscape (3:2)</option></select></label>
-          <button onClick={() => { setTurns((turns + 1) % 4); setLandscape(!landscape);
-            setCrop({ left: crop.bottom, top: crop.left, right: crop.top, bottom: crop.right }); setShowOriginal(false); setFinished(false); }}><RotateCw size={16}/> Rotate 90°</button>
-          <button onClick={() => { setCrop(uncropped); setShowOriginal(false); setFinished(false); }}>Reset crop</button>
-        </>}
-        <label>Map style<select value={style} onChange={e => setStyle(e.target.value as MapStyle)}>
-          <option value="loremaster-ink">Loremaster&apos;s Ink</option><option value="nautical-parchment">Nautical Parchment</option><option value="vibrant-watercolor">Vibrant Watercolor</option>
-        </select></label>
-        <label>Map title (optional)<input value={personalization.title} maxLength={personalizationLimits.title}
-          onChange={e => setPersonalization({ ...personalization, title: e.target.value })} placeholder="The Reedwater Reach"/></label>
-        <label>Subtitle or dedication (optional)<input value={personalization.subtitle} maxLength={personalizationLimits.subtitle}
-          onChange={e => setPersonalization({ ...personalization, subtitle: e.target.value })} placeholder="Drawn for Ada, 2026"/></label>
-        <label>Illustration directions (optional)<textarea rows={3} maxLength={800} value={directions} onChange={e => setDirections(e.target.value)} placeholder="Use blue only for water."/></label>
-        <label><span><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)}/> {copy.rights}</span></label>
-        <button className="primary" disabled={!photo || !rights || !projectId} onClick={() => void illustrate("sketch")}>Illustrate sketch</button>
-        <small>Illustrating sends your prepared sketch, title, subtitle and directions to OpenAI.</small>
-        {projectId && <small role="status">{saveState === "saving" ? copy.draft.saving : saveState === "saved" ? copy.draft.saved : saveState === "failed" ? copy.draft.saveFailed : ""}</small>}
+
+        <Panel title={step(1, "Your sketch")} description="PNG, JPG or WebP · up to 12 MB">
+          <div className="grid gap-3">
+            <Button variant={photo ? "secondary" : "primary"} onClick={() => picker.current?.click()}>
+              <ArrowUpTrayIcon aria-hidden="true" className="-ml-0.5 size-5" />{photo ? "Replace sketch" : "Upload sketch"}
+            </Button>
+            <Button onClick={() => camera.current?.click()}><CameraIcon aria-hidden="true" className="-ml-0.5 size-5" /> Take a photo</Button>
+          </div>
+          {name && <p className="mt-3 flex items-center gap-2 text-sm text-muted"><PhotoIcon aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{name}</span></p>}
+          {photo && <div className="mt-5 space-y-4 border-t border-line pt-5">
+            <Field id="crop-orientation" label="Crop orientation">
+              <Select id="crop-orientation" value={landscape ? "landscape" : "portrait"} onChange={e => {
+                setLandscape(e.target.value === "landscape"); setCrop(uncropped); setShowOriginal(false); setFinished(false);
+              }}><option value="portrait">Portrait (2:3)</option><option value="landscape">Landscape (3:2)</option></Select>
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Button onClick={() => { setTurns((turns + 1) % 4); setLandscape(!landscape);
+                setCrop({ left: crop.bottom, top: crop.left, right: crop.top, bottom: crop.right }); setShowOriginal(false); setFinished(false); }}>
+                <ArrowPathIcon aria-hidden="true" className="-ml-0.5 size-5" /> Rotate 90°</Button>
+              <Button variant="soft" onClick={() => { setCrop(uncropped); setShowOriginal(false); setFinished(false); }}>Reset crop</Button>
+            </div>
+          </div>}
+        </Panel>
+
+        <Panel title={step(2, "Style and details")}>
+          <div className="space-y-5">
+            <Field id="map-style" label="Map style">
+              <Select id="map-style" value={style} onChange={e => setStyle(e.target.value as MapStyle)}>
+                <option value="loremaster-ink">Loremaster&apos;s Ink</option><option value="nautical-parchment">Nautical Parchment</option><option value="vibrant-watercolor">Vibrant Watercolor</option>
+              </Select>
+            </Field>
+            <Field id="map-title" label="Map title (optional)">
+              <Input id="map-title" value={personalization.title} maxLength={personalizationLimits.title}
+                onChange={e => setPersonalization({ ...personalization, title: e.target.value })} placeholder="The Reedwater Reach" />
+            </Field>
+            <Field id="map-subtitle" label="Subtitle or dedication (optional)">
+              <Input id="map-subtitle" value={personalization.subtitle} maxLength={personalizationLimits.subtitle}
+                onChange={e => setPersonalization({ ...personalization, subtitle: e.target.value })} placeholder="Drawn for Ada, 2026" />
+            </Field>
+            <Field id="map-directions" label="Illustration directions (optional)" hint={`${directions.length}/800`}>
+              <Textarea id="map-directions" rows={3} maxLength={800} value={directions} onChange={e => setDirections(e.target.value)} placeholder="Use blue only for water." />
+            </Field>
+          </div>
+        </Panel>
+
+        <Panel title={step(3, "Illustrate")}>
+          <div className="space-y-5">
+            <Checkbox id="rights" checked={rights} onChange={e => setRights(e.target.checked)} label={copy.rights} />
+            <Button variant="primary" size="lg" className="w-full" disabled={!photo || !rights || !projectId} onClick={() => void illustrate("sketch")}>
+              <SparklesIcon aria-hidden="true" className="-ml-0.5 size-5" /> Illustrate sketch
+            </Button>
+            <p className="text-xs/5 text-muted">Illustrating sends your prepared sketch, title, subtitle and directions to OpenAI.</p>
+          </div>
+        </Panel>
       </fieldset>
-      <section className="preview" aria-label="Map preview" onDragOver={e => e.preventDefault()} onDrop={e => {e.preventDefault(); void upload(e.dataTransfer.files[0]);}}>
-        {photo && <nav aria-label="Compare images">
-          <button aria-pressed={showOriginal} onClick={() => setShowOriginal(true)}>Original photo</button>
-          <button aria-pressed={!showOriginal && !finished} onClick={() => { setShowOriginal(false); setFinished(false); }}>Prepared sketch</button>
-          {selected && <button aria-pressed={!showOriginal && finished} onClick={() => { setShowOriginal(false); setFinished(true); }}>Finished map</button>}
-        </nav>}
-        {sourceUrl && showOriginal && <Image src={sourceUrl} alt="Original uploaded sketch" unoptimized width={photo?.width || 1} height={photo?.height || 1}/>}
-        {!photo && !restoring && <button className="drop" disabled={busy} onClick={() => picker.current?.click()}><Upload/> Drop your sketch here or browse</button>}
-        {photo && !finished && !showOriginal && <PortraitCropper ratio={ratio} photo={photo} turns={turns} width={width} height={height} crop={crop} disabled={locked} onChange={setCrop}/>}
-        <canvas ref={canvas} hidden aria-label="Prepared sketch"/>
-        {selected && finished && !showOriginal && <>
-          <label>Illustration version
-            <select disabled={locked} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); }}>
-              {versions.map((version, index) => <option key={version.id} value={index}>
-                Version {index + 1} · {version.style.replaceAll("-", " ")}
-              </option>)}
-            </select>
-          </label>
-          <small>{copy.draft.note}</small>
-          <Image src={assetUrl(selected.assetId)} alt="Finished illustrated map" unoptimized width={1024} height={1536}/>
-          <form onSubmit={event => {
-            event.preventDefault();
-            if (editDirections.trim()) void illustrate("edit");
-          }}>
-            <fieldset disabled={locked || !rights}>
-              <legend>Edit this map</legend>
-              <label>What should change?
-                <textarea rows={3} maxLength={800} value={editDirections}
-                  onChange={event => setEditDirections(event.target.value)}
-                  placeholder="Rename Westhaven to Greywatch." />
-              </label>
-              <button disabled={!editDirections.trim()}>Apply edit</button>
-            </fieldset>
-          </form>
-          <label><input type="checkbox" checked={selected.labelsReviewed} onChange={e => void markReviewed(e.target.checked)}/> I checked the place names against my sketch.</label>
-          <a className="download" href={downloadUrl(selected.assetId, `v${selectedIndex + 1}`)} download><Download size={16}/> Download finished map</a>
-          {projectId && !job && <OrderPrint key={selected.id} projectId={projectId} versionId={selected.id} imageUrl={assetUrl(selected.assetId)} labelsReviewed={selected.labelsReviewed}/>}
-        </>}
-        {restoring && <p role="status">{copy.draft.restoring}</p>}
-        {busy && <p role="status">Preparing your map…</p>}
-        {job && <IllustrationProgress mode={job.mode} startedAt={job.startedAt} cancelling={job.cancelling} onCancel={() => void cancel()} />}
-        {notice && <p role="status">{notice}</p>}
-        {error && <p role="alert">{error}</p>}
-        {photo && !projectId && !busy && !restoring && <p role="alert">{copy.draft.unsaved}</p>}
+
+      <section aria-label="Map preview" className="min-w-0 space-y-6 max-lg:order-first" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void upload(e.dataTransfer.files[0]); }}>
+        <div className="rounded-xl bg-well p-4 ring-1 ring-line sm:p-6">
+          {photo && <div className="mb-4 flex justify-center">
+            <Segmented label="Compare images" value={view} onChange={showView} options={[
+              { value: "original", label: "Original photo" },
+              { value: "prepared", label: "Prepared sketch" },
+              { value: "finished", label: "Finished map", hidden: !selected },
+            ]} />
+          </div>}
+          <div className="grid justify-items-center gap-4">
+            {sourceUrl && showOriginal && <Image src={sourceUrl} alt="Original uploaded sketch" unoptimized width={photo?.width || 1} height={photo?.height || 1}
+              className="h-auto max-h-[70vh] w-auto max-w-full rounded-md object-contain" />}
+            {!photo && !restoring && <button type="button" disabled={busy} onClick={() => picker.current?.click()}
+              className="flex min-h-72 w-full flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-line bg-surface/60 p-8 text-center hover:border-primary focus-visible:outline-2 focus-visible:outline-accent sm:min-h-96">
+              <ArrowUpTrayIcon aria-hidden="true" className="size-10 text-muted" />
+              <span className="text-base font-semibold text-ink">Drop your sketch here or browse</span>
+              <span className="text-sm text-muted">PNG, JPG or WebP up to 12 MB. Photograph the whole page in even light.</span>
+            </button>}
+            {photo && !finished && !showOriginal && !job && <PortraitCropper ratio={ratio} photo={photo} turns={turns} width={width} height={height} crop={crop} disabled={locked} onChange={setCrop}/>}
+            <canvas ref={canvas} hidden aria-label="Prepared sketch"/>
+            {selected && finished && !showOriginal && !job && <Image src={assetUrl(selected.assetId)} alt="Finished illustrated map" unoptimized width={1024} height={1536}
+              className="h-auto max-h-[75vh] w-auto max-w-full rounded-md shadow-lg ring-1 ring-line" />}
+            {restoring && <p role="status" className="py-16 text-sm text-muted">{copy.draft.restoring}</p>}
+            {busy && <p role="status" className="text-sm text-muted">Preparing your map…</p>}
+            {job && <IllustrationProgress mode={job.mode} startedAt={job.startedAt} cancelling={job.cancelling} onCancel={() => void cancel()} />}
+          </div>
+        </div>
+
+        {notice && <Alert role="status">{notice}</Alert>}
+        {error && <Alert tone="error" role="alert">{error}</Alert>}
+        {photo && !projectId && !busy && !restoring && <Alert tone="error" role="alert">{copy.draft.unsaved}</Alert>}
+
+        {selected && finished && !showOriginal && <Panel title="Finished map" description={copy.draft.note}
+          action={<a className={buttonClass("primary", "md", "shrink-0 whitespace-nowrap")} href={downloadUrl(selected.assetId, `v${selectedIndex + 1}`)} download>
+            <ArrowDownTrayIcon aria-hidden="true" className="-ml-0.5 size-5" /> Download finished map</a>}>
+          <div className="grid gap-6 md:grid-cols-2">
+            <div className="space-y-5">
+              <Field id="version" label="Illustration version">
+                <Select id="version" disabled={locked} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); }}>
+                  {versions.map((version, index) => <option key={version.id} value={index}>
+                    Version {index + 1} · {version.style.replaceAll("-", " ")}
+                  </option>)}
+                </Select>
+              </Field>
+              <Checkbox id="labels-reviewed" checked={selected.labelsReviewed} onChange={e => void markReviewed(e.target.checked)}
+                label="I checked the place names against my sketch." description="Small or crowded lettering can change during illustration." />
+            </div>
+            <form onSubmit={event => { event.preventDefault(); if (editDirections.trim()) void illustrate("edit"); }}>
+              <fieldset disabled={locked || !rights} className="space-y-3">
+                <legend className="text-sm/6 font-semibold text-ink">Edit this map</legend>
+                <Field id="edit-directions" label="What should change?">
+                  <Textarea id="edit-directions" rows={3} maxLength={800} value={editDirections}
+                    onChange={event => setEditDirections(event.target.value)} placeholder="Rename Westhaven to Greywatch." />
+                </Field>
+                <Button type="submit" disabled={!editDirections.trim()}>Apply edit</Button>
+              </fieldset>
+            </form>
+          </div>
+        </Panel>}
+
+        {selected && finished && !showOriginal && projectId && !job && <OrderPrint key={selected.id} projectId={projectId} versionId={selected.id}
+          imageUrl={assetUrl(selected.assetId)} labelsReviewed={selected.labelsReviewed}/>}
       </section>
     </div>
   </main>;

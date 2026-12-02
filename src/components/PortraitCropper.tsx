@@ -51,8 +51,8 @@ export function PortraitCropper({ ratio, photo, turns, width, height, crop, disa
     adjust(control, active.initial, (event.clientX - active.x) * width / rect.width, (event.clientY - active.y) * height / rect.height);
   }
   return <>
-    <p>Drag a corner to resize or drag inside to move. Use arrow keys for fine adjustments.</p>
-    <div className="crop-stage" style={{ width: `min(100%, ${70 * width / height}vh)`, aspectRatio: width / height }}>
+    <p className="text-center text-sm text-muted">Drag a corner to resize or drag inside to move. Use arrow keys for fine adjustments.</p>
+    <div className="crop-stage rounded-md shadow-sm" style={{ width: `min(100%, ${70 * width / height}vh)`, aspectRatio: width / height }}>
       <canvas ref={canvas} aria-label="Sketch to crop"/>
       <div className="crop-frame" style={{ left: crop.left + "%", top: crop.top + "%", right: crop.right + "%", bottom: crop.bottom + "%" }}>
         {controls.map(control => <button key={control} type="button" disabled={disabled} aria-label={control === "Move" ? "Move crop" : control + " crop handle"}

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ShoppingCart } from "lucide-react";
+import { ShoppingCartIcon } from "@heroicons/react/20/solid";
+import { Alert, Badge, Button, Checkbox, Field, Input, Select } from "@/components/ui";
 import { checkoutCopy } from "@/content/copy";
 import type { ProductKey, SizeKey } from "@/config/catalog";
 import { formatCents } from "@/lib/pricing";
@@ -43,7 +44,7 @@ function ProofPreview({ image, transform }: { image: HTMLImageElement; transform
     context.setLineDash([8, 6]); context.lineWidth = 2; context.strokeStyle = "#985323";
     context.strokeRect(safe, safe, width - 2 * safe, height - 2 * safe);
   }, [image, transform]);
-  return <canvas ref={canvas} className="proof" aria-label={`${checkoutCopy.proofTitle}: ${transform.trimIn.width} by ${transform.trimIn.height} inches`} />;
+  return <canvas ref={canvas} className="h-auto w-full rounded-sm bg-white shadow-sm ring-1 ring-line" aria-label={`${checkoutCopy.proofTitle}: ${transform.trimIn.width} by ${transform.trimIn.height} inches`} />;
 }
 
 export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
@@ -117,55 +118,76 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
     catch (err) { setError(err instanceof Error ? err.message : ""); setBusy(""); }
   }
 
-  return <section className="order-print" aria-labelledby="order-print-heading">
-    <h2 id="order-print-heading"><ShoppingCart size={18} aria-hidden="true" /> {checkoutCopy.heading}</h2>
-    {catalog.testMode && <p className="test-mode">{checkoutCopy.testMode}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {!labelsReviewed ? <p>{checkoutCopy.reviewFirst}</p> : <fieldset disabled={busy !== ""}>
-      <legend className="sr-only">{checkoutCopy.heading}</legend>
-      <label>{checkoutCopy.product}<select value={product} onChange={e => {
-        const next = catalog.products.find(item => item.key === e.target.value);
-        choose(() => { setProduct(e.target.value); setOption(next?.option?.values[0]?.value ?? null); });
-      }}>
-        {catalog.products.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
-      </select></label>
-      {definition && <small>{definition.description}</small>}
-      <label>{checkoutCopy.size}<select value={size} onChange={e => choose(() => setSize(e.target.value))}>
-        {catalog.sizes.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
-      </select></label>
-      {definition?.option && <label>{definition.option.label}<select value={option ?? ""} onChange={e => choose(() => setOption(e.target.value))}>
-        {definition.option.values.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-      </select></label>}
+  return <section aria-labelledby="order-print-heading" className="overflow-hidden rounded-lg bg-surface shadow-xs ring-1 ring-line">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
+      <h2 id="order-print-heading" className="flex items-center gap-2 text-base/7 font-semibold text-ink">
+        <ShoppingCartIcon aria-hidden="true" className="size-5 text-primary" /> {checkoutCopy.heading}
+      </h2>
+      {catalog.testMode && <Badge>{checkoutCopy.testMode}</Badge>}
+    </div>
+    <div className="space-y-6 px-4 py-5 sm:px-5">
+      {notice && <Alert role="status">{notice}</Alert>}
+      {!labelsReviewed ? <p className="text-sm text-muted">{checkoutCopy.reviewFirst}</p> : <fieldset disabled={busy !== ""}>
+        <legend className="sr-only">{checkoutCopy.heading}</legend>
+        <div className="grid gap-8 md:grid-cols-2">
+          <div className="space-y-5">
+            <Field id="print-product" label={checkoutCopy.product} hint={definition?.description}>
+              <Select id="print-product" value={product} onChange={e => {
+                const next = catalog.products.find(item => item.key === e.target.value);
+                choose(() => { setProduct(e.target.value); setOption(next?.option?.values[0]?.value ?? null); });
+              }}>
+                {catalog.products.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+              </Select>
+            </Field>
+            <Field id="print-size" label={checkoutCopy.size}>
+              <Select id="print-size" value={size} onChange={e => choose(() => setSize(e.target.value))}>
+                {catalog.sizes.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+              </Select>
+            </Field>
+            {definition?.option && <Field id="print-option" label={definition.option.label}>
+              <Select id="print-option" value={option ?? ""} onChange={e => choose(() => setOption(e.target.value))}>
+                {definition.option.values.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </Select>
+            </Field>}
+            <Checkbox id="proof-approved" checked={proofId !== "" || busy === "approve"} onChange={e => void approve(e.target.checked)}
+              label={checkoutCopy.approve} description={checkoutCopy.proofHelp} />
+          </div>
+          {image && transform && <figure className="space-y-2">
+            <figcaption className="text-sm font-medium text-ink">{checkoutCopy.proofTitle} · {transform.trimIn.width} × {transform.trimIn.height} in</figcaption>
+            <ProofPreview image={image} transform={transform} />
+            {transform.effectiveDpi < 150 && <p className="text-xs/5 text-muted">{checkoutCopy.lowResolution}</p>}
+          </figure>}
+        </div>
 
-      {image && transform && <figure>
-        <figcaption>{checkoutCopy.proofTitle} · {transform.trimIn.width} × {transform.trimIn.height} in</figcaption>
-        <ProofPreview image={image} transform={transform} />
-        <small>{checkoutCopy.proofHelp}</small>
-        {transform.effectiveDpi < 150 && <small>{checkoutCopy.lowResolution}</small>}
-      </figure>}
-      <label><span><input type="checkbox" checked={proofId !== "" || busy === "approve"} onChange={e => void approve(e.target.checked)} /> {checkoutCopy.approve}</span></label>
+        {proofId && <div className="mt-8 grid gap-5 border-t border-line pt-6 sm:grid-cols-[8rem_1fr_auto] sm:items-end">
+          <Field id="print-copies" label={checkoutCopy.copies}>
+            <Input id="print-copies" type="number" min={1} max={catalog.maxCopies} value={copies}
+              onChange={e => adjust(() => setCopies(Math.min(catalog.maxCopies, Math.max(1, Number(e.target.value) || 1))))} />
+          </Field>
+          <Field id="print-delivery" label={checkoutCopy.delivery}>
+            <Select id="print-delivery" value={delivery} onChange={e => adjust(() => setDelivery(e.target.value))}>
+              {catalog.shippingMethods.map(method => <option key={method} value={method}>{method}</option>)}
+            </Select>
+          </Field>
+          {!quote && <Button onClick={() => void price()}>{busy === "quote" ? checkoutCopy.pricing : checkoutCopy.getPrice}</Button>}
+        </div>}
 
-      {proofId && <>
-        <label>{checkoutCopy.copies}<input type="number" min={1} max={catalog.maxCopies} value={copies}
-          onChange={e => adjust(() => setCopies(Math.min(catalog.maxCopies, Math.max(1, Number(e.target.value) || 1))))} /></label>
-        <label>{checkoutCopy.delivery}<select value={delivery} onChange={e => adjust(() => setDelivery(e.target.value))}>
-          {catalog.shippingMethods.map(method => <option key={method} value={method}>{method}</option>)}
-        </select></label>
-        {!quote && <button type="button" onClick={() => void price()}>{busy === "quote" ? checkoutCopy.pricing : checkoutCopy.getPrice}</button>}
-      </>}
-      {quote && <div className="quote">
-        <dl>
-          <dt>{checkoutCopy.priceLine} ({quote.copies} × {formatCents(quote.unitPriceCents, quote.currency)})</dt>
-          <dd>{formatCents(quote.unitPriceCents * quote.copies, quote.currency)}</dd>
-          <dt>{checkoutCopy.shippingLine}</dt><dd>{formatCents(quote.shippingPriceCents, quote.currency)}</dd>
-          <dt>{checkoutCopy.totalLine}</dt><dd>{formatCents(quote.totalCents, quote.currency)}</dd>
-        </dl>
-        <small>{checkoutCopy.priceExpires}</small>
-        <button type="button" className="primary" onClick={() => void checkout()}>
-          {busy === "checkout" ? checkoutCopy.redirecting : checkoutCopy.checkout}
-        </button>
-      </div>}
-    </fieldset>}
-    {error && <p role="alert">{error}</p>}
+        {quote && <div className="mt-6 rounded-lg bg-well p-4 sm:p-5">
+          <dl className="space-y-3 text-sm">
+            <div className="flex justify-between gap-4"><dt className="text-muted">{checkoutCopy.priceLine} ({quote.copies} × {formatCents(quote.unitPriceCents, quote.currency)})</dt>
+              <dd className="font-medium text-ink tabular-nums">{formatCents(quote.unitPriceCents * quote.copies, quote.currency)}</dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-muted">{checkoutCopy.shippingLine}</dt>
+              <dd className="font-medium text-ink tabular-nums">{formatCents(quote.shippingPriceCents, quote.currency)}</dd></div>
+            <div className="flex justify-between gap-4 border-t border-line pt-3 text-base"><dt className="font-semibold text-ink">{checkoutCopy.totalLine}</dt>
+              <dd className="font-semibold text-ink tabular-nums">{formatCents(quote.totalCents, quote.currency)}</dd></div>
+          </dl>
+          <p className="mt-3 text-xs text-muted">{checkoutCopy.priceExpires}</p>
+          <Button variant="primary" size="lg" className="mt-4 w-full" onClick={() => void checkout()}>
+            {busy === "checkout" ? checkoutCopy.redirecting : checkoutCopy.checkout}
+          </Button>
+        </div>}
+      </fieldset>}
+      {error && <Alert tone="error" role="alert">{error}</Alert>}
+    </div>
   </section>;
 }
