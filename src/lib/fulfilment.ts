@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { products, sizes, type ProductKey, type ShippingMethod, type SizeKey } from "../config/catalog.ts";
+import { costRiseAllowed, products, sizes, type ProductKey, type ShippingMethod, type SizeKey } from "../config/catalog.ts";
 import { commerceConfig, CommerceUnavailable, type CommerceConfig } from "./commerce.ts";
 import { sendOrderEmail, type EmailKind } from "./email.ts";
 import { PrintFileMismatch, renderPrintFile } from "./print-file.ts";
@@ -87,14 +87,14 @@ async function submit(config: CommerceConfig, order: FulfilmentOrder) {
   if (!customer?.address?.line1) throw new Error("The delivery address has not been recorded yet.");
   const file = await printFile(order);
 
-  // Prodigi's current price must not exceed what the customer paid for.
+  // Prodigi's current price may rise only within the tolerance in src/config/catalog.ts.
   const q = order.map_quotes;
   const method = q.shipping_method as ShippingMethod;
   const fresh = await quote(config, order.map_proofs.sku, order.map_proofs.attributes, q.copies, method,
     { postalCode: q.destination_postal_code ?? customer.address.postalCode, state: q.destination_state ?? customer.address.state });
   const quotedItems = q.unit_cost_cents * q.copies;
-  if (fresh.itemsCostCents > quotedItems || fresh.shippingCostCents > q.shipping_cost_cents)
-    return hold(order, "Prodigi's price is higher than the quote the customer paid", {
+  if (!costRiseAllowed(quotedItems + q.shipping_cost_cents, fresh.itemsCostCents + fresh.shippingCostCents))
+    return hold(order, "Prodigi's price rose by more than the allowed tolerance since the customer's quote", {
       quotedItemsCents: quotedItems, quotedShippingCents: q.shipping_cost_cents,
       currentItemsCents: fresh.itemsCostCents, currentShippingCents: fresh.shippingCostCents,
     });

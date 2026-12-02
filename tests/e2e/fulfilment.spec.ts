@@ -106,12 +106,13 @@ test("a paid order is printed from the approved proof, sent to Prodigi once, and
 test("an order whose Prodigi price has risen is held, and a failed submission is retried", async ({ page }) => {
   await steer(page, { quoteSurchargeCents: 0 });
   const held = await checkout(page);
-  await steer(page, { quoteSurchargeCents: 50 });
+  // $10.80 + $8.99 quoted; a $1.10 rise is more than the $1 tolerance.
+  await steer(page, { quoteSurchargeCents: 110 });
   expect((await pay(page, held)).status()).toBe(204);
   await expect.poll(() => field(held.id, "fulfilment_status"), { timeout: 30_000 }).toBe("on_hold");
   expect(await prodigiOrders(page)).toHaveLength(0);
   expect(JSON.parse(sql(`select detail from public.map_order_events where order_id = '${held.id}' and kind = 'on_hold'`)))
-    .toMatchObject({ quotedItemsCents: 1080, currentItemsCents: 1130 });
+    .toMatchObject({ quotedItemsCents: 1080, currentItemsCents: 1190 });
   await page.goto(`/order/${held.id}`);
   await expect(page.getByText("We are checking a detail with our print partner")).toBeVisible();
 

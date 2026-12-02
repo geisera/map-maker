@@ -426,9 +426,13 @@ export async function reserveEmail(orderId: string, kind: "confirmed" | "shipped
     method: "POST", headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
     body: JSON.stringify({ order_id: orderId, kind }),
   });
-  if (response.status === 409) return false;
-  if (!response.ok) throw new StorageUnavailable(`Email record returned HTTP ${response.status}`);
-  return true;
+  if (!response.ok && response.status !== 409) throw new StorageUnavailable(`Email record returned HTTP ${response.status}`);
+  if (response.ok) return true;
+  // An email that failed or was skipped (not configured) may be tried again; one sent or sending may not.
+  const retried = await rest<unknown[]>(`map_order_emails?order_id=${eq(orderId)}&kind=${eq(kind)}&status=in.(failed,skipped)`, {
+    method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: "sending", provider_id: null }),
+  });
+  return retried.length > 0;
 }
 
 export async function finishEmail(orderId: string, kind: string, status: "sent" | "skipped" | "failed", providerId: string | null = null) {

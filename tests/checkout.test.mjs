@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { parseDeliveryArea, parseSelection, pricing, products, sizes, skuFor } from "../src/config/catalog.ts";
+import { costRiseAllowed, parseDeliveryArea, parseSelection, pricing, products, sizes, skuFor } from "../src/config/catalog.ts";
 import { commerceConfig, CommerceUnavailable, describeKey, prodigiHosts } from "../src/lib/commerce.ts";
 import { formatCents, retailPrice, toCents } from "../src/lib/pricing.ts";
 import { checkProduct, ProductUnavailable, quoteRequest, readQuote, SupplierUnavailable } from "../src/lib/prodigi.ts";
@@ -161,4 +161,15 @@ test("checkout settings are cleaned, and a disabled checkout names the setting a
   assert.equal(describeKey(undefined), "is not set");
   assert.equal(describeKey("whsec_abc"), "starts with whsec_");
   assert.equal(describeKey("abc"), "has no recognised prefix");
+});
+
+test("a small rise in Prodigi's cost is absorbed; a larger one is not", () => {
+  // The first sandbox order rose by 3 cents on $34.70.
+  assert.ok(costRiseAllowed(3470, 3473));
+  assert.ok(costRiseAllowed(3470, 3570));
+  assert.ok(!costRiseAllowed(3470, 3571));
+  // 2% of $100 is $2, which is more than $1.
+  assert.ok(costRiseAllowed(10000, 10200));
+  assert.ok(!costRiseAllowed(10000, 10201));
+  assert.ok(costRiseAllowed(3470, 3000));
 });
