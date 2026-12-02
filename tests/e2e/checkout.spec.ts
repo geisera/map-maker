@@ -25,7 +25,7 @@ test("a reviewed map can be proofed, priced and sent to checkout", async ({ page
   await order(page).getByRole("combobox", { name: "Print", exact: true }).selectOption("canvas");
   await order(page).getByLabel("Size").selectOption("24x36");
   await order(page).getByLabel("Canvas edges").selectOption("Black");
-  await expect(order(page).getByLabel(/Print proof: 36 by 24 inches/)).toBeVisible();
+  await expect(order(page).getByLabel(/Print proof: 24 by 36 inches/)).toBeVisible();
   const approval = order(page).getByRole("checkbox", { name: "I approve this proof for printing." });
   await approval.check();
   await expect(approval).toBeChecked();
@@ -41,7 +41,7 @@ test("a reviewed map can be proofed, priced and sent to checkout", async ({ page
   const proof = JSON.parse(sql("select row_to_json(p) from public.map_proofs p order by approved_at desc limit 1"));
   expect(proof.sku).toBe("GLOBAL-CAN-24X36");
   expect(proof.attributes).toEqual({ wrap: "Black" });
-  expect(proof.transform).toMatchObject({ orientation: "landscape", trimIn: { width: 36, height: 24 }, printAreaPx: { width: 10800, height: 7200 }, sizing: "fillPrintArea" });
+  expect(proof.transform).toMatchObject({ orientation: "portrait", trimIn: { width: 24, height: 36 }, printAreaPx: { width: 7200, height: 10800 }, sizing: "fillPrintArea" });
   expect(proof.output_sha256).toBe(sql(`select a.sha256 from public.map_versions v join public.map_assets a on a.id = v.asset_id where v.id = '${proof.version_id}'`));
 
   await order(page).getByRole("button", { name: "Continue to payment" }).click();

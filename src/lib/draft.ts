@@ -1,7 +1,7 @@
 // Pure draft validation shared by the API routes and tests. Keep this module free of imports.
 
 export const maxAssetBytes = 4_000_000;
-export const framings = ["custom", "square", "portrait", "landscape"] as const;
+export const framings = ["custom", "square", "portrait", "landscape", "portrait-crop"] as const;
 export type DraftFraming = typeof framings[number];
 export type DraftCrop = { top: number; right: number; bottom: number; left: number };
 export type Personalization = { title: string; subtitle: string };
@@ -43,8 +43,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function trim(value: unknown) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 90 ? value : null;
+function trim(value: unknown, max: number) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= max ? value : null;
 }
 
 export function parseSettings(value: unknown): DraftSettings | null {
@@ -53,9 +53,10 @@ export function parseSettings(value: unknown): DraftSettings | null {
   if (!Number.isInteger(turns) || (turns as number) < 0 || (turns as number) > 3) return null;
   if (typeof framing !== "string" || !(framings as readonly string[]).includes(framing)) return null;
   if (typeof directions !== "string" || directions.length > 800) return null;
-  const crop = { top: trim(value.crop.top), right: trim(value.crop.right), bottom: trim(value.crop.bottom), left: trim(value.crop.left) };
+  const max = framing === "portrait-crop" ? 100 : 90;
+  const crop = { top: trim(value.crop.top, max), right: trim(value.crop.right, max), bottom: trim(value.crop.bottom, max), left: trim(value.crop.left, max) };
   if (crop.top === null || crop.right === null || crop.bottom === null || crop.left === null) return null;
-  if (crop.left + crop.right > 95 || crop.top + crop.bottom > 95) return null;
+  if (framing === "portrait-crop" ? crop.left + crop.right >= 100 || crop.top + crop.bottom >= 100 : crop.left + crop.right > 95 || crop.top + crop.bottom > 95) return null;
   // Drafts saved before personalization existed have no personalization field.
   const personalization = value.personalization === undefined
     ? { title: "", subtitle: "" } : parsePersonalization(value.personalization);
