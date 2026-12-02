@@ -12,9 +12,7 @@ export const steer = (page: Page, control: Control = {}) => page.request.post(`$
 export const serviceLog = async (page: Page) => (await page.request.get(`${servicesUrl}/__log`)).json() as Promise<string[]>;
 export const sql = (query: string) => execFileSync("psql", [databaseUrl, "-qAt", "-c", query]).toString().trim();
 
-// Every test illustrates from the same address, so each one starts with an unused daily quota.
 export async function resetServices(page: Page) {
-  sql("delete from public.map_generation_usage");
   await steer(page);
 }
 

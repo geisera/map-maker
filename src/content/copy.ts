@@ -18,7 +18,7 @@ export const copy = {
     illustrating: "Illustrating your map. This can take a few minutes.",
     cancel: "Cancel illustration",
     cancelling: "Cancelling…",
-    cancelled: "Illustration cancelled. Cancelled illustrations still count toward the daily limit.",
+    cancelled: "Illustration cancelled.",
     restoreFailed: "Your saved draft could not be restored. Upload your sketch to start again.",
   },
 };
