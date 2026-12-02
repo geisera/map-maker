@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { ports, serviceRoleKey } from "./env.mjs";
 
 const illustration = readFileSync(new URL("../fixtures/illustration.jpg", import.meta.url));
-const defaults = { imageDelayMs: 1500, failImages: 0, failPatches: 0, failUploads: 0, unavailableSkus: [], quoteSurchargeCents: 0, failOrders: 0, refuseCancel: false };
+const defaults = { imageDelayMs: 1500, failImages: 0, failPatches: 0, failUploads: 0, unavailableSkus: [], quoteSurchargeCents: 0, failOrders: 0, refuseCancel: false, slowSaveMs: 0 };
 let control = { ...defaults };
 let log = [];
 const objects = new Map();
@@ -212,7 +212,9 @@ function storage(path, method, body, response, headers = {}) {
 }
 
 async function rest(path, url, request, body, response) {
-  if (request.method === "PATCH" && path.startsWith("map_projects") && control.failPatches > 0) {
+  // Draft saves: the save_map_draft function (and plain PATCHes of map_projects).
+  const draftSave = (request.method === "PATCH" && path.startsWith("map_projects")) || path === "rpc/save_map_draft";
+  if (draftSave && control.failPatches > 0) {
     control.failPatches--;
     return send(response, 503, { message: "test failure" });
   }
@@ -223,6 +225,11 @@ async function rest(path, url, request, body, response) {
   });
   const text = await upstream.text();
   if (!upstream.ok) log.push(`rest ${request.method} /${path} ${upstream.status} ${text}`);
+  // Holds a draft save's response after the database has applied it, so the browser sees it still in flight.
+  if (draftSave && control.slowSaveMs > 0) {
+    log.push(`rest slow save ${upstream.status}`);
+    await new Promise(resolve => setTimeout(resolve, control.slowSaveMs));
+  }
   send(response, upstream.status, text, upstream.headers.get("content-type") || "application/json");
 }
 
