@@ -76,7 +76,7 @@ type ProjectRow = {
   id: string; title: string; style: string; settings: unknown; revision: number;
   rights_confirmed_at: string | null; source_asset_id: string | null;
   map_versions: { id: string; asset_id: string; style: string; mode: "sketch" | "edit"; labels_reviewed: boolean; personalization: unknown }[];
-  map_generations?: { id: string; mode: "sketch" | "edit" }[];
+  map_generations?: { id: string; mode: "sketch" | "edit"; created_at: string }[];
 };
 // Explicit foreign-key hints keep embeds unambiguous now that map_generations also links projects and versions.
 const projectSelect = "id,title,style,settings,revision,rights_confirmed_at,source_asset_id,"
@@ -94,7 +94,8 @@ function toDraft(row: ProjectRow): Draft {
       id: version.id, assetId: version.asset_id, style: version.style, mode: version.mode, labelsReviewed: version.labels_reviewed,
       personalization: parsePersonalization(version.personalization) ?? { title: "", subtitle: "" },
     })),
-    runningGeneration: row.map_generations?.[0] ? { id: row.map_generations[0].id, mode: row.map_generations[0].mode } : null,
+    runningGeneration: row.map_generations?.[0]
+      ? { id: row.map_generations[0].id, mode: row.map_generations[0].mode, startedAt: row.map_generations[0].created_at } : null,
   };
 }
 

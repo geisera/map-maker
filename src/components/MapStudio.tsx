@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { copy } from "@/content/copy";
 import Image from "next/image";
-import { Camera, Compass, Download, RotateCw, Upload, X } from "lucide-react";
+import { Camera, Compass, Download, RotateCw, Upload } from "lucide-react";
 import type { MapStyle } from "@/types/map";
 import { personalizationLimits, type Draft, type DraftSettings, type DraftVersion, type Personalization } from "@/lib/draft";
 import {
@@ -13,12 +13,13 @@ import {
 
 import { centeredFrame, frameRatios, fullFrame as uncropped } from "@/lib/framing";
 import { OrderPrint } from "@/components/checkout/OrderPrint";
+import { IllustrationProgress } from "@/components/IllustrationProgress";
 
 type Framing = "custom" | keyof typeof frameRatios;
 type Edge = keyof typeof uncropped;
 type SaveState = "" | "saving" | "saved" | "failed" | "conflict";
 const saveRetryMs = 3000;
-type RunningJob = { id: string; cancelling: boolean };
+type RunningJob = { id: string; mode: "sketch" | "edit"; startedAt: number; cancelling: boolean };
 const pollMs = 2500;
 
 const snapshot = (style: MapStyle, settings: DraftSettings) => JSON.stringify({ style, settings });
@@ -81,7 +82,8 @@ export function MapStudio() {
     setSelectedIndex(Math.max(0, draft.versions.length - 1));
     setFinished(draft.versions.length > 0);
     // An illustration that was still running when the page closed resumes here.
-    setJob(draft.runningGeneration ? { id: draft.runningGeneration.id, cancelling: false } : null);
+    const running = draft.runningGeneration;
+    setJob(running ? { id: running.id, mode: running.mode, startedAt: Date.parse(running.startedAt) || Date.now(), cancelling: false } : null);
   }
 
   // Follow the running job until it succeeds, fails or is cancelled.
@@ -240,7 +242,7 @@ export function MapStudio() {
       const started = mode === "sketch" && sheet
         ? await requestIllustration({ projectId, style, directions, personalization, rights, mode, image: await encodeJpeg(sheet) })
         : await requestIllustration({ projectId, style: selected.style, directions: editDirections, rights, mode, versionId: selected.id });
-      setJob({ id: started.id, cancelling: false });
+      setJob({ id: started.id, mode, startedAt: Date.now(), cancelling: false });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not finish the illustration.");
     } finally {
@@ -353,10 +355,7 @@ export function MapStudio() {
         </>}
         {restoring && <p role="status">{copy.draft.restoring}</p>}
         {busy && <p role="status">Preparing your map…</p>}
-        {job && <div className="job">
-          <p role="status">{job.cancelling ? copy.draft.cancelling : copy.draft.illustrating}</p>
-          <button type="button" disabled={job.cancelling} onClick={() => void cancel()}><X size={16}/> {copy.draft.cancel}</button>
-        </div>}
+        {job && <IllustrationProgress mode={job.mode} startedAt={job.startedAt} cancelling={job.cancelling} onCancel={() => void cancel()} />}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
         {photo && !projectId && !busy && !restoring && <p role="alert">{copy.draft.unsaved}</p>}
