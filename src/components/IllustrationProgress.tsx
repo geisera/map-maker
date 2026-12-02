@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { XMarkIcon } from "@heroicons/react/20/solid";
+import { Button } from "@/components/ui";
 import { copy, progressCopy } from "@/content/copy";
 
 const stageMs = 7000;
@@ -51,16 +52,17 @@ export function IllustrationProgress({ mode, startedAt, cancelling, onCancel }: 
   const stage = stages[Math.min(stages.length - 1, Math.floor(running / stageMs))];
   const fact = progressCopy.facts[Math.floor(running / factMs) % progressCopy.facts.length];
 
-  return <div className="job">
-    <DrawingDesk />
-    <p role="status">{cancelling ? copy.draft.cancelling : copy.draft.illustrating}</p>
-    {!cancelling && <p className="job-stage" aria-hidden="true">
-      <span key={stage}>{stage}…</span> <span className="job-time">{elapsed(running)} {progressCopy.elapsed}</span>
+  return <div className="job mx-auto grid w-full max-w-md justify-items-center gap-4 text-center">
+    <div className="w-full overflow-hidden rounded-lg shadow-sm ring-1 ring-line"><DrawingDesk /></div>
+    <p role="status" className="text-base font-medium text-ink">{cancelling ? copy.draft.cancelling : copy.draft.illustrating}</p>
+    {!cancelling && <p className="flex flex-wrap items-baseline justify-center gap-x-2" aria-hidden="true">
+      <span key={stage} className="job-stage-text font-serif text-lg text-primary italic">{stage}…</span>
+      <span className="text-sm text-muted tabular-nums">{elapsed(running)} {progressCopy.elapsed}</span>
     </p>}
-    <figure className="job-fact">
-      <figcaption>{progressCopy.factHeading}</figcaption>
-      <p key={fact}>{fact}</p>
+    <figure className="w-full rounded-r-md border-l-4 border-accent bg-surface p-4 text-left shadow-xs">
+      <figcaption className="text-xs font-semibold tracking-wide text-accent uppercase">{progressCopy.factHeading}</figcaption>
+      <p key={fact} className="job-fact-text mt-1 text-sm/6 text-ink">{fact}</p>
     </figure>
-    <button type="button" disabled={cancelling} onClick={onCancel}><X size={16}/> {copy.draft.cancel}</button>
+    <Button disabled={cancelling} onClick={onCancel}><XMarkIcon aria-hidden="true" className="-ml-0.5 size-5" /> {copy.draft.cancel}</Button>
   </div>;
 }
