@@ -32,7 +32,11 @@ export async function runGeneration(job: GenerationJob) {
     const request = new FormData();
     request.set("image", new Blob([Buffer.from(job.input)], { type: "image/jpeg" }), "sketch.jpg");
     request.set("model", process.env.OPENAI_IMAGE_MODEL || "gpt-image-2");
-    request.set("size", "1024x1536");
+    const source = jpegSize(job.input);
+    const landscape = source && source.width > source.height;
+    const width = landscape ? 1536 : 1024;
+    const height = landscape ? 1024 : 1536;
+    request.set("size", `${width}x${height}`);
     request.set("quality", "high");
     request.set("output_format", "jpeg");
     request.set("prompt", job.prompt);
@@ -49,8 +53,8 @@ export async function runGeneration(job: GenerationJob) {
     if (!isJpeg(output) || output.length > maxAssetBytes) throw new JobFailure(copy.generationFailed);
     stopIfCancelled();
     const dimensions = jpegSize(output);
-    if (!dimensions || dimensions.width !== 1024 || dimensions.height !== 1536) {
-      throw new JobFailure("The illustration did not return in portrait format. Please retry.");
+    if (!dimensions || dimensions.width !== width || dimensions.height !== height) {
+      throw new JobFailure("The illustration did not return in the selected orientation. Please retry.");
     }
     await completeGeneration(job.id, job.projectId, output);
   } catch (error) {

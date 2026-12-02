@@ -29,6 +29,8 @@ export function MapStudio() {
   const [photo, setPhoto] = useState<ImageBitmap | null>(null);
   const [name, setName] = useState("");
   const [turns, setTurns] = useState(0);
+  const [landscape, setLandscape] = useState(false);
+  const ratio = landscape ? frameRatios.landscape : frameRatios.portrait;
   const [customCrop, setCrop] = useState(uncropped);
   const [sourceUrl, setSourceUrl] = useState("");
   const [showOriginal, setShowOriginal] = useState(false);
@@ -37,10 +39,10 @@ export function MapStudio() {
   const crop = useMemo(() => {
     const w = 100 - customCrop.left - customCrop.right;
     const h = 100 - customCrop.top - customCrop.bottom;
-    const inset = centeredFrame(width * w, height * h, frameRatios.portrait);
+    const inset = centeredFrame(width * w, height * h, ratio);
     return { left: customCrop.left + inset.left * w / 100, right: customCrop.right + inset.right * w / 100,
       top: customCrop.top + inset.top * h / 100, bottom: customCrop.bottom + inset.bottom * h / 100 };
-  }, [width, height, customCrop]);
+  }, [width, height, customCrop, ratio]);
   const [style, setStyle] = useState<MapStyle>("loremaster-ink");
   const [editDirections, setEditDirections] = useState("");
   const [directions, setDirections] = useState("");
@@ -65,8 +67,8 @@ export function MapStudio() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const settings = useMemo<DraftSettings>(() => ({ turns, framing: "portrait-crop", crop: customCrop, directions, personalization }),
-    [turns, customCrop, directions, personalization]);
+  const settings = useMemo<DraftSettings>(() => ({ turns, framing: landscape ? "landscape-crop" : "portrait-crop", crop: customCrop, directions, personalization }),
+    [turns, landscape, customCrop, directions, personalization]);
   useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl); }, [sourceUrl]);
   useEffect(() => () => photo?.close(), [photo]);
 
@@ -78,7 +80,8 @@ export function MapStudio() {
     setName(draft.title);
     setStyle(mapStyle);
     setTurns(draft.settings.turns);
-    setCrop(["custom", "portrait-crop"].includes(draft.settings.framing) ? draft.settings.crop : uncropped);
+    setLandscape(["landscape", "landscape-crop"].includes(draft.settings.framing));
+    setCrop(["custom", "portrait-crop", "landscape-crop"].includes(draft.settings.framing) ? draft.settings.crop : uncropped);
     setDirections(draft.settings.directions);
     setPersonalization(draft.settings.personalization);
     setRights(draft.rightsConfirmed);
@@ -195,9 +198,9 @@ export function MapStudio() {
     const width = turns % 2 ? photo.height : photo.width;
     const height = turns % 2 ? photo.width : photo.height;
     const cropWidth = width * (100 - crop.left - crop.right) / 100;
-    const unit = Math.max(1, Math.round(Math.min(512, cropWidth / 2)));
-    sheet.width = unit * 2;
-    sheet.height = unit * 3;
+    const unit = Math.max(1, Math.round(Math.min(512, cropWidth / (landscape ? 3 : 2))));
+    sheet.width = unit * (landscape ? 3 : 2);
+    sheet.height = unit * (landscape ? 2 : 3);
     const scale = sheet.width / cropWidth;
     const ctx = sheet.getContext("2d");
     if (!ctx) return;
@@ -207,7 +210,7 @@ export function MapStudio() {
     ctx.translate(width * (.5 - crop.left / 100), height * (.5 - crop.top / 100));
     ctx.rotate(turns * Math.PI / 2);
     ctx.drawImage(photo, -photo.width / 2, -photo.height / 2);
-  }, [photo, crop, turns]);
+  }, [photo, crop, turns, landscape]);
 
   async function upload(file?: File) {
     if (!file || busy || restoring || job) return;
@@ -222,7 +225,7 @@ export function MapStudio() {
     const initial: DraftSettings = { turns: 0, framing: "portrait-crop", crop: uncropped, directions, personalization: { title: "", subtitle: "" } };
     setProjectId(""); setSaveState(""); conflicted.current = false; pending.current = null;
     setSourceUrl(URL.createObjectURL(file)); setShowOriginal(false);
-    setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setTurns(0);
+    setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setLandscape(false); setTurns(0);
     setPersonalization(initial.personalization);
     setEditDirections("");
     setVersions([]); setSelectedIndex(0); setFinished(false);
@@ -294,7 +297,11 @@ export function MapStudio() {
         <button onClick={() => camera.current?.click()}><Camera size={16}/> Take a photo</button>
         <small>{name || "PNG, JPG or WebP · up to 12 MB"}</small>
         {photo && <>
-          <button onClick={() => { setTurns((turns + 1) % 4); setCrop(uncropped); setShowOriginal(false); setFinished(false); }}><RotateCw size={16}/> Rotate 90°</button>
+          <label>Crop orientation<select value={landscape ? "landscape" : "portrait"} onChange={e => {
+            setLandscape(e.target.value === "landscape"); setCrop(uncropped); setShowOriginal(false); setFinished(false);
+          }}><option value="portrait">Portrait (2:3)</option><option value="landscape">Landscape (3:2)</option></select></label>
+          <button onClick={() => { setTurns((turns + 1) % 4); setLandscape(!landscape);
+            setCrop({ left: crop.bottom, top: crop.left, right: crop.top, bottom: crop.right }); setShowOriginal(false); setFinished(false); }}><RotateCw size={16}/> Rotate 90°</button>
           <button onClick={() => { setCrop(uncropped); setShowOriginal(false); setFinished(false); }}>Reset crop</button>
         </>}
         <label>Map style<select value={style} onChange={e => setStyle(e.target.value as MapStyle)}>
@@ -318,7 +325,7 @@ export function MapStudio() {
         </nav>}
         {sourceUrl && showOriginal && <Image src={sourceUrl} alt="Original uploaded sketch" unoptimized width={photo?.width || 1} height={photo?.height || 1}/>}
         {!photo && !restoring && <button className="drop" disabled={busy} onClick={() => picker.current?.click()}><Upload/> Drop your sketch here or browse</button>}
-        {photo && !finished && !showOriginal && <PortraitCropper photo={photo} turns={turns} width={width} height={height} crop={crop} disabled={locked} onChange={setCrop}/>}
+        {photo && !finished && !showOriginal && <PortraitCropper ratio={ratio} photo={photo} turns={turns} width={width} height={height} crop={crop} disabled={locked} onChange={setCrop}/>}
         <canvas ref={canvas} hidden aria-label="Prepared sketch"/>
         {selected && finished && !showOriginal && <>
           <label>Illustration version

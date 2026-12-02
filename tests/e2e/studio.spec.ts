@@ -54,6 +54,29 @@ test("each corner resizes the portrait frame and dragging inside moves it", asyn
   }
 });
 
+test("rotating preserves the selection and saves the rotated orientation", async ({ page }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  await page.getByRole("button", { name: "Top left crop handle" }).press("ArrowRight");
+  const frame = page.locator(".crop-frame");
+  const edges = () => frame.evaluate(el => {
+    const { left, top, right, bottom } = (el as HTMLElement).style;
+    return [left, top, right, bottom].map(parseFloat);
+  });
+  const [left, top, right, bottom] = await edges();
+  await page.getByRole("button", { name: "Rotate 90°" }).click();
+  const rotated = await edges();
+  [bottom, left, top, right].forEach((n, i) => expect(rotated[i]).toBeCloseTo(n, 4));
+  await expect(page.getByLabel("Crop orientation")).toHaveValue("landscape");
+  const prepared = page.locator("canvas[aria-label='Prepared sketch']");
+  expect(await prepared.evaluate(el => (el as HTMLCanvasElement).width / (el as HTMLCanvasElement).height)).toBe(1.5);
+  await page.waitForTimeout(1200);
+  await page.reload();
+  await expect(page.getByLabel("Crop orientation")).toHaveValue("landscape");
+  await page.getByLabel("Crop orientation").selectOption("portrait");
+  await expect.poll(() => prepared.evaluate(el => (el as HTMLCanvasElement).width / (el as HTMLCanvasElement).height)).toBe(2 / 3);
+});
+
 test("keeps a change made just before the page reloads", async ({ page }) => {
   await openStudio(page);
   await uploadSketch(page);
