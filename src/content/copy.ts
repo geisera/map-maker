@@ -40,6 +40,26 @@ export const storefront = {
  ["Where does my sketch go?", "When you illustrate, the app sends your prepared sketch and directions to OpenAI. See the privacy page for policy status."]],
 };
 
+// Shown while an illustration job runs. Stages advance on a timer; they describe the craft, not real progress.
+export const progressCopy = {
+  elapsed: "elapsed",
+  stages: {
+    sketch: ["Stretching the parchment", "Inking the coastlines", "Raising the mountains", "Planting the forests",
+      "Settling the towns", "Lettering the place names", "Drawing the border", "Letting the ink dry"],
+    edit: ["Unrolling your map", "Reading your changes", "Mixing matching ink", "Making the changes",
+      "Blending the new ink", "Letting the ink dry"],
+  },
+  factHeading: "While you wait",
+  facts: [
+    "The Latin phrase “HC SVNT DRACONES” (here are dragons) appears on the Hunt–Lenox Globe, made around 1510.",
+    "On old charts, north on the compass rose was often marked with a fleur-de-lis.",
+    "Mapmakers have hidden invented “trap streets” in their maps to catch anyone copying them.",
+    "Before printing, maps were copied by hand, so every copy could drift a little from the original.",
+    "The cartouche, the decorated frame around a map’s title, was where engravers showed off their skill.",
+    "Ptolemy’s Geography, from the second century, gave coordinates for thousands of places.",
+  ],
+};
+
 export const checkoutCopy = {
   heading: "Order a print",
   testMode: "Test mode: no real payment is taken and no print is made.",

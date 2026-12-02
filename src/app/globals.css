@@ -21,7 +21,6 @@ nav {display:flex;gap:6px}[role=alert] {color:#882d21}
 :focus-visible {outline:3px solid #985323;outline-offset:3px}
 footer nav {gap:1rem;flex-wrap:wrap}footer a {color:#344f40}
 .shop section {margin:2rem 0 3rem}.shop a{color:#344f40}.shop a.cta{display:inline-block;padding:.8em 1.3em;background:#344f40;color:#fff;border-radius:5px;text-decoration:none}.hero,.styles{display:grid;align-items:center;gap:2rem}.hero{grid-template-columns:1fr 1.4fr}.styles{grid-template-columns:repeat(3,1fr)}.shop nav{gap:1.2rem;align-items:center}.shop figure{margin:0}.shop img{display:block;width:100%}.shop figcaption{padding:.5em 0}.study{position:relative}.study .under,.study input,.study i{position:absolute;inset:0}.study input{width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}.study:focus-within{outline:3px solid #985323}.study i{width:3px;background:#344f40}.shop details{padding:.6em 0;border-bottom:1px solid #ccc}.shop h2{font:normal 32px Georgia,serif}@media(max-width:700px){.hero,.styles{grid-template-columns:1fr;gap:1rem}}
-.job {display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center}
 .order-print {display:grid;gap:12px;width:min(100%,640px);border-top:1px solid #d4cec0;padding-top:16px}
 .order-print h2 {display:flex;align-items:center;gap:.5rem;margin:0;font:600 22px Georgia,serif}
 .order-print fieldset {display:grid;gap:12px;background:#fffdf7}
@@ -33,3 +32,41 @@ footer nav {gap:1rem;flex-wrap:wrap}footer a {color:#344f40}
 .quote dt:last-of-type,.quote dd:last-of-type {font-weight:700;border-top:1px solid #d4cec0;padding-top:4px}
 .order {max-width:520px;display:grid;gap:12px;margin:24px 0}
 .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* Illustration in progress: a desk that draws a small map while the job runs. */
+.job {display:grid;justify-items:center;gap:10px;width:min(100%,420px);text-align:center}
+.job p {margin:0}
+.desk {width:100%;height:auto}
+.desk-paper {fill:#f3e8cf;stroke:#c9b892}
+.desk-border {fill:none;stroke:#8a6a3f;stroke-width:1.5;stroke-dasharray:6 3;opacity:.6}
+.desk-water {fill:none;stroke:#6f8fa6;stroke-width:1.5;opacity:.5;animation:desk-swell 4s ease-in-out infinite}
+.desk-coast {fill:none;stroke:#4a3420;stroke-width:2.5;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:desk-ink 9s ease-in-out infinite}
+.desk-peaks path {fill:none;stroke:#4a3420;stroke-width:2;stroke-linejoin:round}
+.desk-trees circle {fill:#6f8f5f;stroke:#3f5a34}
+.desk-town rect,.desk-town path {fill:#b0533c;stroke:#4a3420}
+.desk-peaks,.desk-trees,.desk-town {opacity:0;animation:desk-appear 9s ease-in-out infinite}
+.desk-trees {animation-delay:.6s}.desk-town {animation-delay:1.2s}
+.desk-ship {fill:#fffdf7;stroke:#4a3420;stroke-width:1.2;animation:desk-sail 14s linear infinite}
+.desk-compass {fill:#fffdf7;stroke:#8a6a3f;stroke-width:1.2;transform:translate(276px,44px);animation:desk-turn 20s linear infinite}
+.desk-compass path:first-of-type {fill:#b0533c}
+.desk-quill {fill:#fffdf7;stroke:#4a3420;stroke-width:1.2;offset-path:path("M40 120 C 55 80 85 60 120 66 C 150 72 160 46 196 50 C 232 54 250 80 262 104 C 274 128 248 146 214 140 C 180 134 168 150 132 148 C 96 146 64 150 40 120 Z");offset-rotate:0deg;animation:desk-trace 9s ease-in-out infinite}
+.job-stage {font:italic 17px Georgia,serif;color:#344f40}
+.job-stage span:first-child {display:inline-block;animation:desk-fade .6s ease-out}
+.job-time {font:13px system-ui,sans-serif;color:#59675e;font-variant-numeric:tabular-nums}
+.job-fact {margin:4px 0;padding:10px 14px;border-left:3px solid #985323;background:#fffdf7;text-align:left;border-radius:0 5px 5px 0}
+.job-fact figcaption {font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#985323}
+.job-fact p {font-size:14px;animation:desk-fade .8s ease-out}
+@keyframes desk-ink {0% {stroke-dashoffset:1} 55%,85% {stroke-dashoffset:0} 100% {stroke-dashoffset:0;opacity:0}}
+@keyframes desk-trace {0% {offset-distance:0%} 55% {offset-distance:100%} 100% {offset-distance:100%;opacity:0}}
+@keyframes desk-appear {0%,50% {opacity:0;transform:translateY(4px)} 62%,88% {opacity:1;transform:none} 100% {opacity:0}}
+@keyframes desk-sail {0% {transform:translate(20px,138px) rotate(-2deg)} 50% {transform:translate(160px,141px) rotate(2deg)} 100% {transform:translate(300px,138px) rotate(-2deg)}}
+@keyframes desk-swell {50% {transform:translateY(2px)}}
+@keyframes desk-turn {from {transform:translate(276px,44px) rotate(0deg)} to {transform:translate(276px,44px) rotate(360deg)}}
+@keyframes desk-fade {from {opacity:0;transform:translateY(3px)}}
+@media (prefers-reduced-motion: reduce) {
+  .desk *,.job-stage span,.job-fact p {animation:none!important}
+  .desk-coast {stroke-dashoffset:0}
+  .desk-peaks,.desk-trees,.desk-town {opacity:1}
+  .desk-quill {display:none}
+  .desk-ship {transform:translate(150px,140px)}
+}
+

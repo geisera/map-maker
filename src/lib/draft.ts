@@ -18,7 +18,7 @@ export type Draft = {
   rightsConfirmed: boolean;
   sourceAssetId: string;
   versions: DraftVersion[];
-  runningGeneration: { id: string; mode: "sketch" | "edit" } | null;
+  runningGeneration: { id: string; mode: "sketch" | "edit"; startedAt: string } | null;
 };
 
 export type GenerationState = {

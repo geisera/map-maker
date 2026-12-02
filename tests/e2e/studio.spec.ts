@@ -100,6 +100,9 @@ test("a running illustration resumes after a reload, and an edit can be cancelle
 
   await page.reload();
   await expect(page.getByRole("button", { name: "Cancel illustration" })).toBeVisible();
+  // The resumed job keeps counting from when it started, not from the reload.
+  await expect(page.getByText(/^0:0[2-9] elapsed$/)).toBeVisible();
+  await expect(page.getByText("While you wait")).toBeVisible();
   await expect(finishedMap(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Cancel illustration" })).toHaveCount(0);
 
