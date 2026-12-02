@@ -27,5 +27,15 @@ If the section does not appear, open `/api/catalog`: when checkout is off, `disa
 - **Catalogue:** `src/config/catalog.ts`. Every SKU, option, dimension and bleed is TODO(verify). The server checks each SKU against Prodigi API v4.0 product details (`GET /products/{sku}`: dimensions, attribute options, a US-shipping variant, default print area) before it approves a proof or quotes a price, and refuses any mismatch. Prices come from `POST /quotes` for US delivery; the customer's ZIP code and state are stored with the quote. Test mode uses `https://api.sandbox.prodigi.com/v4.0` and live mode `https://api.prodigi.com/v4.0`, each with the key Prodigi issues for that environment.
 - **Price:** Prodigi's unit cost plus `pricing.unitMarkupCents` per print, with shipping at Prodigi's cost. The markup is a placeholder. Live mode refuses to start until `pricing.pricingConfirmed` is true.
 - **Records:** approved proofs and quotes are immutable rows. A proof binds the version's image hash, SKU, options and print transform. A quote holds integer-cent amounts for 30 minutes, and Stripe is sent exactly those amounts.
-- **Not built yet (Phase 5):** confirming payment by webhook, submitting the order to Prodigi, emails, and the real order status.
+
+## Fulfilment (Phase 5)
+
+1. **Payment:** Stripe's `checkout.session.completed` webhook (`/api/webhooks/stripe`, needs `STRIPE_WEBHOOK_SECRET`) marks the order paid, stores the customer's name, email and delivery address, and queues fulfilment in the same transaction.
+2. **Print file:** the stored illustration is checked against the proof's image hash, cropped exactly as the proof showed it, resized to Prodigi's print area (Lanczos, 300 dpi, sRGB JPEG) with `sharp`, and stored privately at `prints/<order id>.jpg`.
+3. **Price check:** Prodigi is asked for a fresh quote. If its cost is higher than the quote the customer paid for, the order is put on hold and nothing is sent.
+4. **Prodigi order:** `POST /orders` with the merchant reference as idempotency key, a 14-day signed link to the print file and its MD5, the Stripe address, and a callback URL with a per-order token. A retry or a repeated webhook never orders twice.
+5. **Updates:** Prodigi's callbacks (`/api/webhooks/prodigi`) trigger a fresh `GET /orders/{id}`; the order page shows the stage and tracking links.
+6. **Emails** (Resend; `RESEND_API_KEY`, `EMAIL_FROM`): order confirmed, shipped with tracking, and a problem notice if Prodigi cancels or the order cannot be sent. Each is sent at most once per order.
+
+Fulfilment runs right after payment. Temporary failures are retried after 5 min, 30 min, 2 h, 6 h and 12 h; after six attempts the order is marked failed and the customer emailed. Retries run when the order page is viewed and in a daily Vercel Cron sweep (`vercel.json`, `/api/cron/fulfilment`, needs `CRON_SECRET`), which also refreshes orders Prodigi has not reported on for six hours. Every step is written to `map_order_events`; held orders (`fulfilment_status = 'on_hold'`) need a person, and releasing them is not built yet. Logs are prefixed `[fulfilment]`, `[prodigi]` and `[email]`.
 

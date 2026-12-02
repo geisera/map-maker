@@ -43,15 +43,17 @@ async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (body?.code === "MMEXP") throw new QuoteExpired();
     throw new StorageUnavailable(`Draft database returned HTTP ${response.status}`);
   }
-  return response.status === 204 ? (undefined as T) : response.json();
+  if (response.status === 204) return undefined as T;
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 const objectPath = (key: string) => `${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
 
-async function putObject(key: string, bytes: Uint8Array) {
+async function putObject(key: string, bytes: Uint8Array, { upsert = false, timeout = 30000 } = {}) {
   const response = await call(`/storage/v1/object/${objectPath(key)}`, {
-    method: "POST", body: Buffer.from(bytes), timeout: 30000,
-    headers: { "Content-Type": "image/jpeg", "x-upsert": "false", "Cache-Control": "no-store" },
+    method: "POST", body: Buffer.from(bytes), timeout,
+    headers: { "Content-Type": "image/jpeg", "x-upsert": String(upsert), "Cache-Control": "no-store" },
   });
   if (!response.ok) throw new StorageUnavailable(`Asset upload returned HTTP ${response.status}`);
 }
@@ -345,9 +347,105 @@ export function draftFailure(error: unknown) {
   return Response.json({ error: "Draft saving is temporarily unavailable. Try again shortly." }, { status: 503 });
 }
 
-export async function confirmMapPayment(order: string, reference: string, session: string, total: number, currency: string, country: string) {
+export type Customer = {
+  name: string; email: string | null; phone: string | null;
+  address: { line1: string; line2: string | null; city: string; state: string; postalCode: string; country: string };
+};
+
+export async function confirmMapPayment(order: string, reference: string, session: string, total: number, currency: string,
+  country: string, customer: Customer) {
   return rest<boolean>("rpc/confirm_map_payment", {
     method: "POST",
-    body: JSON.stringify({ p_order: order, p_reference: reference, p_session: session, p_total: total, p_currency: currency, p_country: country }),
+    body: JSON.stringify({ p_order: order, p_reference: reference, p_session: session, p_total: total, p_currency: currency,
+      p_country: country, p_customer: customer }),
   });
+}
+
+// ---- Fulfilment (Phase 5). Server-side only: these read orders without a browser session. ----
+
+export type FulfilmentStatus = "not_started" | "queued" | "on_hold" | "submitted" | "in_production" | "shipped" | "cancelled" | "failed";
+export type Shipment = { id: string; carrier: string | null; service: string | null; trackingNumber: string | null; trackingUrl: string | null; dispatchedAt: string | null; status: string | null };
+export type FulfilmentOrder = OrderRow & {
+  customer: Customer | null; fulfilment_status: FulfilmentStatus; prodigi_order_id: string | null;
+  print_asset_key: string | null; shipments: Shipment[]; fulfilment_updated_at: string | null;
+  map_quotes: QuoteRow & { destination_postal_code: string | null; destination_state: string | null };
+  map_proofs: ProofRow & { map_versions: { map_assets: { object_key: string; sha256: string } | null } | null };
+};
+export type QueueEntry = { order_id: string; attempts: number; next_attempt_at: string; locked_until: string | null; last_error: string | null; done_at: string | null };
+
+export async function claimFulfilment(orderId: string | null, limit = 5) {
+  const rows = await rest<string[] | { claim_map_fulfilment: string }[]>("rpc/claim_map_fulfilment", {
+    method: "POST", body: JSON.stringify({ p_order: orderId, p_limit: limit }),
+  });
+  return rows.map(row => typeof row === "string" ? row : row.claim_map_fulfilment);
+}
+
+export async function queueEntry(orderId: string) {
+  const rows = await rest<QueueEntry[]>(`map_fulfilment_queue?order_id=${eq(orderId)}&select=*`);
+  return rows[0] ?? null;
+}
+
+export async function updateQueue(orderId: string, change: Partial<Omit<QueueEntry, "order_id">>) {
+  await rest(`map_fulfilment_queue?order_id=${eq(orderId)}`, { method: "PATCH", body: JSON.stringify(change) });
+}
+
+export async function fulfilmentOrder(orderId: string) {
+  const rows = await rest<FulfilmentOrder[]>(`map_orders?id=${eq(orderId)}&select=*,`
+    + "map_quotes!map_orders_quote_id_fkey(*),map_proofs!map_orders_proof_id_fkey(*,map_versions(map_assets(object_key,sha256)))");
+  if (!rows[0]) throw new NotFound();
+  return rows[0];
+}
+
+export async function updateFulfilment(orderId: string, change: Partial<Pick<FulfilmentOrder,
+  "fulfilment_status" | "prodigi_order_id" | "print_asset_key" | "shipments">>) {
+  await rest(`map_orders?id=${eq(orderId)}`, { method: "PATCH", body: JSON.stringify({
+    ...change, fulfilment_updated_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  }) });
+}
+
+export async function recordOrderEvent(orderId: string, kind: string, detail: Record<string, unknown> = {}) {
+  await rest("map_order_events", { method: "POST", body: JSON.stringify({ order_id: orderId, kind, detail }) });
+}
+
+// Orders Prodigi is working on whose status has not been refreshed for a while.
+export async function staleSubmittedOrders(olderThan: Date, limit = 10) {
+  const rows = await rest<{ id: string }[]>(`map_orders?select=id&prodigi_order_id=not.is.null`
+    + `&fulfilment_status=in.(submitted,in_production)&fulfilment_updated_at=lt.${encodeURIComponent(olderThan.toISOString())}`
+    + `&order=fulfilment_updated_at.asc&limit=${limit}`);
+  return rows.map(row => row.id);
+}
+
+// Reserves an email so it is sent at most once. Returns false when it was already reserved.
+export async function reserveEmail(orderId: string, kind: "confirmed" | "shipped" | "problem") {
+  const response = await call("/rest/v1/map_order_emails", {
+    method: "POST", headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify({ order_id: orderId, kind }),
+  });
+  if (response.status === 409) return false;
+  if (!response.ok) throw new StorageUnavailable(`Email record returned HTTP ${response.status}`);
+  return true;
+}
+
+export async function finishEmail(orderId: string, kind: string, status: "sent" | "skipped" | "failed", providerId: string | null = null) {
+  await rest(`map_order_emails?order_id=${eq(orderId)}&kind=${eq(kind)}`, {
+    method: "PATCH", body: JSON.stringify({ status, provider_id: providerId }),
+  });
+}
+
+export async function storePrintFile(orderId: string, bytes: Uint8Array) {
+  const key = `prints/${orderId}.jpg`;
+  await putObject(key, bytes, { upsert: true, timeout: 120000 });
+  return key;
+}
+
+// A time-limited download link for a private object, for the print service to fetch.
+export async function signedObjectUrl(key: string, expiresInSeconds: number) {
+  const { url } = config();
+  const response = await call(`/storage/v1/object/sign/${objectPath(key)}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: expiresInSeconds }),
+  });
+  if (!response.ok) throw new StorageUnavailable(`Signed link returned HTTP ${response.status}`);
+  const body = await response.json() as { signedURL?: string };
+  if (!body.signedURL) throw new StorageUnavailable("Signed link missing");
+  return new URL(`/storage/v1${body.signedURL.startsWith("/") ? "" : "/"}${body.signedURL}`, url).toString();
 }

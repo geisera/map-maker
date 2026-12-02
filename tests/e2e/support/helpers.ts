@@ -7,6 +7,7 @@ export const saved = "Draft saved to this browser.";
 
 export type Control = {
   imageDelayMs?: number; failImages?: number; failPatches?: number; failUploads?: number; unavailableSkus?: string[];
+  quoteSurchargeCents?: number; failOrders?: number;
 };
 export const steer = (page: Page, control: Control = {}) => page.request.post(`${servicesUrl}/__control`, { data: control });
 export const serviceLog = async (page: Page) => (await page.request.get(`${servicesUrl}/__log`)).json() as Promise<string[]>;

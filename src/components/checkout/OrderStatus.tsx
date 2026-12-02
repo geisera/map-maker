@@ -7,9 +7,19 @@ import { checkoutCopy } from "@/content/copy";
 import { formatCents } from "@/lib/pricing";
 import { Alert, Badge, ButtonLink } from "@/components/ui";
 
+type Fulfilment = keyof typeof checkoutCopy.fulfilment | "not_started";
+type Shipment = { carrier: string | null; service: string | null; trackingNumber: string | null; trackingUrl: string | null; dispatchedAt: string | null };
 type Order = {
   reference: string; status: string; currency: string; totalCents: number;
   copies: number; shippingMethod: string; product: string; size: string;
+  fulfilment: Fulfilment; shipments: Shipment[];
+};
+
+const badges: Record<Fulfilment, { label: string; tone: "neutral" | "warn" | "success" | "error" }> = {
+  not_started: { label: "Paid", tone: "neutral" }, queued: { label: "Preparing", tone: "neutral" },
+  on_hold: { label: "Preparing", tone: "neutral" }, submitted: { label: "Sent to printer", tone: "neutral" },
+  in_production: { label: "Printing", tone: "neutral" }, shipped: { label: "Shipped", tone: "success" },
+  cancelled: { label: "Cancelled", tone: "error" }, failed: { label: "Needs attention", tone: "error" },
 };
 
 export function OrderStatus() {
@@ -27,6 +37,10 @@ export function OrderStatus() {
   }, [id]);
 
   const paid = order?.status === "paid";
+  const stage = order?.fulfilment ?? "not_started";
+  const message = !paid ? checkoutCopy.orderPending : stage === "not_started" ? checkoutCopy.orderPaid : checkoutCopy.fulfilment[stage];
+  const tone = !paid ? "info" : stage === "cancelled" || stage === "failed" ? "error" : "success";
+  const badge = paid ? badges[stage] : { label: "Awaiting confirmation", tone: "warn" as const };
   // Description list in a card (template: 03-left-aligned-in-card).
   const rows = order ? [
     ["Order", order.reference],
@@ -40,11 +54,11 @@ export function OrderStatus() {
       {error && <Alert tone="error" role="alert">{error}</Alert>}
       {!order && !error && <p role="status" className="text-muted">{checkoutCopy.orderLoading}</p>}
       {order && <>
-        <Alert tone={paid ? "success" : "info"}>{paid ? checkoutCopy.orderPaid : checkoutCopy.orderPending}</Alert>
+        <Alert tone={tone}>{message}</Alert>
         <section className="overflow-hidden rounded-lg bg-surface shadow-xs ring-1 ring-line">
           <div className="flex items-center justify-between px-4 py-5 sm:px-6">
             <h2 className="text-base/7 font-semibold text-ink">Order details</h2>
-            <Badge tone={paid ? "neutral" : "warn"}>{paid ? "Paid" : "Awaiting confirmation"}</Badge>
+            <Badge tone={badge.tone}>{badge.label}</Badge>
           </div>
           <dl className="divide-y divide-line border-t border-line">
             {rows.map(([term, value]) => <div key={term} className="px-4 py-4 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-6">
@@ -53,6 +67,20 @@ export function OrderStatus() {
             </div>)}
           </dl>
         </section>
+        {order.shipments.length > 0 && <section aria-labelledby="tracking" className="overflow-hidden rounded-lg bg-surface shadow-xs ring-1 ring-line">
+          <h2 id="tracking" className="px-4 py-5 text-base/7 font-semibold text-ink sm:px-6">Tracking</h2>
+          <ul className="divide-y divide-line border-t border-line">
+            {order.shipments.map((shipment, index) => <li key={index} className="px-4 py-4 text-sm/6 sm:px-6">
+              <p className="font-medium text-ink">{[shipment.carrier, shipment.service].filter(Boolean).join(" ") || "Carrier"}</p>
+              <p className="text-muted">
+                {shipment.trackingUrl && shipment.trackingNumber
+                  ? <a className="font-medium text-accent underline underline-offset-2" href={shipment.trackingUrl} target="_blank" rel="noreferrer">{shipment.trackingNumber}</a>
+                  : shipment.trackingNumber ?? "Tracking number to follow"}
+                {shipment.dispatchedAt && <> · dispatched {new Date(shipment.dispatchedAt).toLocaleDateString()}</>}
+              </p>
+            </li>)}
+          </ul>
+        </section>}
       </>}
       <ButtonLink href="/create" variant="secondary"><ArrowLeftIcon aria-hidden="true" className="-ml-0.5 size-5" /> {checkoutCopy.backToStudio}</ButtonLink>
     </div>
