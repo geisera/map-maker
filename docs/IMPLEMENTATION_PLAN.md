@@ -124,3 +124,26 @@ TODO(legal): US sales tax (Stripe Tax is not enabled), and the terms, refunds an
 
 Phase 5 confirms payment through the Stripe webhook. It must check the shipping address country, currency and amount against the quote before it submits to Prodigi.
 
+## Phase 4 · Prodigi API v5
+
+Prodigi checks and quotes moved from v4 to the v5 API, following Prodigi’s v5 OpenAPI spec (5.0.0), saved as `docs/vendor/prodigi-api-v5.openapi.json`.
+
+- **Host and keys:** every call goes to `https://api.prodigi.com/v5`. The `X-API-Key` prefix selects the environment: `sandbox_` (no fulfilment or charges) or `live_`. Test mode requires a sandbox key and live mode a live key; a dashboard key without a prefix gets the right one added, and a key prefixed for the other mode is refused. The v4 sandbox host is no longer used, which is why v5 keys failed with "The print service is unavailable".
+- **Products:** `GET /catalogue/variants/{sku}` (`data`). The server checks:
+  - the dimensions in inches (or derived from millimetres);
+  - the chosen options against `attributeOptions` and `combinations`, filling in any attribute that has a single value and refusing a product that needs a choice the catalogue doesn't make;
+  - the shipping regions (a country-code list must include `US`; region labels such as `Worldwide` defer to the quote);
+  - the `default` print area, in pixels from `widthMm`/`heightMm` × `recommendedDpi`.
+
+  Approved proofs store the full attribute set Prodigi will receive.
+- **Quotes:** `POST /quotes/order` with `catalogueVariantId`, `quantity`, `attributes`, a lowercase `shippingMethod`, `currencyCode: "USD"` and a shipping address. The customer enters a ZIP code and state before **Get price**; the street and city sent to Prodigi are placeholders. The server reads `items`, `shipping` and `tax` in exact cents, refuses a quote for a different method or currency, and stores the request, response, tax and warnings with the quote. Migration `20261202130000_quote_delivery_area.sql` adds `destination_postal_code` and `destination_state` to `map_quotes`.
+- **Errors:** failed Prodigi calls are logged with the HTTP status, Prodigi's error `type` and `message`, and the `X-Correlation-Id`; the key is never logged.
+
+Validated: build, lint, 24 unit tests and 26 e2e tests at 375 px and 1280 px, against a v5-shaped Prodigi stand-in.
+
+TODO(verify):
+- Against the real sandbox: the attribute names for framed (`color` in the catalogue; v5 examples show `framecolour`) and canvas (`wrap`) prints, SKU coverage, and whether placeholder street and city lines are accepted.
+- At fulfilment: re-quote with the address collected by Stripe and compare it with the amount charged.
+
+TODO(legal): v5 order quotes exclude US sales tax (`us_sales_tax_excluded`). Prodigi charges it when an order is charged unless the order sets `usSalesTaxAlreadyCollected: true`, so decide whether to collect sales tax at checkout.
+

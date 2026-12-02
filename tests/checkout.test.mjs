@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { parseSelection, pricing, products, sizes, skuFor } from "../src/config/catalog.ts";
-import { commerceConfig, CommerceUnavailable } from "../src/lib/commerce.ts";
+import { parseDeliveryArea, parseSelection, pricing, products, sizes, skuFor } from "../src/config/catalog.ts";
+import { commerceConfig, CommerceUnavailable, prodigiKeyFor } from "../src/lib/commerce.ts";
 import { formatCents, retailPrice, toCents } from "../src/lib/pricing.ts";
-import { checkProduct, ProductUnavailable } from "../src/lib/prodigi.ts";
+import { checkProduct, ProductUnavailable, quoteRequest, readQuote, SupplierUnavailable } from "../src/lib/prodigi.ts";
 import { jpegSize, proofTransform } from "../src/lib/proof.ts";
 
 test("supplier amounts convert to exact cents", () => {
@@ -59,27 +59,62 @@ test("JPEG dimensions are read from the frame header", () => {
   assert.equal(jpegSize(new Uint8Array([0xff, 0xd8, 0xff, 0xd9])), null);
 });
 
-const details = (overrides = {}) => ({ outcome: "Ok", product: {
-  sku: "GLOBAL-CAN-16X24", productDimensions: { width: 16, height: 24, units: "in" },
-  attributes: { wrap: ["MirrorWrap", "Black", "White"] },
-  variants: [{ attributes: { wrap: "Black" }, shipsTo: ["US"], printAreaSizes: { default: { horizontalResolution: 4800, verticalResolution: 7200 } } }],
+// A Prodigi v5 catalogue variant (GET /catalogue/variants/{sku} → data).
+const variant = (overrides = {}) => ({
+  id: "GLOBAL-CAN-16X24", sku: "GLOBAL-CAN-16X24", name: "Canvas 16x24",
+  dimensions: { width: { mm: 406.4, cm: 40.64, in: 16 }, height: { mm: 609.6, cm: 60.96, in: 24 } },
+  printAreas: [{ name: "default", required: true, widthMm: 406.4, heightMm: 609.6, recommendedDpi: 300 }],
+  shipsTo: ["Worldwide"],
+  attributeOptions: { wrap: ["MirrorWrap", "Black", "White"] },
   ...overrides,
-} });
+});
 
-test("products are checked against Prodigi's details before they are quoted", () => {
-  assert.deepEqual(checkProduct(details(), "GLOBAL-CAN-16X24", "canvas", "16x24", { wrap: "Black" }), { width: 4800, height: 7200 });
-  assert.deepEqual(checkProduct(details({ productDimensions: { width: 40.64, height: 60.96, units: "cm" } }), "GLOBAL-CAN-16X24", "canvas", "16x24", { wrap: "Black" }), { width: 4800, height: 7200 });
+test("products are checked against Prodigi's v5 catalogue before they are quoted", () => {
+  assert.deepEqual(checkProduct(variant(), "GLOBAL-CAN-16X24", "16x24", { wrap: "black" }),
+    { printArea: { width: 4800, height: 7200 }, attributes: { wrap: "Black" } });
+  // Single-value options are filled in; names and values match Prodigi's spelling.
+  assert.deepEqual(checkProduct(variant({ attributeOptions: { Wrap: ["MirrorWrap", "Black"], glaze: ["Acrylic / Perspex"] } }),
+    "global-can-16x24", "16x24", { wrap: "MirrorWrap" }).attributes, { Wrap: "MirrorWrap", glaze: "Acrylic / Perspex" });
+  // Millimetres only, a region list, and country codes that include the US all pass.
+  assert.ok(checkProduct(variant({ dimensions: { width: { mm: 406.4 }, height: { mm: 609.6 } }, shipsTo: ["US", "GB"] }), "GLOBAL-CAN-16X24", "16x24", { wrap: "Black" }));
   const fails = [
-    [details({ sku: "GLOBAL-CAN-12X18" }), { wrap: "Black" }],
-    [details({ productDimensions: { width: 16, height: 20, units: "in" } }), { wrap: "Black" }],
-    [details(), { wrap: "Gold" }],
-    [details(), {}],
-    [details({ variants: [{ attributes: { wrap: "Black" }, shipsTo: ["GB"], printAreaSizes: { default: { horizontalResolution: 4800, verticalResolution: 7200 } } }] }), { wrap: "Black" }],
-    [details({ variants: [{ attributes: { wrap: "Black" }, shipsTo: ["US"], printAreaSizes: { default: { horizontalResolution: 4800, verticalResolution: 6000 } } }] }), { wrap: "Black" }],
-    [{ outcome: "Ok" }, { wrap: "Black" }],
+    [variant({ sku: "GLOBAL-CAN-12X18" }), { wrap: "Black" }],
+    [variant({ dimensions: { width: { in: 16 }, height: { in: 20 } } }), { wrap: "Black" }],
+    [variant(), { wrap: "Gold" }],
+    [variant(), { colour: "Black" }],
+    [variant(), {}],
+    [variant({ attributeOptions: { wrap: ["Black"], glaze: ["Gloss", "Matte"] } }), { wrap: "Black" }],
+    [variant({ combinations: [{ attributes: { wrap: "White" } }] }), { wrap: "Black" }],
+    [variant({ shipsTo: ["GB", "DE"] }), { wrap: "Black" }],
+    [variant({ printAreas: [{ name: "default", widthMm: 406.4, heightMm: 508, recommendedDpi: 300 }] }), { wrap: "Black" }],
+    [variant({ printAreas: [] }), { wrap: "Black" }],
+    [{}, { wrap: "Black" }],
   ];
   for (const [value, attributes] of fails)
-    assert.throws(() => checkProduct(value, "GLOBAL-CAN-16X24", "canvas", "16x24", attributes), ProductUnavailable);
+    assert.throws(() => checkProduct(value, "GLOBAL-CAN-16X24", "16x24", attributes), ProductUnavailable);
+});
+
+test("order quotes are requested for a ZIP code and read in exact cents", () => {
+  assert.deepEqual(parseDeliveryArea(" 17101 ", "PA"), { postalCode: "17101", state: "PA" });
+  assert.deepEqual(parseDeliveryArea("99501-1234", "AK"), { postalCode: "99501-1234", state: "AK" });
+  for (const [zip, state] of [["1710", "PA"], ["17101", "XX"], ["ABCDE", "PA"], [17101, "PA"], ["17101", "pa"]])
+    assert.equal(parseDeliveryArea(zip, state), null);
+
+  assert.deepEqual(quoteRequest("GLOBAL-CAN-24X36", { wrap: "Black" }, 2, "Express", { postalCode: "17101", state: "PA" }), {
+    items: [{ catalogueVariantId: "GLOBAL-CAN-24X36", quantity: 2, attributes: { wrap: "Black" }, assets: [{ printArea: "default" }] }],
+    shippingAddress: { line1: "Delivery address to follow", townOrCity: "PA", stateOrCounty: "PA", postalOrZipCode: "17101", countryCode: "US" },
+    shippingMethod: "express", currencyCode: "USD",
+  });
+
+  const usd = amount => ({ amount, currency: "USD" });
+  const body = { data: { items: usd("106.40"), shipping: usd("19.99"), tax: usd("0.00"), total: usd("126.39"),
+    shippingOptions: [{ method: "express" }], warnings: [{ code: "us_sales_tax_excluded" }] } };
+  assert.deepEqual(readQuote(body, "Express"),
+    { itemsCostCents: 10640, shippingCostCents: 1999, taxCents: 0, warnings: ["us_sales_tax_excluded"] });
+  // The cheapest method was priced instead of the one asked for.
+  assert.throws(() => readQuote({ data: { ...body.data, shippingOptions: [{ method: "budget" }] } }, "Express"), ProductUnavailable);
+  assert.throws(() => readQuote({ data: { ...body.data, shipping: { amount: "5.00", currency: "GBP" } } }, "Express"), SupplierUnavailable);
+  assert.throws(() => readQuote({ data: { items: usd("1.00") } }, "Express"), SupplierUnavailable);
 });
 
 test("checkout is off by default and only runs with keys that match the mode", () => {
@@ -91,7 +126,15 @@ test("checkout is off by default and only runs with keys that match the mode", (
   const test = commerceConfig({ ...base, COMMERCE_MODE: "test", PRODIGI_API_BASE: "http://127.0.0.1:1/p/", STRIPE_API_BASE: "http://127.0.0.1:2" });
   assert.equal(test.prodigiBase, "http://127.0.0.1:1/p");
   assert.deepEqual(test.stripeHost, { host: "127.0.0.1", port: 2, protocol: "http" });
-  assert.equal(commerceConfig({ ...base, COMMERCE_MODE: "test" }).prodigiBase, "https://api.sandbox.prodigi.com/v4.0");
+  // Prodigi v5: one host; the key prefix picks sandbox or live, and is added when the dashboard key has none.
+  assert.equal(commerceConfig({ ...base, COMMERCE_MODE: "test" }).prodigiBase, "https://api.prodigi.com/v5");
+  assert.equal(commerceConfig({ ...base, COMMERCE_MODE: "test" }).prodigiKey, "sandbox_p");
+  assert.equal(prodigiKeyFor("test", " sandbox_abc "), "sandbox_abc");
+  assert.equal(prodigiKeyFor("live", "abc"), "live_abc");
+  assert.equal(prodigiKeyFor("test", "live_abc"), null);
+  assert.equal(prodigiKeyFor("live", "sandbox_abc"), null);
+  assert.equal(prodigiKeyFor("test", "test_abc"), null);
+  assert.throws(() => commerceConfig({ ...base, PRODIGI_API_KEY: "live_abc", COMMERCE_MODE: "test" }), /use a sandbox_ key/);
   // Live mode ignores stand-in hosts and, while pricing is unconfirmed, refuses to start.
   assert.equal(pricing.pricingConfirmed, false);
   assert.throws(() => commerceConfig({ PRODIGI_API_KEY: "p", STRIPE_SECRET_KEY: "sk_live_x", COMMERCE_MODE: "live", PUBLIC_APP_URL: "https://x.test" }),

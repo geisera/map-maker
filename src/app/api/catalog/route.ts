@@ -1,4 +1,4 @@
-import { maxCopies, pricing, products, shippingMethods, sizes, type Product } from "@/config/catalog";
+import { maxCopies, pricing, products, shippingMethods, sizes, usStates, type Product } from "@/config/catalog";
 import { connection } from "next/server";
 import { commerceConfig } from "@/lib/commerce";
 
@@ -13,6 +13,7 @@ export async function GET() {
     pricingConfirmed: pricing.pricingConfirmed,
     maxCopies,
     shippingMethods: Object.keys(shippingMethods),
+    states: Object.entries(usStates).map(([code, name]) => ({ code, name })),
     sizes: Object.entries(sizes).map(([key, size]) => ({ key, label: size.label })),
     products: Object.entries(products as Record<string, Product>).map(([key, product]) => ({
       key, label: product.label, description: product.description, bleedIn: product.bleedIn, safeIn: product.safeIn,

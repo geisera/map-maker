@@ -10,10 +10,12 @@ import { proofTransform, type ProofTransform } from "@/lib/proof";
 
 type Catalog = {
   enabled: boolean; testMode: boolean; maxCopies: number; shippingMethods: string[];
+  states: { code: string; name: string }[];
   sizes: { key: string; label: string }[];
   products: { key: string; label: string; description: string; option: { label: string; values: { value: string; label: string }[] } | null }[];
 };
-type Quote = { id: string; copies: number; currency: string; unitPriceCents: number; shippingPriceCents: number; totalCents: number };
+type Quote = { id: string; copies: number; currency: string; unitPriceCents: number; shippingPriceCents: number; totalCents: number;
+  postalCode: string; state: string };
 
 async function post<T>(url: string, body: unknown): Promise<T> {
   const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
@@ -58,6 +60,9 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
   const [proofId, setProofId] = useState("");
   const [copies, setCopies] = useState(1);
   const [delivery, setDelivery] = useState("Standard");
+  const [postalCode, setPostalCode] = useState("");
+  const [state, setState] = useState("");
+  const areaReady = /^\d{5}(-\d{4})?$/.test(postalCode.trim()) && state !== "";
   const [quote, setQuote] = useState<Quote | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -106,7 +111,7 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
 
   async function price() {
     setBusy("quote"); setError("");
-    try { setQuote((await post<{ quote: Quote }>("/api/quotes", { proofId, copies, shippingMethod: delivery })).quote); }
+    try { setQuote((await post<{ quote: Quote }>("/api/quotes", { proofId, copies, shippingMethod: delivery, postalCode: postalCode.trim(), state })).quote); }
     catch (err) { setError(err instanceof Error ? err.message : ""); }
     finally { setBusy(""); }
   }
@@ -159,7 +164,17 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
           </figure>}
         </div>
 
-        {proofId && <div className="mt-8 grid gap-5 border-t border-line pt-6 sm:grid-cols-[8rem_1fr_auto] sm:items-end">
+        {proofId && <div className="mt-8 grid gap-5 border-t border-line pt-6 sm:grid-cols-2">
+          <Field id="print-zip" label={checkoutCopy.postalCode}>
+            <Input id="print-zip" inputMode="numeric" autoComplete="shipping postal-code" maxLength={10} placeholder="12345"
+              value={postalCode} onChange={e => adjust(() => setPostalCode(e.target.value))} />
+          </Field>
+          <Field id="print-state" label={checkoutCopy.state}>
+            <Select id="print-state" autoComplete="shipping address-level1" value={state} onChange={e => adjust(() => setState(e.target.value))}>
+              <option value="">Choose a state</option>
+              {catalog.states.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}
+            </Select>
+          </Field>
           <Field id="print-copies" label={checkoutCopy.copies}>
             <Input id="print-copies" type="number" min={1} max={catalog.maxCopies} value={copies}
               onChange={e => adjust(() => setCopies(Math.min(catalog.maxCopies, Math.max(1, Number(e.target.value) || 1))))} />
@@ -169,7 +184,8 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
               {catalog.shippingMethods.map(method => <option key={method} value={method}>{method}</option>)}
             </Select>
           </Field>
-          {!quote && <Button onClick={() => void price()}>{busy === "quote" ? checkoutCopy.pricing : checkoutCopy.getPrice}</Button>}
+          {!quote && <Button className="sm:col-span-2 sm:justify-self-start" disabled={!areaReady} onClick={() => void price()}>
+            {busy === "quote" ? checkoutCopy.pricing : checkoutCopy.getPrice}</Button>}
         </div>}
 
         {quote && <div className="mt-6 rounded-lg bg-well p-4 sm:p-5">
@@ -181,7 +197,7 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
             <div className="flex justify-between gap-4 border-t border-line pt-3 text-base"><dt className="font-semibold text-ink">{checkoutCopy.totalLine}</dt>
               <dd className="font-semibold text-ink tabular-nums">{formatCents(quote.totalCents, quote.currency)}</dd></div>
           </dl>
-          <p className="mt-3 text-xs text-muted">{checkoutCopy.priceExpires}</p>
+          <p className="mt-3 text-xs text-muted">{checkoutCopy.pricedFor(quote.postalCode, quote.state)} {checkoutCopy.priceExpires}</p>
           <Button variant="primary" size="lg" className="mt-4 w-full" onClick={() => void checkout()}>
             {busy === "checkout" ? checkoutCopy.redirecting : checkoutCopy.checkout}
           </Button>
