@@ -171,25 +171,30 @@ async function openai(path, request, response) {
   send(response, 200, { data: [{ b64_json: illustration.toString("base64") }] });
 }
 
+// Objects are kept as "bucket/key". Buckets enforce their size limits as Supabase does.
+const bucketLimits = { "map-assets": 4_000_000, "map-prints": 52_428_800 };
 function storage(path, method, body, response, headers = {}) {
   if (method === "POST") {
     if (control.failUploads > 0) { control.failUploads--; return send(response, 503, { error: "test failure" }); }
     if (path.startsWith("sign/")) {
-      const key = path.replace(/^sign\/map-assets\//, "");
-      if (!objects.has(key)) return send(response, 400, { error: "not_found" });
-      return send(response, 200, { signedURL: `/object/sign/map-assets/${key}?token=e2e-${encodeURIComponent(key)}` });
+      const object = path.slice(5);
+      if (!objects.has(object)) return send(response, 400, { error: "not_found" });
+      return send(response, 200, { signedURL: `/object/sign/${object}?token=e2e-${encodeURIComponent(object)}` });
     }
-    const key = path.replace(/^map-assets\//, "");
-    if (objects.has(key) && headers["x-upsert"] !== "true") return send(response, 409, { error: "Duplicate" });
-    objects.set(key, body);
+    const [name] = path.split("/");
+    if (!(name in bucketLimits)) return send(response, 400, { statusCode: "404", error: "Bucket not found", message: "Bucket not found" });
+    if (body.length > bucketLimits[name]) return send(response, 400, { statusCode: "413", error: "Payload too large", message: "The object exceeded the maximum allowed size" });
+    if (objects.has(path) && headers["x-upsert"] !== "true") return send(response, 409, { error: "Duplicate" });
+    objects.set(path, body);
     return send(response, 200, { Key: path });
   }
   if (method === "GET") {
-    const key = path.replace(/^authenticated\/map-assets\//, "");
-    return objects.has(key) ? send(response, 200, objects.get(key), "image/jpeg") : send(response, 400, { error: "not_found" });
+    const object = path.replace(/^authenticated\//, "");
+    return objects.has(object) ? send(response, 200, objects.get(object), "image/jpeg") : send(response, 400, { error: "not_found" });
   }
   if (method === "DELETE") {
-    for (const key of JSON.parse(body.toString()).prefixes) objects.delete(key);
+    const name = path.split("/")[0];
+    for (const key of JSON.parse(body.toString()).prefixes) objects.delete(`${name}/${key}`);
     return send(response, 200, []);
   }
   send(response, 405, {});
@@ -251,9 +256,9 @@ http.createServer(async (request, response) => {
     if (url.pathname === "/__resend/emails") return send(response, 200, emails);
     // Signed download links work without the service key, as Supabase's do.
     if (url.pathname.startsWith("/storage/v1/object/sign/") && request.method === "GET") {
-      const key = decodeURIComponent(url.pathname.slice(24)).replace(/^map-assets\//, "");
-      if (url.searchParams.get("token") !== `e2e-${key}` || !objects.has(key)) return send(response, 400, { error: "invalid_signature" });
-      return send(response, 200, objects.get(key), "image/jpeg");
+      const object = decodeURIComponent(url.pathname.slice(24));
+      if (url.searchParams.get("token") !== `e2e-${object}` || !objects.has(object)) return send(response, 400, { error: "invalid_signature" });
+      return send(response, 200, objects.get(object), "image/jpeg");
     }
     if (url.pathname.startsWith("/__stripe/pay/")) {
       const session = [...sessions.values()].find(item => item.id === url.pathname.slice(14));

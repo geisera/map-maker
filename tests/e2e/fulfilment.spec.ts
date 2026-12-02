@@ -55,7 +55,7 @@ test("a paid order is printed from the approved proof, sent to Prodigi once, and
   // The customer and address come from Stripe; the print file is the proof at Prodigi's print area.
   expect(JSON.parse(field(row.id, "customer"))).toMatchObject({ name: "Ada Lovelace", email: "ada@example.com",
     address: { line1: "1 Market St", city: "Harrisburg", state: "PA", postalCode: "17101", country: "US" } });
-  expect(field(row.id, "print_asset_key")).toBe(`prints/${row.id}.jpg`);
+  expect(field(row.id, "print_asset_key")).toBe(`${row.id}.jpg`);
   const event = JSON.parse(sql(`select detail from public.map_order_events where order_id = '${row.id}' and kind = 'print_file'`));
   expect(event).toMatchObject({ width: 3600, height: 5400 });
 
