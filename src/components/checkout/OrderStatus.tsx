@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeftIcon } from "@heroicons/react/20/solid";
 import { checkoutCopy } from "@/content/copy";
@@ -25,17 +25,19 @@ const badges: Record<Fulfilment, { label: string; tone: "neutral" | "warn" | "su
 
 export function OrderStatus() {
   const { id } = useParams<{ id: string }>();
+  // The link from the order email carries a key, so the order opens on any device.
+  const key = useSearchParams().get("key");
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    fetch(`/api/orders/${id}`, { cache: "no-store" })
+    fetch(`/api/orders/${id}${key ? `?key=${encodeURIComponent(key)}` : ""}`, { cache: "no-store" })
       .then(async response => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error);
         setOrder(body.order);
       })
       .catch(err => setError(err instanceof Error && err.message ? err.message : checkoutCopy.orderMissing));
-  }, [id]);
+  }, [id, key]);
 
   const paid = order?.status === "paid";
   const stage = order?.fulfilment ?? "not_started";

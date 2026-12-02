@@ -8,7 +8,7 @@ import { checkout, emails, field, pay, prodigiOrders } from "./support/orders";
 
 test.beforeEach(async ({ page }) => { await resetServices(page); });
 
-test("a paid order is printed from the approved proof, sent to Prodigi once, and tracked to delivery", async ({ page }) => {
+test("a paid order is printed from the approved proof, sent to Prodigi once, and tracked to delivery", async ({ page, browser }) => {
   const row = await checkout(page);
   expect((await pay(page, row)).status()).toBe(204);
   await expect.poll(() => field(row.id, "fulfilment_status"), { timeout: 30_000 }).toBe("submitted");
@@ -62,6 +62,20 @@ test("a paid order is printed from the approved proof, sent to Prodigi once, and
   // $34.79 plus the stand-in's 6% sales tax ($2.09).
   expect(sentEmails[0].text).toContain("$36.88 for 1 × Fine art poster, 12 × 18 in");
   expect(sentEmails[1].text).toContain("tracking number 9400100000000000000000");
+
+  // The order link in the email opens on another device (a fresh browser with no draft cookie)...
+  const link = /Order status: (\S+)/.exec(sentEmails[0].text)![1];
+  expect(link).toMatch(new RegExp(`/order/${row.id}\\?key=[A-Za-z0-9_-]{32}$`));
+  const phone = await browser.newContext();
+  const other = await phone.newPage();
+  await other.goto(link);
+  await expect(other.getByText("Your print has shipped.")).toBeVisible();
+  await expect(other.getByText(row.merchant_reference)).toBeVisible();
+  // ...but without the key, or with another order's key, it is refused with an order message.
+  await other.goto(`/order/${row.id}`);
+  await expect(other.locator("main [role=alert]")).toHaveText("That order could not be found. Open it from the link in your order email.");
+  expect((await other.request.get(`/api/orders/${row.id}?key=${"A".repeat(32)}`)).status()).toBe(404);
+  await phone.close();
 
   // A callback with the wrong token is refused, and the daily sweep needs the cron secret.
   expect((await page.request.post(`/api/webhooks/prodigi?order=${row.id}&token=${"0".repeat(40)}`)).status()).toBe(404);

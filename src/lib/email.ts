@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { orderUrl } from "./order-link.ts";
 import { formatCents } from "./pricing.ts";
 import { carrierLabel } from "./shipping.ts";
 import { finishEmail, reserveEmail, type Shipment } from "./storage.ts";
@@ -15,8 +16,8 @@ export type EmailOrder = {
 
 const escape = (text: string) => text.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
-export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string | null) {
-  const link = appUrl ? `${appUrl}/order/${order.id}` : null;
+export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string | null, env: Record<string, string | undefined> = process.env) {
+  const link = appUrl ? orderUrl(appUrl, order.id, env) : null;
   const greeting = order.name ? `Hello ${order.name.split(" ")[0]},` : "Hello,";
   const lines: string[] = [greeting, ""];
   let subject: string;
@@ -88,7 +89,7 @@ export async function sendOrderEmail(kind: EmailKind, order: EmailOrder, env: Re
     await finishEmail(order.id, kind, "skipped");
     return "skipped";
   }
-  const message = composeEmail(kind, order, env.PUBLIC_APP_URL?.trim().replace(/\/$/, "") || null);
+  const message = composeEmail(kind, order, env.PUBLIC_APP_URL?.trim().replace(/\/$/, "") || null, env);
   try {
     const id = await deliver(env, { from, to: [order.to], subject: message.subject, text: message.text, html: message.html,
       reply_to: env.EMAIL_REPLY_TO?.trim() || undefined }, `${order.id}-${kind}`);

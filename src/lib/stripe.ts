@@ -1,6 +1,7 @@
 import Stripe from "stripe";
 import { destinationCountry, products, sizes, shippingMethods, type ProductKey, type ShippingMethod, type SizeKey } from "@/config/catalog";
 import type { CommerceConfig } from "./commerce";
+import { orderUrl } from "./order-link";
 
 // Hosted Stripe Checkout. Prices come only from the stored quote; Stripe collects a US shipping address.
 // Delayed payment methods are excluded so that a completed session means the payment succeeded.
@@ -52,7 +53,7 @@ export async function createCheckoutSession(config: CommerceConfig, order: Check
     excluded_payment_method_types: ["us_bank_account", "customer_balance", "pay_by_bank"],
     ...(automaticTax() ? { automatic_tax: { enabled: true } } : {}),
     expires_at: expiresAt,
-    success_url: `${appUrl}/order/${order.id}`,
+    success_url: orderUrl(appUrl, order.id),
     cancel_url: `${appUrl}/create?checkout=cancelled`,
   }, { idempotencyKey: `checkout-${order.id}` });
 }
