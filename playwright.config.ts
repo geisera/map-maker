@@ -55,6 +55,8 @@ export default defineConfig({
         RESEND_API_BASE: `${servicesUrl}/resend`,
         EMAIL_FROM: "Map Maker <orders@example.test>",
         CRON_SECRET: "cron-e2e",
+        ADMIN_PASSWORD: "e2e-admin-password",
+        ADMIN_EMAIL: "ops@example.test",
       },
     },
   ],

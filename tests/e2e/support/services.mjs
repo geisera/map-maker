@@ -13,12 +13,13 @@ import { readFileSync } from "node:fs";
 import { ports, serviceRoleKey } from "./env.mjs";
 
 const illustration = readFileSync(new URL("../fixtures/illustration.jpg", import.meta.url));
-const defaults = { imageDelayMs: 1500, failImages: 0, failPatches: 0, failUploads: 0, unavailableSkus: [], quoteSurchargeCents: 0, failOrders: 0 };
+const defaults = { imageDelayMs: 1500, failImages: 0, failPatches: 0, failUploads: 0, unavailableSkus: [], quoteSurchargeCents: 0, failOrders: 0, refuseCancel: false };
 let control = { ...defaults };
 let log = [];
 const objects = new Map();
 const sessions = new Map();
 const prodigiOrders = new Map();
+const refunds = new Map();
 const emails = [];
 
 // ---- Prodigi stand-in: SKUs look like GLOBAL-CAN-24X36. Costs are deterministic for assertions. ----
@@ -66,6 +67,16 @@ function prodigi(path, body, response) {
     return send(response, 200, { outcome: "Created", quotes: request.shippingMethod ? quotes.filter(q => q.shipmentMethod === request.shippingMethod) : quotes });
   }
   if (path === "/orders") return prodigiCreateOrder(body, response);
+  const cancel = /^\/orders\/([^/]+)\/actions\/cancel$/.exec(path);
+  if (cancel) {
+    const found = prodigiOrders.get(decodeURIComponent(cancel[1]));
+    if (!found) return send(response, 404, { outcome: "NotFound" });
+    if (control.refuseCancel || found.order.status.stage !== "InProgress")
+      return send(response, 200, { outcome: "FailedToCancel", order: found.order });
+    found.order.status = { ...found.order.status, stage: "Cancelled" };
+    log.push(`prodigi cancel ${found.order.id}`);
+    return send(response, 200, { outcome: "Cancelled", order: found.order });
+  }
   const existing = /^\/orders\/(.+)$/.exec(path);
   if (existing) {
     const found = prodigiOrders.get(decodeURIComponent(existing[1]));
@@ -139,7 +150,7 @@ function stripePay(id, body, response) {
   if (!session) return send(response, 404, {});
   const details = JSON.parse(body.toString() || "{}");
   Object.assign(session, {
-    status: "complete", payment_status: "paid", livemode: false,
+    status: "complete", payment_status: "paid", livemode: false, payment_intent: `pi_${id}`,
     metadata: { order_id: session.params["metadata[order_id]"], merchant_reference: session.params["metadata[merchant_reference]"] },
     customer_details: { email: details.email ?? "ada@example.com", name: "Ada Lovelace", phone: null },
     collected_information: { shipping_details: { name: "Ada Lovelace", address: {
@@ -224,7 +235,7 @@ http.createServer(async (request, response) => {
     if (url.pathname === "/__control") {
       const next = JSON.parse(body.toString() || "{}");
       // A bare reset (no settings) also forgets stand-in Prodigi orders and sent emails.
-      if (!Object.keys(next).length) { prodigiOrders.clear(); emails.length = 0; }
+      if (!Object.keys(next).length) { prodigiOrders.clear(); emails.length = 0; refunds.clear(); }
       control = { ...defaults, ...next };
       log = [];
       return send(response, 200, control);
@@ -246,6 +257,40 @@ http.createServer(async (request, response) => {
       return session ? send(response, 200, session) : send(response, 404, { error: { type: "invalid_request_error" } });
     }
     if (url.pathname === "/__prodigi/orders") return send(response, 200, [...prodigiOrders.values()]);
+    if (url.pathname.startsWith("/v1/") && request.headers.authorization !== "Bearer sk_test_e2e")
+      return send(response, 401, { error: { type: "invalid_request_error" } });
+    if (url.pathname === "/v1/refunds" && request.method === "POST") {
+      const key = request.headers["idempotency-key"];
+      if (key && refunds.has(key)) return send(response, 200, refunds.get(key));
+      const form = new URLSearchParams(body.toString());
+      const session = [...sessions.values()].find(item => item.payment_intent === form.get("payment_intent"));
+      if (!session) return send(response, 400, { error: { type: "invalid_request_error", message: "No such payment_intent" } });
+      const refund = { id: `re_${refunds.size + 1}`, object: "refund", amount: session.amount_total - (session.amount_refunded ?? 0),
+        status: "succeeded", payment_intent: session.payment_intent, metadata: { order_id: form.get("metadata[order_id]") } };
+      session.amount_refunded = session.amount_total;
+      refunds.set(key ?? refund.id, refund);
+      log.push(`stripe refund ${refund.id} ${refund.amount}`);
+      return send(response, 200, refund);
+    }
+    if (url.pathname === "/__stripe/refunds") return send(response, 200, [...refunds.values()]);
+    if (url.pathname.startsWith("/v1/payment_intents/") && request.method === "GET") {
+      const id = decodeURIComponent(url.pathname.slice(20));
+      const session = [...sessions.values()].find(item => item.payment_intent === id);
+      return session ? send(response, 200, { id, object: "payment_intent", metadata: session.metadata ?? {} }) : send(response, 404, { error: { type: "invalid_request_error" } });
+    }
+    if (url.pathname.startsWith("/v1/charges/") && request.method === "GET") {
+      const id = decodeURIComponent(url.pathname.slice(12));
+      const session = [...sessions.values()].find(item => `ch_${item.payment_intent}` === id);
+      return session ? send(response, 200, { id, object: "charge", payment_intent: session.payment_intent, amount: session.amount_total,
+        amount_refunded: session.amount_refunded ?? 0 }) : send(response, 404, { error: { type: "invalid_request_error" } });
+    }
+    // Simulates a refund made in the Stripe dashboard.
+    if (url.pathname.startsWith("/__stripe/dashboard_refund/")) {
+      const session = [...sessions.values()].find(item => item.id === url.pathname.slice(27));
+      if (!session) return send(response, 404, {});
+      session.amount_refunded = Math.min(session.amount_total, (session.amount_refunded ?? 0) + JSON.parse(body.toString()).amount);
+      return send(response, 200, { charge: `ch_${session.payment_intent}`, amount_refunded: session.amount_refunded });
+    }
     if (url.pathname.startsWith("/__prodigi/ship/")) return await prodigiShip(url.pathname.slice(16), response);
     if (url.pathname === "/resend/emails" && request.method === "POST") {
       if (request.headers.authorization !== "Bearer re_e2e") return send(response, 401, { message: "Invalid API key" });

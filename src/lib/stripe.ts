@@ -47,3 +47,16 @@ export async function createCheckoutSession(config: CommerceConfig, order: Check
     cancel_url: `${appUrl}/create?checkout=cancelled`,
   }, { idempotencyKey: `checkout-${order.id}` });
 }
+
+// Refunds the rest of an order's payment. The idempotency key makes a repeated request return the same refund.
+export async function refundOrder(config: CommerceConfig, stripeSessionId: string, order: { id: string; merchantReference: string }) {
+  const stripe = new Stripe(config.stripeKey, { maxNetworkRetries: 2, timeout: 20000, ...(config.stripeHost ?? {}) });
+  const session = await stripe.checkout.sessions.retrieve(stripeSessionId);
+  const paymentIntent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
+  if (!paymentIntent) throw new Error("The payment for this order was not found in Stripe.");
+  const refund = await stripe.refunds.create({
+    payment_intent: paymentIntent, reason: "requested_by_customer",
+    metadata: { order_id: order.id, merchant_reference: order.merchantReference },
+  }, { idempotencyKey: `refund-${order.id}` });
+  return { id: refund.id, amount: refund.amount, status: refund.status };
+}

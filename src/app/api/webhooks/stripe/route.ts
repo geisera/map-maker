@@ -4,7 +4,8 @@ import { commerceConfig } from "@/lib/commerce";
 import { isUuid } from "@/lib/draft";
 import { fulfilOrder } from "@/lib/fulfilment";
 import { customerFrom } from "@/lib/customer";
-import { confirmMapPayment } from "@/lib/storage";
+import { recordDisputeAlert, syncRefund } from "@/lib/operations";
+import { confirmMapPayment, recordDispute } from "@/lib/storage";
 
 // Fulfilment starts in after(), so the route keeps the platform's longest duration for it.
 export const maxDuration = 300;
@@ -21,6 +22,9 @@ export async function POST(request: Request) {
     } catch {
       return new Response("Invalid signature", { status: 400 });
     }
+    if (event.livemode !== (config.mode === "live") && event.type.startsWith("charge.")) return new Response("Mode mismatch", { status: 400 });
+    if (event.type === "charge.refunded" || event.type === "charge.dispute.created")
+      return await chargeEvent(stripe, event);
     if (event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded")
       return new Response(null, { status: 204 });
     if (event.livemode !== (config.mode === "live")) return new Response("Mode mismatch", { status: 400 });
@@ -43,4 +47,25 @@ export async function POST(request: Request) {
   } catch {
     return new Response("Payment confirmation unavailable", { status: 503 });
   }
+}
+
+// Refunds (made here or in the Stripe dashboard) and disputes, matched to an order through the payment's metadata.
+async function chargeEvent(stripe: Stripe, event: Stripe.Event) {
+  const object = event.data.object as Stripe.Charge | Stripe.Dispute;
+  const paymentIntentId = typeof object.payment_intent === "string" ? object.payment_intent : object.payment_intent?.id;
+  if (!paymentIntentId) return new Response(null, { status: 204 });
+  const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+  const order = paymentIntent.metadata?.order_id;
+  const reference = paymentIntent.metadata?.merchant_reference;
+  if (!isUuid(order) || !reference?.startsWith("MMA-")) return new Response(null, { status: 204 });
+  if (event.type === "charge.refunded") {
+    // Read the charge again so an out-of-order event never lowers the refunded total.
+    const charge = await stripe.charges.retrieve((object as Stripe.Charge).id);
+    await syncRefund(order, charge.amount_refunded, `stripe ${event.id}`);
+  } else {
+    const dispute = object as Stripe.Dispute;
+    await recordDispute(order, new Date(dispute.created * 1000).toISOString());
+    await recordDisputeAlert(order, reference, dispute.reason ?? null);
+  }
+  return new Response(null, { status: 204 });
 }

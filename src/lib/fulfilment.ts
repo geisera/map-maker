@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { costRiseAllowed, products, sizes, type ProductKey, type ShippingMethod, type SizeKey } from "../config/catalog.ts";
 import { commerceConfig, CommerceUnavailable, type CommerceConfig } from "./commerce.ts";
-import { sendOrderEmail, type EmailKind } from "./email.ts";
+import { sendAdminAlert, sendOrderEmail, type EmailKind } from "./email.ts";
 import { PrintFileMismatch, renderPrintFile } from "./print-file.ts";
 import { createOrder, fetchOrder, OrderRejected, orderRequest, ProductUnavailable, quote, type OrderState } from "./prodigi.ts";
 import type { ProofTransform } from "./proof.ts";
@@ -64,6 +64,8 @@ async function hold(order: FulfilmentOrder, reason: string, detail: Record<strin
   await updateFulfilment(order.id, { fulfilment_status: "on_hold" });
   await recordOrderEvent(order.id, "on_hold", { reason, ...detail });
   await updateQueue(order.id, { done_at: new Date().toISOString(), locked_until: null, last_error: reason });
+  await sendAdminAlert({ id: order.id, reference: order.merchant_reference }, "Order on hold", [reason,
+    ...Object.entries(detail).map(([key, value]) => `${key}: ${String(value)}`), "Release, accept the price, or cancel and refund it in the admin."]);
 }
 
 async function printFile(order: FulfilmentOrder) {
@@ -82,7 +84,7 @@ async function printFile(order: FulfilmentOrder) {
   return { key, md5: rendered.md5 };
 }
 
-async function submit(config: CommerceConfig, order: FulfilmentOrder) {
+async function submit(config: CommerceConfig, order: FulfilmentOrder, acceptPriceRise: boolean) {
   const customer = order.customer;
   if (!customer?.address?.line1) throw new Error("The delivery address has not been recorded yet.");
   const file = await printFile(order);
@@ -93,7 +95,10 @@ async function submit(config: CommerceConfig, order: FulfilmentOrder) {
   const fresh = await quote(config, order.map_proofs.sku, order.map_proofs.attributes, q.copies, method,
     { postalCode: q.destination_postal_code ?? customer.address.postalCode, state: q.destination_state ?? customer.address.state });
   const quotedItems = q.unit_cost_cents * q.copies;
-  if (!costRiseAllowed(quotedItems + q.shipping_cost_cents, fresh.itemsCostCents + fresh.shippingCostCents))
+  const quotedCost = quotedItems + q.shipping_cost_cents, currentCost = fresh.itemsCostCents + fresh.shippingCostCents;
+  if (acceptPriceRise && currentCost > quotedCost)
+    await recordOrderEvent(order.id, "price_rise_accepted", { quotedCents: quotedCost, currentCents: currentCost });
+  else if (!costRiseAllowed(quotedCost, currentCost))
     return hold(order, "Prodigi's price rose by more than the allowed tolerance since the customer's quote", {
       quotedItemsCents: quotedItems, quotedShippingCents: q.shipping_cost_cents,
       currentItemsCents: fresh.itemsCostCents, currentShippingCents: fresh.shippingCostCents,
@@ -128,7 +133,7 @@ async function process(orderId: string) {
     if (order.fulfilment_status === "not_started") await updateFulfilment(orderId, { fulfilment_status: "queued" });
     await email("confirmed", order);
     if (order.prodigi_order_id) return updateQueue(orderId, { done_at: new Date().toISOString(), locked_until: null });
-    await submit(config, order);
+    await submit(config, order, (await queueEntry(orderId))?.accept_price_rise ?? false);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     try {
@@ -147,6 +152,8 @@ async function process(orderId: string) {
         await recordOrderEvent(orderId, "failed", { error: message, attempts });
         await updateQueue(orderId, { done_at: new Date().toISOString(), locked_until: null, last_error: message });
         await email("problem", order, { problem: "Our print partner could not accept it." });
+        await sendAdminAlert({ id: orderId, reference: order.merchant_reference }, "Order failed", [
+          `Sending to Prodigi failed ${attempts} times. Last error: ${message}`, "The customer was emailed. Retry, or cancel and refund it in the admin."]);
       } else {
         await updateQueue(orderId, { locked_until: null, next_attempt_at: retryAt(attempts).toISOString(), last_error: message });
       }
@@ -175,6 +182,9 @@ export async function syncOrder(orderId: string) {
   const changed = status !== order.fulfilment_status || JSON.stringify(state.shipments) !== JSON.stringify(order.shipments);
   await updateFulfilment(orderId, { fulfilment_status: status, shipments: state.shipments });
   if (changed) await recordOrderEvent(orderId, "status", { status, shipments: state.shipments.length, issues: state.issues });
+  if (changed && (status === "cancelled" || state.issues.length))
+    await sendAdminAlert({ id: orderId, reference: order.merchant_reference },
+      status === "cancelled" ? "Prodigi cancelled the order" : "Prodigi reported an issue", state.issues.length ? state.issues : ["No details given."]);
   if (status === "shipped") await email("shipped", order, { shipments: state.shipments });
   if (status === "cancelled") await email("problem", order, { problem: "Our print partner cancelled it." });
   return status;

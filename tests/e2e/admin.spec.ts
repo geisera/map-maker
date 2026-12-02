@@ -1,0 +1,115 @@
+import { expect, test, type Page } from "@playwright/test";
+import { servicesUrl } from "./support/env.mjs";
+import { resetServices, sql, steer } from "./support/helpers";
+import { checkout, emails, field, pay, prodigiOrders, signedEvent } from "./support/orders";
+
+// The orders admin, against stand-ins for Stripe (refunds, payments, charges), Prodigi (orders, cancellation) and Resend.
+
+test.beforeEach(async ({ page }) => { await resetServices(page); });
+
+async function signIn(page: Page) {
+  await page.goto("/admin");
+  await page.getByLabel("Admin password").fill("e2e-admin-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+}
+
+const events = (id: string, kind: string) =>
+  sql(`select coalesce(json_agg(detail order by created_at), '[]') from public.map_order_events where order_id = '${id}' and kind = '${kind}'`);
+
+test("the admin needs the password, and its API refuses requests without a session or from other sites", async ({ page }) => {
+  sql("delete from public.map_admin_logins");
+  expect((await page.request.get("/api/admin/orders")).status()).toBe(401);
+  await page.goto("/admin");
+  await page.getByLabel("Admin password").fill("not-the-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator("main [role=alert]")).toHaveText("That password is not correct.");
+  await signIn(page);
+  // Other tests share the database, so the list may or may not be empty; it must finish loading.
+  await expect(page.getByText("Loading orders…")).toHaveCount(0);
+  await expect(page.locator("main [role=alert]")).toHaveCount(0);
+  // Signed in, but a state-changing request without this site's Origin is refused.
+  const forged = await page.request.post("/api/admin/orders/00000000-0000-4000-8000-000000000000/actions",
+    { data: { action: "release" }, headers: { origin: "https://evil.example" } });
+  expect(forged.status()).toBe(403);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Admin password")).toBeVisible();
+  expect((await page.request.get("/api/admin/orders")).status()).toBe(401);
+
+  // Ten failed attempts lock the address out for 15 minutes.
+  for (let attempt = 0; attempt < 10; attempt++)
+    await page.request.post("/api/admin/session", { data: { password: "wrong-password-x" }, headers: { origin: new URL(page.url()).origin } });
+  const locked = await page.request.post("/api/admin/session", { data: { password: "e2e-admin-password" }, headers: { origin: new URL(page.url()).origin } });
+  expect(locked.status()).toBe(429);
+  sql("delete from public.map_admin_logins");
+});
+
+test("a held order can be sent at Prodigi's current price, then cancelled at Prodigi and refunded", async ({ page }) => {
+  sql("delete from public.map_admin_logins");
+  const row = await checkout(page);
+  await steer(page, { quoteSurchargeCents: 110 });
+  expect((await pay(page, row)).status()).toBe(204);
+  await expect.poll(() => field(row.id, "fulfilment_status"), { timeout: 30_000 }).toBe("on_hold");
+  // The operator is alerted.
+  await expect.poll(async () => (await emails(page)).filter(item => item.to[0] === "ops@example.test").map(item => item.subject))
+    .toEqual([`[Map Maker] ${row.merchant_reference}: Order on hold`]);
+
+  await signIn(page);
+  await page.getByRole("link", { name: row.merchant_reference }).click();
+  await expect(page.getByRole("heading", { name: row.merchant_reference })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Customer" }).getByText("Ada Lovelace")).toBeVisible();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Accept current price and send" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Released." })).toContainText("submitted");
+  expect(field(row.id, "fulfilment_status")).toBe("submitted");
+  expect(JSON.parse(events(row.id, "price_rise_accepted"))).toEqual([{ quotedCents: 1979, currentCents: 2089 }]);
+  const [sent] = await prodigiOrders(page);
+  expect(sent.request.merchantReference).toBe(row.merchant_reference);
+
+  // Cancel and refund: Prodigi cancels, Stripe refunds the full $34.79, and the customer is emailed.
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Cancel and refund" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Cancelled and refunded" })).toContainText("34.79 USD");
+  expect(field(row.id, "fulfilment_status")).toBe("cancelled");
+  expect(field(row.id, "refunded_cents")).toBe("3479");
+  const refunds = await (await page.request.get(`${servicesUrl}/__stripe/refunds`)).json();
+  expect(refunds).toHaveLength(1);
+  expect((await prodigiOrders(page))[0].order).toMatchObject({ status: { stage: "Cancelled" } });
+  expect((await emails(page)).map(item => item.subject)).toContain(`Your print order ${row.merchant_reference} has been cancelled and refunded`);
+  await expect(page.getByRole("button", { name: "Cancel and refund" })).toHaveCount(0);
+
+  // The customer's page shows the cancellation; a repeated refund request is refused.
+  const again = await page.request.post(`/api/admin/orders/${row.id}/actions`, { data: { action: "cancel_refund" }, headers: { origin: new URL(page.url()).origin } });
+  expect(again.status()).toBe(409);
+});
+
+test("Prodigi refusing to cancel stops the refund, and Stripe refunds and disputes are recorded", async ({ page }) => {
+  sql("delete from public.map_admin_logins");
+  const row = await checkout(page);
+  expect((await pay(page, row)).status()).toBe(204);
+  await expect.poll(() => field(row.id, "fulfilment_status"), { timeout: 30_000 }).toBe("submitted");
+  await steer(page, { refuseCancel: true });
+
+  await signIn(page);
+  await page.goto(`/admin/orders/${row.id}`);
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Cancel and refund" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Prodigi would not cancel" })).toContainText("Nothing was refunded");
+  expect(field(row.id, "fulfilment_status")).toBe("submitted");
+  expect(await (await page.request.get(`${servicesUrl}/__stripe/refunds`)).json()).toHaveLength(0);
+
+  // A $5 refund made in the Stripe dashboard, then a dispute, arrive by webhook.
+  const refund = await (await page.request.post(`${servicesUrl}/__stripe/dashboard_refund/${row.stripe_session_id}`, { data: { amount: 500 } })).json();
+  const refunded = signedEvent("charge.refunded", { id: refund.charge, object: "charge", payment_intent: `pi_${row.stripe_session_id}`, amount_refunded: 500 });
+  expect((await page.request.post("/api/webhooks/stripe", { data: refunded.payload, headers: { "stripe-signature": refunded.signature, "Content-Type": "application/json" } })).status()).toBe(204);
+  expect(field(row.id, "refunded_cents")).toBe("500");
+  const dispute = signedEvent("charge.dispute.created", { id: "dp_1", object: "dispute", payment_intent: `pi_${row.stripe_session_id}`, reason: "fraudulent", created: 1796240000 });
+  expect((await page.request.post("/api/webhooks/stripe", { data: dispute.payload, headers: { "stripe-signature": dispute.signature, "Content-Type": "application/json" } })).status()).toBe(204);
+  expect(field(row.id, "disputed_at")).not.toBe("");
+  const alerts = (await emails(page)).filter(item => item.to[0] === "ops@example.test").map(item => item.subject);
+  expect(alerts).toEqual([`[Map Maker] ${row.merchant_reference}: Refund recorded from Stripe`, `[Map Maker] ${row.merchant_reference}: Payment disputed`]);
+
+  await page.goto("/admin");
+  await expect(page.getByRole("row").filter({ hasText: row.merchant_reference })).toContainText("Disputed");
+  await expect(page.getByRole("row").filter({ hasText: row.merchant_reference })).toContainText("Part refunded");
+});

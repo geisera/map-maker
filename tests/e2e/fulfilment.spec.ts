@@ -1,51 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
-import Stripe from "stripe";
+import { expect, test } from "@playwright/test";
 import { servicesUrl } from "./support/env.mjs";
-import { finishedMap, illustrate, openStudio, resetServices, sql, steer, uploadSketch } from "./support/helpers";
+import { resetServices, sql, steer } from "./support/helpers";
+import { checkout, emails, field, pay, prodigiOrders } from "./support/orders";
 
 // From payment to shipped, against stand-ins for Stripe, Prodigi's sandbox, Supabase Storage and Resend.
 // Stand-in cost of a 12 × 18 poster: 12 × 18 × 5 = $10.80 (+ $15 markup); Standard shipping $8.99.
 
 test.beforeEach(async ({ page }) => { await resetServices(page); });
-
-const order = (page: Page) => page.getByRole("region", { name: "Order a print" });
-const stripe = new Stripe("sk_test_e2e");
-type Row = Record<string, unknown> & { id: string; merchant_reference: string; stripe_session_id: string };
-
-async function checkout(page: Page) {
-  await openStudio(page);
-  await uploadSketch(page);
-  await illustrate(page);
-  await expect(finishedMap(page)).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("checkbox", { name: "I checked the place names" }).check();
-  await order(page).getByRole("combobox", { name: "Print", exact: true }).selectOption("poster");
-  await order(page).getByLabel("Size").selectOption("12x18");
-  await order(page).getByRole("checkbox", { name: "I approve this proof for printing." }).check();
-  await order(page).getByLabel("Delivery ZIP code").fill("17101");
-  await order(page).getByLabel("State").selectOption("PA");
-  await order(page).getByLabel("Delivery", { exact: true }).selectOption("Standard");
-  await order(page).getByRole("button", { name: "Get price" }).click();
-  await order(page).getByRole("button", { name: "Continue to payment" }).click();
-  await page.waitForURL(/__stripe\/pay\//);
-  return JSON.parse(sql("select row_to_json(o) from public.map_orders o order by created_at desc limit 1")) as Row;
-}
-
-// Pays the stand-in session and delivers Stripe's signed checkout.session.completed event.
-async function pay(page: Page, row: Row) {
-  const session = await (await page.request.post(`${servicesUrl}/__stripe/complete/${row.stripe_session_id}`, { data: {} })).json();
-  const payload = JSON.stringify({ id: `evt_${Date.now()}`, object: "event", type: "checkout.session.completed", livemode: false,
-    data: { object: session } });
-  const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: "whsec_e2e" });
-  return page.request.post("/api/webhooks/stripe", { data: payload, headers: { "stripe-signature": signature, "Content-Type": "application/json" } });
-}
-
-const field = (id: string, column: string) => sql(`select ${column} from public.map_orders where id = '${id}'`);
-const prodigiOrders = async (page: Page) => (await (await page.request.get(`${servicesUrl}/__prodigi/orders`)).json()) as {
-  request: Record<string, unknown> & { items: { sku: string; copies: number; assets: { url: string }[] }[] };
-  order: { id: string }; asset: { status: number; bytes: number; md5Matches: boolean };
-}[];
-const emails = async (page: Page) => (await (await page.request.get(`${servicesUrl}/__resend/emails`)).json()) as
-  { subject: string; to: string[]; text: string; idempotencyKey: string }[];
 
 test("a paid order is printed from the approved proof, sent to Prodigi once, and tracked to delivery", async ({ page }) => {
   const row = await checkout(page);

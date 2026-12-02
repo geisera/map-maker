@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { formatCents } from "./pricing.ts";
 import { carrierLabel } from "./shipping.ts";
 import { finishEmail, reserveEmail, type Shipment } from "./storage.ts";
@@ -6,10 +7,10 @@ import { finishEmail, reserveEmail, type Shipment } from "./storage.ts";
 // Needs RESEND_API_KEY and EMAIL_FROM; without them each email is recorded as skipped and logged.
 // Every kind is sent at most once per order (map_order_emails).
 
-export type EmailKind = "confirmed" | "shipped" | "problem";
+export type EmailKind = "confirmed" | "shipped" | "problem" | "refunded";
 export type EmailOrder = {
   id: string; reference: string; to: string | null; name: string | null; totalCents: number; currency: string;
-  description: string; shipments?: Shipment[]; problem?: string;
+  description: string; shipments?: Shipment[]; problem?: string; refundedCents?: number;
 };
 
 const escape = (text: string) => text.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
@@ -30,6 +31,10 @@ export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string 
       const tracking = shipment.trackingNumber ? `tracking number ${shipment.trackingNumber}` : "no tracking number yet";
       lines.push(`${carrierLabel(shipment.carrier, shipment.service)}: ${tracking}${shipment.trackingUrl ? ` (${shipment.trackingUrl})` : ""}`);
     }
+  } else if (kind === "refunded") {
+    subject = `Your print order ${order.reference} has been cancelled and refunded`;
+    lines.push(`We have cancelled ${order.description} and refunded ${formatCents(order.refundedCents ?? order.totalCents, order.currency)} to your original payment method.`,
+      "Refunds usually appear within 5–10 business days.");
   } else {
     subject = `A problem with your print order ${order.reference}`;
     lines.push(`We could not complete ${order.description}. ${order.problem ?? ""}`.trim(),
@@ -42,6 +47,38 @@ export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string 
   return { subject, text, html };
 }
 
+async function deliver(env: Record<string, string | undefined>, payload: Record<string, unknown>, idempotencyKey: string) {
+  const base = env.COMMERCE_MODE?.trim() === "test" && env.RESEND_API_BASE ? env.RESEND_API_BASE.replace(/\/$/, "") : "https://api.resend.com";
+  const response = await fetch(`${base}/emails`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY?.trim()}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000),
+  });
+  const body = await response.json().catch(() => null) as { id?: string; message?: string } | null;
+  if (!response.ok) throw new Error(`HTTP ${response.status} ${body?.message ?? ""}`.trim());
+  return body?.id ?? null;
+}
+
+// Tells the operator (ADMIN_EMAIL) that an order needs attention. Never throws; not deduplicated, so it is
+// only called when an order changes into the state it reports.
+export async function sendAdminAlert(order: { id: string; reference: string }, headline: string, details: string[],
+  env: Record<string, string | undefined> = process.env) {
+  const to = env.ADMIN_EMAIL?.trim(), from = env.EMAIL_FROM?.trim();
+  console.warn(`[alert] ${order.reference}: ${headline}`);
+  if (!to || !from || !env.RESEND_API_KEY?.trim()) return "skipped";
+  const appUrl = env.PUBLIC_APP_URL?.trim().replace(/\/$/, "");
+  const lines = [headline, "", ...details, ...(appUrl ? ["", `${appUrl}/admin/orders/${order.id}`] : [])];
+  try {
+    await deliver(env, { from, to: [to], subject: `[Map Maker] ${order.reference}: ${headline}`, text: lines.join("\n") },
+      `alert-${order.id}-${createHash("sha256").update(headline + details.join("|")).digest("hex").slice(0, 16)}`);
+    return "sent";
+  } catch (error) {
+    console.error(`[alert] ${order.reference} email failed`, error instanceof Error ? error.message : error);
+    return "failed";
+  }
+}
+
 export async function sendOrderEmail(kind: EmailKind, order: EmailOrder, env: Record<string, string | undefined> = process.env) {
   if (!await reserveEmail(order.id, kind)) return "duplicate";
   const key = env.RESEND_API_KEY?.trim();
@@ -51,19 +88,11 @@ export async function sendOrderEmail(kind: EmailKind, order: EmailOrder, env: Re
     await finishEmail(order.id, kind, "skipped");
     return "skipped";
   }
-  const base = env.COMMERCE_MODE?.trim() === "test" && env.RESEND_API_BASE ? env.RESEND_API_BASE.replace(/\/$/, "") : "https://api.resend.com";
   const message = composeEmail(kind, order, env.PUBLIC_APP_URL?.trim().replace(/\/$/, "") || null);
   try {
-    const response = await fetch(`${base}/emails`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `${order.id}-${kind}` },
-      body: JSON.stringify({ from, to: [order.to], subject: message.subject, text: message.text, html: message.html,
-        reply_to: env.EMAIL_REPLY_TO?.trim() || undefined }),
-      signal: AbortSignal.timeout(10000),
-    });
-    const body = await response.json().catch(() => null) as { id?: string; message?: string } | null;
-    if (!response.ok) throw new Error(`HTTP ${response.status} ${body?.message ?? ""}`.trim());
-    await finishEmail(order.id, kind, "sent", body?.id ?? null);
+    const id = await deliver(env, { from, to: [order.to], subject: message.subject, text: message.text, html: message.html,
+      reply_to: env.EMAIL_REPLY_TO?.trim() || undefined }, `${order.id}-${kind}`);
+    await finishEmail(order.id, kind, "sent", id);
     return "sent";
   } catch (error) {
     console.error(`[email] ${kind} for ${order.reference} failed`, error instanceof Error ? error.message : error);

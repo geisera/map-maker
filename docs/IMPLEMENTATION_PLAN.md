@@ -171,3 +171,16 @@ TODO(verify) against the real services: Prodigi v4 `idempotencyKey`/`AlreadyExis
 Fix after the first sandbox order: print files exceeded `map-assets`' 4 MB limit (upload HTTP 400). Migration `20261202190000_print_bucket.sql` adds the private `map-prints` bucket (50 MB, JPEG) for them, upload errors now include Storage's message, and orders paid before fulfilment shipped move from `not_started` to `queued` when processed. The e2e Storage stand-in enforces each bucket's size limit.
 
 Second sandbox fix: Prodigi's sandbox re-quoted the first order 3 cents higher (items $21.72 → $21.74, shipping $12.98 → $12.99), which put it on hold. Fulfilment now absorbs a rise of up to the larger of $1 and 2% of the quoted cost (`supplierCostTolerance`), and holds only above that. Emails that failed or were skipped are tried again on the next fulfilment attempt; Resend refuses senders on unverified domains such as gmail.com (HTTP 403).
+
+## Phase 5 · order operations
+
+- **Migration `20261202200000_operations.sql`:** `map_orders.refunded_cents` and `disputed_at`; `map_fulfilment_queue.accept_price_rise`; the `refunded` email kind; `map_admin_logins` (hashed client address, for throttling); `requeue_map_fulfilment` puts a held, failed or queued order back in the queue.
+- **Admin sign-in (`src/lib/admin-auth.ts`, `admin-session.ts`):** one `ADMIN_PASSWORD` (≥ 12 characters), HMAC-signed 12-hour cookie (httpOnly, SameSite=Strict) keyed to the password, constant-time comparison, ten failures per address per 15 minutes, Origin check on changes. Customer accounts remain Phase 6.
+- **Admin (`/admin`, `/admin/orders/[id]`):** order lists (needs attention, in progress, all paid), order detail with history and emails, and actions: release/retry, accept current price, refresh from Prodigi, cancel and refund.
+- **Cancel and refund (`src/lib/operations.ts`):** Prodigi `POST /orders/{id}/actions/cancel` first (stops with nothing refunded if Prodigi refuses), then Stripe refund with idempotency key `refund-<order>`, refunded total recorded, refund email to the customer.
+- **Stripe webhook:** `charge.refunded` (refunded total read from the charge; never lowered) and `charge.dispute.created`, matched through the payment's metadata.
+- **Alerts (`sendAdminAlert`) to `ADMIN_EMAIL`:** on hold, failed, Prodigi cancelled or reported an issue, refund made outside the admin, dispute.
+
+Validated: build, lint, 37 unit tests and the e2e suite (admin sign-in, lockout, origin check, accept price, cancel and refund, refused cancellation, dashboard refund, dispute) at 375 px and 1280 px.
+
+Not built: partial refunds from the admin, reprinting a damaged order, and dispute evidence.
