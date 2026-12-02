@@ -5,6 +5,8 @@ import { defaultSettings, parsePersonalization, parseSettings, type Draft, type 
 // Every query that reads or changes a draft filters by the hashed session that owns it.
 
 const bucket = "map-assets";
+// Print-ready files are far larger than drafts, so they have their own private bucket.
+const printBucket = "map-prints";
 
 export class StorageUnavailable extends Error {}
 export class NotFound extends Error {}
@@ -48,14 +50,17 @@ async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-const objectPath = (key: string) => `${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
+const objectPath = (key: string, from = bucket) => `${from}/${key.split("/").map(encodeURIComponent).join("/")}`;
 
-async function putObject(key: string, bytes: Uint8Array, { upsert = false, timeout = 30000 } = {}) {
-  const response = await call(`/storage/v1/object/${objectPath(key)}`, {
+async function putObject(key: string, bytes: Uint8Array, { upsert = false, timeout = 30000, to = bucket } = {}) {
+  const response = await call(`/storage/v1/object/${objectPath(key, to)}`, {
     method: "POST", body: Buffer.from(bytes), timeout,
     headers: { "Content-Type": "image/jpeg", "x-upsert": String(upsert), "Cache-Control": "no-store" },
   });
-  if (!response.ok) throw new StorageUnavailable(`Asset upload returned HTTP ${response.status}`);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: string; message?: string } | null;
+    throw new StorageUnavailable(`Asset upload to ${to} returned HTTP ${response.status}${body?.message || body?.error ? `: ${body.message ?? body.error}` : ""}`);
+  }
 }
 
 async function removeObject(key: string) {
@@ -64,8 +69,8 @@ async function removeObject(key: string) {
   }).catch(() => undefined);
 }
 
-export async function readObject(key: string) {
-  const response = await call(`/storage/v1/object/authenticated/${objectPath(key)}`, { timeout: 30000 });
+export async function readObject(key: string, from = bucket) {
+  const response = await call(`/storage/v1/object/authenticated/${objectPath(key, from)}`, { timeout: 60000 });
   if (response.status === 400 || response.status === 404) throw new NotFound();
   if (!response.ok) throw new StorageUnavailable(`Asset download returned HTTP ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
@@ -433,15 +438,17 @@ export async function finishEmail(orderId: string, kind: string, status: "sent" 
 }
 
 export async function storePrintFile(orderId: string, bytes: Uint8Array) {
-  const key = `prints/${orderId}.jpg`;
-  await putObject(key, bytes, { upsert: true, timeout: 120000 });
+  const key = `${orderId}.jpg`;
+  await putObject(key, bytes, { upsert: true, timeout: 120000, to: printBucket });
   return key;
 }
 
+export const readPrintFile = (key: string) => readObject(key, printBucket);
+
 // A time-limited download link for a private object, for the print service to fetch.
-export async function signedObjectUrl(key: string, expiresInSeconds: number) {
+export async function signedPrintUrl(key: string, expiresInSeconds: number) {
   const { url } = config();
-  const response = await call(`/storage/v1/object/sign/${objectPath(key)}`, {
+  const response = await call(`/storage/v1/object/sign/${objectPath(key, printBucket)}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: expiresInSeconds }),
   });
   if (!response.ok) throw new StorageUnavailable(`Signed link returned HTTP ${response.status}`);

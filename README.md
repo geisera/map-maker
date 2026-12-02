@@ -31,7 +31,7 @@ If the section does not appear, open `/api/catalog`: when checkout is off, `disa
 ## Fulfilment (Phase 5)
 
 1. **Payment:** Stripe's `checkout.session.completed` webhook (`/api/webhooks/stripe`, needs `STRIPE_WEBHOOK_SECRET`) marks the order paid, stores the customer's name, email and delivery address, and queues fulfilment in the same transaction.
-2. **Print file:** the stored illustration is checked against the proof's image hash, cropped exactly as the proof showed it, resized to Prodigi's print area (Lanczos, 300 dpi, sRGB JPEG) with `sharp`, and stored privately at `prints/<order id>.jpg`.
+2. **Print file:** the stored illustration is checked against the proof's image hash, cropped exactly as the proof showed it, resized to Prodigi's print area (Lanczos, 300 dpi, sRGB JPEG) with `sharp`, and stored at `<order id>.jpg` in the private `map-prints` bucket (50 MB limit; `map-assets` allows 4 MB).
 3. **Price check:** Prodigi is asked for a fresh quote. If its cost is higher than the quote the customer paid for, the order is put on hold and nothing is sent.
 4. **Prodigi order:** `POST /orders` with the merchant reference as idempotency key, a 14-day signed link to the print file and its MD5, the Stripe address, and a callback URL with a per-order token. A retry or a repeated webhook never orders twice.
 5. **Updates:** Prodigi's callbacks (`/api/webhooks/prodigi`) trigger a fresh `GET /orders/{id}`; the order page shows the stage and tracking links.

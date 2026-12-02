@@ -6,7 +6,7 @@ import { PrintFileMismatch, renderPrintFile } from "./print-file.ts";
 import { createOrder, fetchOrder, OrderRejected, orderRequest, ProductUnavailable, quote, type OrderState } from "./prodigi.ts";
 import type { ProofTransform } from "./proof.ts";
 import {
-  claimFulfilment, fulfilmentOrder, queueEntry, readObject, recordOrderEvent, signedObjectUrl, staleSubmittedOrders,
+  claimFulfilment, fulfilmentOrder, queueEntry, readObject, readPrintFile, recordOrderEvent, signedPrintUrl, staleSubmittedOrders,
   storePrintFile, updateFulfilment, updateQueue, type FulfilmentOrder, type FulfilmentStatus,
 } from "./storage.ts";
 
@@ -68,7 +68,7 @@ async function hold(order: FulfilmentOrder, reason: string, detail: Record<strin
 
 async function printFile(order: FulfilmentOrder) {
   if (order.print_asset_key) {
-    const bytes = await readObject(order.print_asset_key);
+    const bytes = await readPrintFile(order.print_asset_key);
     return { key: order.print_asset_key, md5: createHash("md5").update(bytes).digest("hex") };
   }
   const asset = order.map_proofs.map_versions?.map_assets;
@@ -102,7 +102,7 @@ async function submit(config: CommerceConfig, order: FulfilmentOrder) {
   const created = await createOrder(config, orderRequest({
     orderId: order.id, merchantReference: order.merchant_reference, sku: order.map_proofs.sku, copies: q.copies,
     attributes: order.map_proofs.attributes, shippingMethod: method,
-    assetUrl: await signedObjectUrl(file.key, printLinkSeconds), assetMd5: file.md5,
+    assetUrl: await signedPrintUrl(file.key, printLinkSeconds), assetMd5: file.md5,
     callbackUrl: config.appUrl ? `${config.appUrl}/api/webhooks/prodigi?order=${order.id}&token=${callbackToken(config, order.id)}` : null,
     recipient: {
       name: customer.name, email: customer.email, phoneNumber: customer.phone,
@@ -124,6 +124,8 @@ async function process(orderId: string) {
     const config = commerceConfig();
     order = await fulfilmentOrder(orderId);
     if (order.status !== "paid") return updateQueue(orderId, { done_at: new Date().toISOString(), locked_until: null, last_error: `Order is ${order.status}` });
+    // Orders paid before fulfilment shipped were never marked queued.
+    if (order.fulfilment_status === "not_started") await updateFulfilment(orderId, { fulfilment_status: "queued" });
     await email("confirmed", order);
     if (order.prodigi_order_id) return updateQueue(orderId, { done_at: new Date().toISOString(), locked_until: null });
     await submit(config, order);

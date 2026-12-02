@@ -167,3 +167,5 @@ The Prodigi account issues `test_` keys, which v5 does not accept, so checks and
 Validated: build, lint, 32 unit tests and 30 e2e tests at 375 px and 1280 px, against stand-ins for Stripe (session retrieval, signed events), Prodigi orders and callbacks, signed Storage links and Resend.
 
 TODO(verify) against the real services: Prodigi v4 `idempotencyKey`/`AlreadyExists` behaviour and callback shape, Supabase's 50 MB object limit for 24 × 36 in files, and print quality from resampling (an AI upscaler may be needed). Not built: releasing held orders, refunds, and an operator alert for held or failed orders.
+
+Fix after the first sandbox order: print files exceeded `map-assets`' 4 MB limit (upload HTTP 400). Migration `20261202190000_print_bucket.sql` adds the private `map-prints` bucket (50 MB, JPEG) for them, upload errors now include Storage's message, and orders paid before fulfilment shipped move from `not_started` to `queued` when processed. The e2e Storage stand-in enforces each bucket's size limit.
