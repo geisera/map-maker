@@ -88,6 +88,15 @@ export const checkoutCopy = {
   orderLoading: "Loading your order…",
   orderPending: "Thank you. We are confirming your payment. Refresh this page later to see the update.",
   orderPaid: "Payment confirmed. Your print is being prepared.",
+  fulfilment: {
+    queued: "Payment confirmed. We are preparing your print file.",
+    on_hold: "Payment confirmed. We are checking a detail with our print partner and will email you if we need anything.",
+    submitted: "Your print has been sent to our print partner.",
+    in_production: "Your print is being made.",
+    shipped: "Your print has shipped.",
+    cancelled: "Our print partner cancelled this order. We have emailed you about a replacement or refund.",
+    failed: "We could not send this order to our print partner. We have emailed you about a replacement or refund.",
+  },
   orderMissing: "That order could not be found.",
   backToStudio: "Back to the studio",
 };

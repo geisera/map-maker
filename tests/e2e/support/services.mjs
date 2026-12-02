@@ -3,18 +3,23 @@
 //   /storage/v1/*  private object storage kept in memory
 //   /openai/v1/*   moderation that always passes and an image edit that returns a fixture
 //   /prodigi/v4.0  product details and quotes for the catalogue's SKUs (Prodigi v4 sandbox stand-in)
-//   /v1/*          Stripe Checkout Session creation (Stripe test-mode stand-in), /__stripe/* to inspect
+//   /prodigi/v4.0  also order creation and lookup; /__prodigi/* to inspect and ship orders (calls back the app)
+//   /v1/*          Stripe Checkout Session creation and retrieval (Stripe test-mode stand-in), /__stripe/* to inspect and pay
+//   /resend/emails email sending (Resend stand-in), /__resend/emails to inspect
 // Tests steer failures and timing through /__control and read what happened from /__log.
+import { createHash } from "node:crypto";
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { ports, serviceRoleKey } from "./env.mjs";
 
 const illustration = readFileSync(new URL("../fixtures/illustration.jpg", import.meta.url));
-const defaults = { imageDelayMs: 1500, failImages: 0, failPatches: 0, failUploads: 0, unavailableSkus: [] };
+const defaults = { imageDelayMs: 1500, failImages: 0, failPatches: 0, failUploads: 0, unavailableSkus: [], quoteSurchargeCents: 0, failOrders: 0 };
 let control = { ...defaults };
 let log = [];
 const objects = new Map();
 const sessions = new Map();
+const prodigiOrders = new Map();
+const emails = [];
 
 // ---- Prodigi stand-in: SKUs look like GLOBAL-CAN-24X36. Costs are deterministic for assertions. ----
 const productOptions = { "GLOBAL-CFPM": { color: ["black", "white", "natural"] }, "GLOBAL-CAN": { wrap: ["MirrorWrap", "ImageWrap", "Black", "White"] }, "GLOBAL-FAP": {} };
@@ -55,12 +60,57 @@ function prodigi(path, body, response) {
     const usd = cents => ({ amount: dollars(cents), currency: request.currencyCode ?? "GBP" });
     const quotes = Object.entries(shippingCosts).map(([method, shipping]) => ({
       shipmentMethod: method,
-      costSummary: { items: usd(unitCostCents(parsed) * item.copies), shipping: usd(Math.round(Number(shipping) * 100)) },
+      costSummary: { items: usd((unitCostCents(parsed) + control.quoteSurchargeCents) * item.copies), shipping: usd(Math.round(Number(shipping) * 100)) },
       shipments: [], items: [{ sku: item.sku, copies: item.copies, unitCost: usd(unitCostCents(parsed)) }],
     }));
     return send(response, 200, { outcome: "Created", quotes: request.shippingMethod ? quotes.filter(q => q.shipmentMethod === request.shippingMethod) : quotes });
   }
+  if (path === "/orders") return prodigiCreateOrder(body, response);
+  const existing = /^\/orders\/(.+)$/.exec(path);
+  if (existing) {
+    const found = prodigiOrders.get(decodeURIComponent(existing[1]));
+    return found ? send(response, 200, { outcome: "Ok", order: found.order }) : send(response, 404, { outcome: "NotFound" });
+  }
   send(response, 404, { outcome: "NotFound" });
+}
+
+async function prodigiCreateOrder(body, response) {
+  const request = JSON.parse(body.toString());
+  if (control.failOrders > 0) { control.failOrders--; return send(response, 500, { outcome: "InternalServerError" }); }
+  const duplicate = [...prodigiOrders.values()].find(item => item.request.idempotencyKey === request.idempotencyKey);
+  if (duplicate) return send(response, 200, { outcome: "AlreadyExists", order: duplicate.order });
+  const item = request.items?.[0];
+  if (!parseSku(item?.sku ?? "") || !request.recipient?.address?.line1) return send(response, 400, { outcome: "ValidationFailed" });
+  // Download the print file the way Prodigi would, and check it against the checksum sent with it.
+  const asset = await fetch(item.assets[0].url);
+  const bytes = Buffer.from(await asset.arrayBuffer());
+  const md5 = createHash("md5").update(bytes).digest("hex");
+  const id = `ord_${prodigiOrders.size + 1}${Date.now()}`;
+  const order = { id, merchantReference: request.merchantReference, created: new Date().toISOString(),
+    status: { stage: "InProgress", issues: [], details: { downloadAssets: "NotStarted", printReadyAssetsPrepared: "NotStarted",
+      allocateProductionLocation: "NotStarted", inProduction: "NotStarted", shipping: "NotStarted" } },
+    shipments: [], recipient: request.recipient, items: request.items };
+  prodigiOrders.set(id, { request, order, asset: { status: asset.status, bytes: bytes.length, md5Matches: md5 === item.assets[0].md5Hash } });
+  log.push(`prodigi order ${id} ${request.merchantReference}`);
+  send(response, 200, { outcome: "Created", order });
+}
+
+// Marks a stand-in Prodigi order as shipped and sends its callback, as Prodigi does.
+async function prodigiShip(id, response) {
+  const found = prodigiOrders.get(id);
+  if (!found) return send(response, 404, {});
+  found.order.status = { stage: "Complete", issues: [], details: { downloadAssets: "Complete", printReadyAssetsPrepared: "Complete",
+    allocateProductionLocation: "Complete", inProduction: "Complete", shipping: "Complete" } };
+  found.order.shipments = [{ id: "shp_1", status: "Shipped", carrier: { name: "USPS", service: "Priority Mail" },
+    tracking: { number: "9400100000000000000000", url: "https://tools.usps.com/go/TrackConfirmAction?tLabels=9400100000000000000000" },
+    dispatchDate: new Date().toISOString(), items: [{ itemId: "ori_1" }], fulfillmentLocation: { countryCode: "US", labCode: "us1" } }];
+  const callback = found.request.callbackUrl
+    ? await fetch(found.request.callbackUrl, { method: "POST", headers: { "Content-Type": "application/cloudevents+json" },
+      body: JSON.stringify({ specversion: "1.0", type: "com.prodigi.order.status.stage.changed#Complete", source: "http://api.prodigi.com/v4.0/Orders/",
+        id: `evt_${Date.now()}`, time: new Date().toISOString(), datacontenttype: "application/json", data: { order: found.order }, subject: id }) })
+      .then(result => result.status, () => 0)
+    : null;
+  send(response, 200, { callback });
 }
 
 // ---- Stripe stand-in: Checkout Session creation with idempotency keys, as the stripe SDK sends it. ----
@@ -80,6 +130,21 @@ function stripeCreateSession(request, body, response) {
   };
   sessions.set(key ?? id, session);
   log.push(`stripe create ${id}`);
+  send(response, 200, session);
+}
+
+// Completes a stand-in Checkout Session as Stripe would after a successful card payment.
+function stripePay(id, body, response) {
+  const session = [...sessions.values()].find(item => item.id === id);
+  if (!session) return send(response, 404, {});
+  const details = JSON.parse(body.toString() || "{}");
+  Object.assign(session, {
+    status: "complete", payment_status: "paid", livemode: false,
+    metadata: { order_id: session.params["metadata[order_id]"], merchant_reference: session.params["metadata[merchant_reference]"] },
+    customer_details: { email: details.email ?? "ada@example.com", name: "Ada Lovelace", phone: null },
+    collected_information: { shipping_details: { name: "Ada Lovelace", address: {
+      line1: "1 Market St", line2: null, city: "Harrisburg", state: "PA", postal_code: "17101", country: "US" } } },
+  });
   send(response, 200, session);
 }
 
@@ -106,11 +171,16 @@ async function openai(path, request, response) {
   send(response, 200, { data: [{ b64_json: illustration.toString("base64") }] });
 }
 
-function storage(path, method, body, response) {
+function storage(path, method, body, response, headers = {}) {
   if (method === "POST") {
     if (control.failUploads > 0) { control.failUploads--; return send(response, 503, { error: "test failure" }); }
+    if (path.startsWith("sign/")) {
+      const key = path.replace(/^sign\/map-assets\//, "");
+      if (!objects.has(key)) return send(response, 400, { error: "not_found" });
+      return send(response, 200, { signedURL: `/object/sign/map-assets/${key}?token=e2e-${encodeURIComponent(key)}` });
+    }
     const key = path.replace(/^map-assets\//, "");
-    if (objects.has(key)) return send(response, 409, { error: "Duplicate" });
+    if (objects.has(key) && headers["x-upsert"] !== "true") return send(response, 409, { error: "Duplicate" });
     objects.set(key, body);
     return send(response, 200, { Key: path });
   }
@@ -147,7 +217,10 @@ http.createServer(async (request, response) => {
     if (url.pathname === "/__health") return send(response, 200, { ok: true });
     if (url.pathname === "/__log") return send(response, 200, log);
     if (url.pathname === "/__control") {
-      control = { ...defaults, ...JSON.parse(body.toString() || "{}") };
+      const next = JSON.parse(body.toString() || "{}");
+      // A bare reset (no settings) also forgets stand-in Prodigi orders and sent emails.
+      if (!Object.keys(next).length) { prodigiOrders.clear(); emails.length = 0; }
+      control = { ...defaults, ...next };
       log = [];
       return send(response, 200, control);
     }
@@ -161,6 +234,27 @@ http.createServer(async (request, response) => {
       return stripeCreateSession(request, body, response);
     }
     if (url.pathname === "/__stripe/sessions") return send(response, 200, [...sessions.values()]);
+    if (url.pathname.startsWith("/__stripe/complete/")) return stripePay(url.pathname.slice(19), body, response);
+    if (url.pathname.startsWith("/v1/checkout/sessions/") && request.method === "GET") {
+      if (request.headers.authorization !== "Bearer sk_test_e2e") return send(response, 401, { error: { type: "invalid_request_error" } });
+      const session = [...sessions.values()].find(item => item.id === decodeURIComponent(url.pathname.slice(22)));
+      return session ? send(response, 200, session) : send(response, 404, { error: { type: "invalid_request_error" } });
+    }
+    if (url.pathname === "/__prodigi/orders") return send(response, 200, [...prodigiOrders.values()]);
+    if (url.pathname.startsWith("/__prodigi/ship/")) return await prodigiShip(url.pathname.slice(16), response);
+    if (url.pathname === "/resend/emails" && request.method === "POST") {
+      if (request.headers.authorization !== "Bearer re_e2e") return send(response, 401, { message: "Invalid API key" });
+      const email = { ...JSON.parse(body.toString()), id: `email_${emails.length + 1}`, idempotencyKey: request.headers["idempotency-key"] };
+      emails.push(email);
+      return send(response, 200, { id: email.id });
+    }
+    if (url.pathname === "/__resend/emails") return send(response, 200, emails);
+    // Signed download links work without the service key, as Supabase's do.
+    if (url.pathname.startsWith("/storage/v1/object/sign/") && request.method === "GET") {
+      const key = decodeURIComponent(url.pathname.slice(24)).replace(/^map-assets\//, "");
+      if (url.searchParams.get("token") !== `e2e-${key}` || !objects.has(key)) return send(response, 400, { error: "invalid_signature" });
+      return send(response, 200, objects.get(key), "image/jpeg");
+    }
     if (url.pathname.startsWith("/__stripe/pay/")) {
       const session = [...sessions.values()].find(item => item.id === url.pathname.slice(14));
       if (!session) return send(response, 404, "No such session", "text/plain");
@@ -168,7 +262,7 @@ http.createServer(async (request, response) => {
     }
     if (request.headers.authorization !== `Bearer ${serviceRoleKey}`) return send(response, 401, { message: "Invalid service key" });
     if (url.pathname.startsWith("/storage/v1/object/"))
-      return storage(decodeURIComponent(url.pathname.slice(19)), request.method, body, response);
+      return storage(decodeURIComponent(url.pathname.slice(19)), request.method, body, response, request.headers);
     if (url.pathname.startsWith("/rest/v1/")) return await rest(url.pathname.slice(9), url, request, body, response);
     send(response, 404, { message: "No such route" });
   } catch (error) {

@@ -106,9 +106,14 @@ export function Alert({ tone = "info", title, children, role, className }: {
 }
 
 // ---- Badge (template: 01-with-border badge style) ----
-export function Badge({ children, tone = "warn" }: { children: ReactNode; tone?: "warn" | "neutral" }) {
-  return <span className={cx("inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset",
-    tone === "warn" ? "bg-warn-soft text-warn ring-accent/30" : "bg-well text-muted ring-line")}>{children}</span>;
+const badgeTones = {
+  warn: "bg-warn-soft text-warn ring-accent/30",
+  neutral: "bg-well text-muted ring-line",
+  success: "bg-success-soft text-success ring-success/30",
+  error: "bg-danger-soft text-danger ring-danger/30",
+} as const;
+export function Badge({ children, tone = "warn" }: { children: ReactNode; tone?: keyof typeof badgeTones }) {
+  return <span className={cx("inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset", badgeTones[tone])}>{children}</span>;
 }
 
 // ---- Panel / card (template: 05-simple-card) ----

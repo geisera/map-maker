@@ -147,3 +147,86 @@ export async function quote(config: CommerceConfig, sku: string, attributes: Rec
   const body = await response.json();
   return { ...readQuote(body, shippingMethod), raw: { request, area, response: body } };
 }
+
+// ---- Orders (Phase 5) ----
+
+export type Recipient = {
+  name: string; email: string | null; phoneNumber: string | null;
+  address: { line1: string; line2: string | null; postalOrZipCode: string; countryCode: string; townOrCity: string; stateOrCounty: string };
+};
+export type OrderRequest = {
+  merchantReference: string; idempotencyKey: string; shippingMethod: ShippingMethod; callbackUrl: string | null;
+  recipient: Recipient;
+  items: { merchantReference: string; sku: string; copies: number; sizing: "fillPrintArea"; attributes: Record<string, string>;
+    assets: { printArea: "default"; url: string; md5Hash: string }[] }[];
+  metadata: Record<string, string>;
+};
+type ProdigiShipment = {
+  id?: string; status?: string; dispatchDate?: string;
+  carrier?: { name?: string; service?: string }; tracking?: { number?: string; url?: string };
+};
+export type ProdigiOrder = {
+  id?: string; merchantReference?: string;
+  status?: { stage?: string; issues?: { errorCode?: string; description?: string }[]; details?: Record<string, string> };
+  shipments?: ProdigiShipment[];
+};
+export type OrderState = {
+  stage: "submitted" | "in_production" | "shipped" | "cancelled";
+  shipments: { id: string; carrier: string | null; service: string | null; trackingNumber: string | null; trackingUrl: string | null; dispatchedAt: string | null; status: string | null }[];
+  issues: string[];
+};
+
+export class OrderRejected extends Error {}
+
+export function orderRequest(input: {
+  merchantReference: string; sku: string; copies: number; attributes: Record<string, string>; shippingMethod: ShippingMethod;
+  assetUrl: string; assetMd5: string; recipient: Recipient; callbackUrl: string | null; orderId: string;
+}): OrderRequest {
+  return {
+    merchantReference: input.merchantReference,
+    // Prodigi returns the existing order when the same key is sent again, so a retry never orders twice.
+    idempotencyKey: input.merchantReference,
+    shippingMethod: input.shippingMethod,
+    callbackUrl: input.callbackUrl,
+    recipient: input.recipient,
+    items: [{
+      merchantReference: `${input.merchantReference}-1`, sku: input.sku, copies: input.copies, sizing: "fillPrintArea",
+      attributes: input.attributes, assets: [{ printArea: "default", url: input.assetUrl, md5Hash: input.assetMd5 }],
+    }],
+    metadata: { orderId: input.orderId },
+  };
+}
+
+// Reads Prodigi's order stage and shipments into the states the app tracks.
+export function readOrder(order: ProdigiOrder | undefined): OrderState {
+  if (!order?.id) throw new SupplierUnavailable("The print service returned an order without an id.");
+  const shipments = (order.shipments ?? []).filter(item => item?.id).map(item => ({
+    id: String(item.id), carrier: item.carrier?.name ?? null, service: item.carrier?.service ?? null,
+    trackingNumber: item.tracking?.number ?? null, trackingUrl: item.tracking?.url ?? null,
+    dispatchedAt: item.dispatchDate ?? null, status: item.status ?? null,
+  }));
+  const stage = order.status?.stage?.toLowerCase();
+  const details = Object.values(order.status?.details ?? {}).map(value => String(value).toLowerCase());
+  const shipped = shipments.some(item => item.status?.toLowerCase() === "shipped" || item.dispatchedAt);
+  const state: OrderState["stage"] = stage === "cancelled" ? "cancelled"
+    : stage === "complete" || shipped ? "shipped"
+    : details.some(value => value === "inprogress" || value === "complete") ? "in_production" : "submitted";
+  const issues = (order.status?.issues ?? []).map(issue => [issue.errorCode, issue.description].filter(Boolean).join(": ")).filter(Boolean);
+  return { stage: state, shipments, issues };
+}
+
+export async function createOrder(config: CommerceConfig, request: OrderRequest) {
+  const response = await call(config, "/orders", { method: "POST", body: JSON.stringify(request) });
+  const body = await response.json().catch(() => null) as { outcome?: string; order?: ProdigiOrder } | null;
+  // AlreadyExists comes back for a repeated idempotency key, with the order created the first time.
+  if (response.ok || body?.outcome === "AlreadyExists") return { outcome: body?.outcome ?? "", order: body?.order, ...readOrder(body?.order) };
+  if (response.status === 400 || response.status === 422) throw new OrderRejected(`Prodigi refused the order (${body?.outcome ?? response.status}).`);
+  throw new SupplierUnavailable(`Order creation returned HTTP ${response.status}.`);
+}
+
+export async function fetchOrder(config: CommerceConfig, prodigiOrderId: string) {
+  const response = await call(config, `/orders/${encodeURIComponent(prodigiOrderId)}`);
+  if (!response.ok) throw new SupplierUnavailable(`Order lookup returned HTTP ${response.status}.`);
+  const body = await response.json() as { order?: ProdigiOrder };
+  return readOrder(body.order);
+}

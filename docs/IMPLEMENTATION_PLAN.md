@@ -155,3 +155,15 @@ The Prodigi account issues `test_` keys, which v5 does not accept, so checks and
 - **Products:** `GET /products/{sku}`. Dimensions (in, cm or mm), attribute options (single-value options filled in), a variant matching the options that ships to the US, and its default print area in pixels are checked.
 - **Quotes:** `POST /quotes` with `shippingMethod`, `destinationCountryCode: "US"`, `currencyCode: "USD"` and `items[{sku, copies, attributes, assets}]`. The chosen method's `costSummary.items` and `shipping` (and `totalTax` when present) are read in exact cents. The customer still enters a ZIP code and state, stored with the quote.
 - Failed Prodigi calls are logged with status, `outcome`, `failures` and `traceParent`.
+
+## Phase 5 · fulfilment
+
+- **Migration `20261202170000_fulfilment.sql`:** `map_orders` gains `customer`, `fulfilment_status`, `prodigi_order_id`, `print_asset_key`, `shipments` and `fulfilment_updated_at`; the queue gains attempts, back-off, a ten-minute claim and completion; `map_order_events` logs each step; `map_order_emails` makes each email kind once-only. `confirm_map_payment` gets a seven-argument version that stores the customer and queues fulfilment (the six-argument version stays until this code ships); `claim_map_fulfilment` claims due entries with `for update skip locked`.
+- **Worker (`src/lib/fulfilment.ts`):** confirmation email → print file (hash-checked against the proof, cropped, Lanczos resize to the print area, 300 dpi) → fresh Prodigi quote (higher cost → on hold) → `POST /orders` with idempotency key = merchant reference, signed 14-day file link and MD5, callback URL with an HMAC token. Price rises, refused orders and a changed image put the order on hold; other failures retry after 5 min, 30 min, 2 h, 6 h, 12 h, then fail with a problem email.
+- **Triggers:** Stripe webhook (`after()`), viewing the order page (due retry, or a refresh after an hour), Prodigi callbacks (re-read the order from Prodigi; the body is not trusted), and a daily Vercel Cron sweep protected by `CRON_SECRET`. The schedule is daily so that it deploys on any Vercel plan.
+- **Emails (`src/lib/email.ts`):** Resend, with an idempotency key per order and kind; skipped and logged without `RESEND_API_KEY`/`EMAIL_FROM`.
+- **Order page:** fulfilment stage, badge and tracking links.
+
+Validated: build, lint, 32 unit tests and 30 e2e tests at 375 px and 1280 px, against stand-ins for Stripe (session retrieval, signed events), Prodigi orders and callbacks, signed Storage links and Resend.
+
+TODO(verify) against the real services: Prodigi v4 `idempotencyKey`/`AlreadyExists` behaviour and callback shape, Supabase's 50 MB object limit for 24 × 36 in files, and print quality from resampling (an AI upscaler may be needed). Not built: releasing held orders, refunds, and an operator alert for held or failed orders.
