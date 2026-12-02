@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Reference UI snippets (Tailwind templates), not application code.
+    "templates/**",
   ]),
 ]);
 
