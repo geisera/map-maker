@@ -8,3 +8,5 @@ export const statusTone = (status: string): "warn" | "neutral" | "success" | "er
   status === "shipped" ? "success" : status === "on_hold" ? "warn" : status === "failed" || status === "cancelled" ? "error" : "neutral";
 export const money = (cents: number, currency = "USD") => formatCents(cents, currency);
 export const when = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—";
+// With seconds, so steps that happen within a minute still read in order.
+export const whenExact = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
