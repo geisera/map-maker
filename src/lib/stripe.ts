@@ -5,7 +5,7 @@ import type { CommerceConfig } from "./commerce";
 // Hosted Stripe Checkout. Prices come only from the stored quote; Stripe collects a US shipping address.
 // Delayed payment methods are excluded so that a completed session means the payment succeeded.
 // US sales tax is added by Stripe Tax on top of the quote (tax-exclusive prices) once the address is known,
-// unless STRIPE_TAX=off. Stripe Tax must be activated, with an origin address and registrations, in the dashboard.
+// unless STRIPE_TAX=off. Stripe charges tax only in the states added under Tax → Registrations; with none, the tax is $0.
 
 // Stripe tax codes: general tangible goods for prints, and shipping.
 export const taxCodes = { print: "txcd_99999999", shipping: "txcd_92010001" } as const;
