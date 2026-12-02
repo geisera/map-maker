@@ -39,3 +39,33 @@ export const storefront = {
  ["Can I order a print?", "Print ordering is in development. You can download your finished illustration today."],
  ["Where does my sketch go?", "When you illustrate, the app sends your prepared sketch and directions to OpenAI. See the privacy page for policy status."]],
 };
+
+export const checkoutCopy = {
+  heading: "Order a print",
+  testMode: "Test mode: no real payment is taken and no print is made.",
+  reviewFirst: "Check the place names against your sketch before ordering a print.",
+  product: "Print",
+  size: "Size",
+  proofTitle: "Print proof",
+  proofHelp: "The shaded edge may be trimmed or wrapped out of view. Keep important lettering inside the dashed line.",
+  lowResolution: "This map will be enlarged for printing; fine detail may soften at this size.",
+  approve: "I approve this proof for printing.",
+  copies: "Copies",
+  delivery: "Delivery",
+  getPrice: "Get price",
+  pricing: "Pricing…",
+  priceLine: "Print",
+  shippingLine: "Shipping",
+  totalLine: "Total",
+  priceExpires: "This price is held for 30 minutes.",
+  checkout: "Continue to payment",
+  redirecting: "Opening secure checkout…",
+  cancelled: "Checkout was cancelled. Your draft and price are still here.",
+  orderTitle: "Your order",
+  orderLoading: "Loading your order…",
+  orderPending: "Thank you. We are confirming your payment. Refresh this page later to see the update.",
+  orderPaid: "Payment confirmed. Your print is being prepared.",
+  orderMissing: "That order could not be found.",
+  backToStudio: "Back to the studio",
+};
+

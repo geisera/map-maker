@@ -1,41 +1,10 @@
-import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
-import { databaseUrl, servicesUrl } from "./support/env.mjs";
+import { expect, test } from "@playwright/test";
+import { alerts, finishedMap, illustrate, openStudio, resetServices, saved, serviceLog, sketch, steer, uploadSketch } from "./support/helpers";
 
 // Drafts, autosave and illustration jobs at phone and desktop widths, against a local database,
 // PostgREST and stand-ins for Supabase Storage and OpenAI (see tests/e2e/support).
 
-const sketch = "tests/e2e/fixtures/sketch.png";
-const saved = "Draft saved to this browser.";
-
-type Control = { imageDelayMs?: number; failImages?: number; failPatches?: number; failUploads?: number };
-const steer = (page: Page, control: Control = {}) => page.request.post(`${servicesUrl}/__control`, { data: control });
-const serviceLog = async (page: Page) => (await page.request.get(`${servicesUrl}/__log`)).json() as Promise<string[]>;
-
-test.beforeEach(async ({ page }) => {
-  // Every test illustrates from the same address, so start each one with an unused daily quota.
-  execFileSync("psql", [databaseUrl, "-q", "-c", "delete from public.map_generation_usage"]);
-  await steer(page);
-});
-
-async function openStudio(page: Page) {
-  await page.goto("/create");
-  await expect(page.getByText("Restoring your saved draft")).toHaveCount(0);
-}
-
-async function uploadSketch(page: Page) {
-  await page.locator('input[type=file]:not([capture])').setInputFiles(sketch);
-  await expect(page.getByText(saved)).toBeVisible();
-}
-
-async function illustrate(page: Page) {
-  await page.getByRole("checkbox", { name: "I own or have the rights" }).check();
-  await page.getByRole("button", { name: "Illustrate sketch" }).click();
-}
-
-const finishedMap = (page: Page) => page.getByAltText("Finished illustrated map");
-// The studio's own alerts; Next.js also renders an empty route announcer with role="alert".
-const alerts = (page: Page) => page.locator("main [role=alert]");
+test.beforeEach(async ({ page }) => { await resetServices(page); });
 
 test("restores the draft after a reload without horizontal scrolling", async ({ page }) => {
   await openStudio(page);
