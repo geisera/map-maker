@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeftIcon } from "@heroicons/react/20/solid";
 import { checkoutCopy } from "@/content/copy";
 import { formatCents } from "@/lib/pricing";
+import { carrierLabel } from "@/lib/shipping";
 import { Alert, Badge, ButtonLink } from "@/components/ui";
 
 type Fulfilment = keyof typeof checkoutCopy.fulfilment | "not_started";
@@ -71,7 +72,7 @@ export function OrderStatus() {
           <h2 id="tracking" className="px-4 py-5 text-base/7 font-semibold text-ink sm:px-6">Tracking</h2>
           <ul className="divide-y divide-line border-t border-line">
             {order.shipments.map((shipment, index) => <li key={index} className="px-4 py-4 text-sm/6 sm:px-6">
-              <p className="font-medium text-ink">{[shipment.carrier, shipment.service].filter(Boolean).join(" ") || "Carrier"}</p>
+              <p className="font-medium text-ink">{carrierLabel(shipment.carrier, shipment.service)}</p>
               <p className="text-muted">
                 {shipment.trackingUrl && shipment.trackingNumber
                   ? <a className="font-medium text-accent underline underline-offset-2" href={shipment.trackingUrl} target="_blank" rel="noreferrer">{shipment.trackingNumber}</a>

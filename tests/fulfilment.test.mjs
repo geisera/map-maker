@@ -9,6 +9,7 @@ import { callbackToken, maxAttempts, needsAttention, nextStatus, retryAt, validC
 import { PrintFileMismatch, renderPrintFile } from "../src/lib/print-file.ts";
 import { orderRequest, readOrder, SupplierUnavailable } from "../src/lib/prodigi.ts";
 import { proofTransform } from "../src/lib/proof.ts";
+import { carrierLabel } from "../src/lib/shipping.ts";
 
 const illustration = new Uint8Array(readFileSync("tests/e2e/fixtures/illustration.jpg"));
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -115,4 +116,12 @@ test("order emails name the order, its total and tracking, and escape customer t
   assert.match(shipped.text, /USPS Priority: tracking number 9400 \(https:\/\/t\.test\/9400\)/);
   assert.ok(!shipped.text.includes("Order status:"));
   assert.match(composeEmail("problem", { ...order, problem: "Our print partner cancelled it." }, null).text, /could not complete .* Our print partner cancelled it\./);
+});
+
+test("a carrier name repeated in the service is shown once", () => {
+  assert.equal(carrierLabel("Direct Link", "Direct Link Level 3"), "Direct Link Level 3");
+  assert.equal(carrierLabel("USPS", "Priority Mail"), "USPS Priority Mail");
+  assert.equal(carrierLabel("UPS", null), "UPS");
+  assert.equal(carrierLabel(null, "Ground"), "Ground");
+  assert.equal(carrierLabel(null, null), "Carrier");
 });

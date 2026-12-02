@@ -1,4 +1,5 @@
 import { formatCents } from "./pricing.ts";
+import { carrierLabel } from "./shipping.ts";
 import { finishEmail, reserveEmail, type Shipment } from "./storage.ts";
 
 // Customer emails through Resend (https://resend.com/docs/api-reference/emails/send-email).
@@ -26,9 +27,8 @@ export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string 
     subject = `Your print order ${order.reference} has shipped`;
     lines.push(`${order.description} is on its way.`);
     for (const shipment of order.shipments ?? []) {
-      const carrier = [shipment.carrier, shipment.service].filter(Boolean).join(" ");
       const tracking = shipment.trackingNumber ? `tracking number ${shipment.trackingNumber}` : "no tracking number yet";
-      lines.push(`${carrier || "Carrier"}: ${tracking}${shipment.trackingUrl ? ` (${shipment.trackingUrl})` : ""}`);
+      lines.push(`${carrierLabel(shipment.carrier, shipment.service)}: ${tracking}${shipment.trackingUrl ? ` (${shipment.trackingUrl})` : ""}`);
     }
   } else {
     subject = `A problem with your print order ${order.reference}`;
