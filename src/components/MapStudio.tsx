@@ -9,7 +9,7 @@ import type { MapStyle } from "@/types/map";
 import { personalizationLimits, type Draft, type DraftSettings, type DraftVersion, type Personalization } from "@/lib/draft";
 import {
   assetUrl, cancelIllustration, createDraft, downloadUrl, encodeJpeg, fetchDraft, fetchGeneration, fetchSource,
-  prepareSource, requestIllustration, reviewLabels, saveDraft, saveDraftOnExit,
+  draftWriter, type DraftWriter, prepareSource, requestIllustration, reviewLabels, saveDraft, saveDraftOnExit,
 } from "@/lib/draft-client";
 
 import { centeredFrame, frameRatios, fullFrame as uncropped } from "@/lib/framing";
@@ -60,6 +60,9 @@ export function MapStudio() {
   const [job, setJob] = useState<RunningJob | null>(null);
   const [notice, setNotice] = useState("");
   const revision = useRef(0);
+  // Created on first save (never during render, where randomness would block prerendering).
+  const writer = useRef<DraftWriter | null>(null);
+  const pageWriter = () => writer.current ??= draftWriter();
   const lastSaved = useRef("");
   const saveQueue = useRef(Promise.resolve());
   const pending = useRef<{ projectId: string; style: MapStyle; settings: DraftSettings; next: string } | null>(null);
@@ -162,7 +165,7 @@ export function MapStudio() {
         if (next === lastSaved.current) return;
         setSaveState("saving");
         try {
-          const draft = await saveDraft(projectId, revision.current, style, settings);
+          const draft = await saveDraft(projectId, revision.current, style, settings, pageWriter());
           revision.current = draft.revision;
           lastSaved.current = next;
           if (pending.current?.next === next) pending.current = null;
@@ -187,7 +190,7 @@ export function MapStudio() {
   useEffect(() => {
     const flush = () => {
       const unsaved = pending.current;
-      if (unsaved) saveDraftOnExit(unsaved.projectId, revision.current, unsaved.style, unsaved.settings);
+      if (unsaved) saveDraftOnExit(unsaved.projectId, revision.current, unsaved.style, unsaved.settings, pageWriter());
     };
     window.addEventListener("pagehide", flush);
     return () => window.removeEventListener("pagehide", flush);

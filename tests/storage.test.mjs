@@ -38,11 +38,24 @@ test("restoring a draft filters by the owning session and maps versions", async 
   });
 });
 
-test("stale revisions conflict and foreign drafts are not found", async t => {
-  stubFetch(t, (url, init) => Response.json(init.method === "PATCH" ? [] : [row]));
+test("draft saves go through save_map_draft: stale revisions conflict and foreign drafts are not found", async t => {
+  let calls = stubFetch(t, url => Response.json(url.includes("rpc/save_map_draft") ? "conflict" : [row]));
   await assert.rejects(updateDraft(session, row.id, 1, "loremaster-ink", defaultSettings), Conflict);
+  assert.deepEqual(JSON.parse(calls[0].init.body), { p_session: session, p_project: row.id, p_revision: 1, p_writer: null, p_seq: null,
+    p_style: "loremaster-ink", p_settings: defaultSettings });
   t.mock.restoreAll();
-  stubFetch(t, () => Response.json([]));
+  // A save from this page's writer that is newer than its last one is applied, and the draft is read back.
+  calls = stubFetch(t, url => Response.json(url.includes("rpc/save_map_draft") ? "saved" : [row]));
+  const writer = { id: "66666666-6666-4666-8666-666666666666", seq: 3 };
+  assert.equal((await updateDraft(session, row.id, 1, "loremaster-ink", defaultSettings, writer)).revision, 2);
+  assert.equal(JSON.parse(calls[0].init.body).p_writer, writer.id);
+  assert.equal(JSON.parse(calls[0].init.body).p_seq, 3);
+  t.mock.restoreAll();
+  // An older save from the same page is ignored without an error.
+  stubFetch(t, url => Response.json(url.includes("rpc/save_map_draft") ? "stale" : [row]));
+  assert.equal((await updateDraft(session, row.id, 1, "loremaster-ink", defaultSettings, writer)).revision, 2);
+  t.mock.restoreAll();
+  stubFetch(t, url => url.includes("rpc/") ? Response.json({ code: "P0002" }, { status: 400 }) : Response.json([]));
   await assert.rejects(updateDraft(session, row.id, 2, "loremaster-ink", defaultSettings), NotFound);
 });
 

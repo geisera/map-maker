@@ -57,18 +57,31 @@ export async function createDraft(source: Blob, title: string, style: string, se
   return (await send<{ draft: Draft }>("/api/projects", { method: "POST", body })).draft;
 }
 
-export async function saveDraft(id: string, revision: number, style: string, settings: DraftSettings) {
+// Identifies this page's saves. seq grows with every save, so the server can apply them in order even when
+// one is still in flight as the page closes and sends its newest change.
+export type DraftWriter = { id: string; seq: number };
+export function draftWriter(): DraftWriter {
+  // randomUUID needs a secure context; getRandomValues works on plain-http development hosts too.
+  if (typeof crypto.randomUUID === "function") return { id: crypto.randomUUID(), seq: 0 };
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  return { id: `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`, seq: 0 };
+}
+
+export async function saveDraft(id: string, revision: number, style: string, settings: DraftSettings, writer: DraftWriter) {
   return (await send<{ draft: Draft }>(`/api/projects/${id}`, {
     method: "PATCH", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ revision, style, settings }),
+    body: JSON.stringify({ revision, style, settings, writer: writer.id, seq: ++writer.seq }),
   })).draft;
 }
 
 // Fire-and-forget save while the page is closing. The browser finishes the request after unload.
-export function saveDraftOnExit(id: string, revision: number, style: string, settings: DraftSettings) {
+export function saveDraftOnExit(id: string, revision: number, style: string, settings: DraftSettings, writer: DraftWriter) {
   void fetch(`/api/projects/${id}`, {
     method: "PATCH", keepalive: true, headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ revision, style, settings }),
+    body: JSON.stringify({ revision, style, settings, writer: writer.id, seq: ++writer.seq }),
   }).catch(() => undefined);
 }
 

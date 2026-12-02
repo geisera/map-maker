@@ -139,16 +139,16 @@ export async function createDraft(session: string, title: string, style: string,
   return ownedDraft(session, id);
 }
 
-export async function updateDraft(session: string, id: string, revision: number, style: string, settings: DraftSettings) {
-  const rows = await rest<ProjectRow[]>(
-    `map_projects?id=${eq(id)}&owner_session=${eq(session)}&revision=eq.${revision}&select=${projectSelect}${embedFilters}`,
-    { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({
-      style, settings, revision: revision + 1, updated_at: new Date().toISOString(),
-    }) },
-  );
-  if (rows[0]) return toDraft(rows[0]);
-  await ownedDraft(session, id); // Throws NotFound when the session does not own the draft.
-  throw new Conflict();
+// Saves framing and style. writer/seq identify the browser page and order its saves (see migration
+// 20261202210000_draft_writers.sql); without them only the current revision is accepted.
+export async function updateDraft(session: string, id: string, revision: number, style: string, settings: DraftSettings,
+  writer: { id: string; seq: number } | null = null) {
+  const result = await rest<string>("rpc/save_map_draft", { method: "POST", body: JSON.stringify({
+    p_session: session, p_project: id, p_revision: revision, p_writer: writer?.id ?? null, p_seq: writer?.seq ?? null,
+    p_style: style, p_settings: settings,
+  }) });
+  if (result === "conflict") throw new Conflict();
+  return ownedDraft(session, id);
 }
 
 export async function recordRights(session: string, id: string) {

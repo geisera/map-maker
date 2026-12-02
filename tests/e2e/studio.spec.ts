@@ -85,6 +85,20 @@ test("keeps a change made just before the page reloads", async ({ page }) => {
   await expect(page.getByLabel("Map title (optional)")).toHaveValue("Typed then reloaded");
 });
 
+test("keeps a change made while an earlier save is still in flight when the page reloads", async ({ page }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  await steer(page, { slowSaveMs: 4000 });
+  await page.getByLabel("Map title (optional)").fill("First change");
+  // The first save reaches the database, but its response is held back.
+  await expect.poll(async () => (await serviceLog(page)).some(line => line.startsWith("rest slow save"))).toBe(true);
+  await page.getByLabel("Map title (optional)").fill("Second change");
+  await page.reload();
+  await steer(page);
+  await expect(page.getByLabel("Map title (optional)")).toHaveValue("Second change");
+  await expect(page.getByText("This draft changed in another tab")).toHaveCount(0);
+});
+
 test("retries a save that failed", async ({ page }) => {
   await openStudio(page);
   await uploadSketch(page);
