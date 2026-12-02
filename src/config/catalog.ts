@@ -13,6 +13,15 @@ export const maxCopies = 10;
 // TODO(verify): placeholder markup. Live checkout refuses to start until pricingConfirmed is true.
 export const pricing = { unitMarkupCents: 1500, pricingConfirmed: false };
 
+// Prodigi's cost can drift by a few cents between the quote and the order (currency conversion).
+// Fulfilment absorbs a rise up to the larger of these from the markup; a bigger rise holds the order.
+export const supplierCostTolerance = { cents: 100, percent: 2 };
+
+export function costRiseAllowed(quotedCents: number, currentCents: number) {
+  const allowed = Math.max(supplierCostTolerance.cents, Math.ceil(quotedCents * supplierCostTolerance.percent / 100));
+  return currentCents - quotedCents <= allowed;
+}
+
 // Before checkout the customer gives a ZIP code and state, which Prodigi needs to quote delivery.
 // US states and DC; territories and military addresses are not offered yet. TODO(verify) with Prodigi.
 export const usStates = {
