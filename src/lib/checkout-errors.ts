@@ -4,7 +4,10 @@ import { draftFailure } from "./storage";
 
 // Maps checkout failures to customer-facing responses.
 export function checkoutFailure(error: unknown) {
-  if (error instanceof CommerceUnavailable) return Response.json({ error: error.message }, { status: 503 });
+  if (error instanceof CommerceUnavailable) {
+    console.warn(`[commerce] checkout disabled (${error.code}): ${error.message}`);
+    return Response.json({ error: "Print ordering is unavailable right now.", code: error.code }, { status: 503 });
+  }
   if (error instanceof ProductUnavailable) return Response.json({ error: "This print isn't available right now. Choose another size or option." }, { status: 409 });
   if (error instanceof SupplierUnavailable) return Response.json({ error: "The print service is unavailable. Try again shortly." }, { status: 502 });
   if (error instanceof Error && "type" in error && String(error.type).startsWith("Stripe"))
