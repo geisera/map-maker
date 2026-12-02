@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseDeliveryArea, parseSelection, pricing, products, sizes, skuFor } from "../src/config/catalog.ts";
-import { commerceConfig, CommerceUnavailable, prodigiKeyFor } from "../src/lib/commerce.ts";
+import { commerceConfig, CommerceUnavailable, describeKey, prodigiKeyFor } from "../src/lib/commerce.ts";
 import { formatCents, retailPrice, toCents } from "../src/lib/pricing.ts";
 import { checkProduct, ProductUnavailable, quoteRequest, readQuote, SupplierUnavailable } from "../src/lib/prodigi.ts";
 import { jpegSize, proofTransform } from "../src/lib/proof.ts";
@@ -134,9 +134,33 @@ test("checkout is off by default and only runs with keys that match the mode", (
   assert.equal(prodigiKeyFor("test", "live_abc"), null);
   assert.equal(prodigiKeyFor("live", "sandbox_abc"), null);
   assert.equal(prodigiKeyFor("test", "test_abc"), null);
-  assert.throws(() => commerceConfig({ ...base, PRODIGI_API_KEY: "live_abc", COMMERCE_MODE: "test" }), /use a sandbox_ key/);
+  assert.throws(() => commerceConfig({ ...base, PRODIGI_API_KEY: "live_abc", COMMERCE_MODE: "test" }), /needs a sandbox key/);
   // Live mode ignores stand-in hosts and, while pricing is unconfirmed, refuses to start.
   assert.equal(pricing.pricingConfirmed, false);
   assert.throws(() => commerceConfig({ PRODIGI_API_KEY: "p", STRIPE_SECRET_KEY: "sk_live_x", COMMERCE_MODE: "live", PUBLIC_APP_URL: "https://x.test" }),
-    /pricing has not been confirmed/);
+    /confirmed retail pricing/);
+});
+
+test("checkout settings are cleaned, and a disabled checkout names the setting at fault without revealing keys", () => {
+  const code = (env) => { try { commerceConfig(env); return "ok"; } catch (error) { return error.code; } };
+  const message = (env) => { try { commerceConfig(env); return ""; } catch (error) { return error.message; } };
+  const keys = { PRODIGI_API_KEY: "p", STRIPE_SECRET_KEY: "sk_test_secret123" };
+  assert.equal(code({ ...keys }), "mode_off");
+  assert.equal(code({ ...keys, COMMERCE_MODE: "off" }), "mode_off");
+  assert.equal(code({ ...keys, COMMERCE_MODE: "sandbox" }), "mode_invalid");
+  // Whitespace, quotes and capitals pasted into a dashboard are tolerated.
+  assert.equal(code({ COMMERCE_MODE: ' "Test"\n', PRODIGI_API_KEY: " p\n", STRIPE_SECRET_KEY: "'sk_test_secret123' " }), "ok");
+  assert.equal(commerceConfig({ COMMERCE_MODE: "test ", PRODIGI_API_KEY: " p", STRIPE_SECRET_KEY: "sk_test_x\n" }).stripeKey, "sk_test_x");
+  assert.equal(code({ COMMERCE_MODE: "test", PRODIGI_API_KEY: "p", STRIPE_SECRET_KEY: "  " }), "keys_missing");
+  assert.match(message({ COMMERCE_MODE: "test" }), /STRIPE_SECRET_KEY and PRODIGI_API_KEY are not set/);
+  assert.match(message({ COMMERCE_MODE: "test", STRIPE_SECRET_KEY: "sk_test_x" }), /PRODIGI_API_KEY is not set/);
+  assert.equal(code({ ...keys, COMMERCE_MODE: "test", STRIPE_SECRET_KEY: "pk_test_publishable" }), "stripe_key_mode");
+  assert.match(message({ ...keys, COMMERCE_MODE: "test", STRIPE_SECRET_KEY: "pk_test_publishable" }), /starts with pk_test_/);
+  assert.equal(code({ ...keys, COMMERCE_MODE: "test", PRODIGI_API_KEY: "live_abc" }), "prodigi_key_mode");
+  assert.equal(code({ ...keys, COMMERCE_MODE: "test", STRIPE_API_BASE: "not a url" }), "stand_in_invalid");
+  for (const env of [{ ...keys, COMMERCE_MODE: "test", STRIPE_SECRET_KEY: "pk_test_publishable" }, { ...keys, COMMERCE_MODE: "test", PRODIGI_API_KEY: "live_secret9" }])
+    for (const value of Object.values(env).filter((v) => v.length > 8)) assert.ok(!message(env).includes(value));
+  assert.equal(describeKey(undefined), "is not set");
+  assert.equal(describeKey("whsec_abc"), "starts with whsec_");
+  assert.equal(describeKey("abc"), "has no recognised prefix");
 });

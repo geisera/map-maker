@@ -1,14 +1,24 @@
 import { maxCopies, pricing, products, shippingMethods, sizes, usStates, type Product } from "@/config/catalog";
 import { connection } from "next/server";
-import { commerceConfig } from "@/lib/commerce";
+import { commerceConfig, CommerceUnavailable } from "@/lib/commerce";
 
 // What the studio may offer. Ordering stays hidden unless checkout is configured for this deployment.
 export async function GET() {
   await connection(); // Read the deployment's environment per request, not at build time.
   let mode: "test" | "live" | null = null;
-  try { mode = commerceConfig().mode; } catch { mode = null; }
+  let problem: { code: string; message: string } | null = null;
+  try {
+    mode = commerceConfig().mode;
+  } catch (error) {
+    // Names the setting at fault (never a key value) so a deployment can be diagnosed from this
+    // response or from the server log.
+    problem = error instanceof CommerceUnavailable ? { code: error.code, message: error.message }
+      : { code: "unexpected", message: "Checkout settings could not be read." };
+    console.warn(`[commerce] checkout disabled (${problem.code}): ${problem.message}`);
+  }
   return Response.json({
     enabled: mode !== null,
+    ...(problem ? { disabledReason: problem } : {}),
     testMode: mode === "test",
     pricingConfirmed: pricing.pricingConfirmed,
     maxCopies,
