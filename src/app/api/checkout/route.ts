@@ -23,12 +23,14 @@ export async function POST(request: Request) {
 
     const product: Product = products[proof.product as ProductKey];
     const option = product.option ?? null;
-    const optionValue = option ? proof.attributes[option.attribute] : undefined;
+    // Prodigi may spell the attribute name differently from the catalogue (case), so match loosely.
+    const optionValue = option ? Object.entries(proof.attributes).find(([name]) => name.toLowerCase() === option.attribute.toLowerCase())?.[1] : undefined;
+    const optionKey = option && optionValue ? Object.keys(option.values).find(key => key.toLowerCase() === optionValue.toLowerCase()) : undefined;
     const checkout = await createCheckoutSession(config, {
       id: order.id, merchantReference: order.merchant_reference, currency: quote.currency, totalCents: quote.total_cents,
       copies: quote.copies, unitPriceCents: quote.unit_price_cents, shippingPriceCents: quote.shipping_price_cents,
       shippingMethod: quote.shipping_method as ShippingMethod, product: proof.product as ProductKey, size: proof.size as SizeKey,
-      optionLabel: option && optionValue ? `${option.label}: ${option.values[optionValue]}` : null,
+      optionLabel: option && optionValue ? `${option.label}: ${option.values[optionKey ?? optionValue] ?? optionValue}` : null,
       expiresAt: quote.expires_at,
     }, config.appUrl ?? new URL(request.url).origin);
     if (checkout.amount_total !== quote.total_cents || checkout.currency?.toUpperCase() !== quote.currency || !checkout.url)

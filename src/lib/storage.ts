@@ -299,7 +299,9 @@ export async function ownedProof(session: string, id: string) {
   return strip(rows[0]);
 }
 
-export async function insertQuote(quote: Omit<QuoteRow, "id"> & { destination_country: string; supplier_quote: unknown }) {
+export async function insertQuote(quote: Omit<QuoteRow, "id"> & {
+  destination_country: string; destination_postal_code: string; destination_state: string; supplier_quote: unknown;
+}) {
   const rows = await rest<QuoteRow[]>("map_quotes?select=*", {
     method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(quote),
   });

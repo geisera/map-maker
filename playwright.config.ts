@@ -46,7 +46,7 @@ export default defineConfig({
         OPENAI_BASE_URL: `${servicesUrl}/openai/v1`,
         COMMERCE_MODE: "test",
         PRODIGI_API_KEY: "e2e-prodigi",
-        PRODIGI_API_BASE: `${servicesUrl}/prodigi/v4.0`,
+        PRODIGI_API_BASE: `${servicesUrl}/prodigi/v5`,
         STRIPE_SECRET_KEY: "sk_test_e2e",
         STRIPE_API_BASE: servicesUrl,
       },

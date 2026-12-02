@@ -21,10 +21,11 @@ export async function POST(request: Request) {
     const image = await versionAsset(session, body.projectId, body.versionId);
     const size = jpegSize(image.bytes);
     if (!size) throw new Error("Unreadable image");
-    const printArea = await verifyProduct(config, selection.sku, selection.product, selection.size, selection.attributes);
+    // The proof records the full attribute set Prodigi will receive, including single-value options it fills in.
+    const { printArea, attributes } = await verifyProduct(config, selection.sku, selection.size, selection.attributes);
     const transform = proofTransform(size.width, size.height, selection.product, selection.size, printArea);
     const proof = await approveProof(session, body.projectId, body.versionId, {
-      product: selection.product, size: selection.size, sku: selection.sku, attributes: selection.attributes, transform,
+      product: selection.product, size: selection.size, sku: selection.sku, attributes, transform,
     });
     return Response.json({ proof: { id: proof.id, sku: proof.sku, transform: proof.transform, approvedAt: proof.approved_at } },
       { status: 201, headers: { "Cache-Control": "no-store" } });

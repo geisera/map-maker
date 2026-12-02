@@ -13,6 +13,27 @@ export const maxCopies = 10;
 // TODO(verify): placeholder markup. Live checkout refuses to start until pricingConfirmed is true.
 export const pricing = { unitMarkupCents: 1500, pricingConfirmed: false };
 
+// Before checkout the customer gives a ZIP code and state, which Prodigi needs to quote delivery.
+// US states and DC; territories and military addresses are not offered yet. TODO(verify) with Prodigi.
+export const usStates = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
+  DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois",
+  IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana",
+  NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York",
+  NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania",
+  RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
+  VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+} as const;
+export type UsState = keyof typeof usStates;
+
+export function parseDeliveryArea(postalCode: unknown, state: unknown) {
+  if (typeof postalCode !== "string" || typeof state !== "string") return null;
+  const zip = postalCode.trim();
+  if (!/^\d{5}(-\d{4})?$/.test(zip) || !Object.hasOwn(usStates, state)) return null;
+  return { postalCode: zip, state: state as UsState };
+}
+
 export const shippingMethods = {
   Budget: "Budget",
   Standard: "Standard",

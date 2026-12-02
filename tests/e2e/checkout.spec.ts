@@ -30,13 +30,24 @@ test("a reviewed map can be proofed, priced and sent to checkout", async ({ page
   await approval.check();
   await expect(approval).toBeChecked();
 
+  // Prodigi v5 quotes delivery for an address, so a ZIP code and state come first.
+  await expect(order(page).getByRole("button", { name: "Get price" })).toBeDisabled();
+  await order(page).getByLabel("Delivery ZIP code").fill("17101");
+  await order(page).getByLabel("State").selectOption("PA");
   await order(page).getByLabel("Copies").fill("2");
-  await order(page).getByLabel("Delivery").selectOption("Express");
+  await order(page).getByLabel("Delivery", { exact: true }).selectOption("Express");
   await order(page).getByRole("button", { name: "Get price" }).click();
   // $53.20 cost + $15.00 markup = $68.20 each; 2 × $68.20 + $19.99 shipping.
   await expect(order(page).getByText("$156.39")).toBeVisible();
   await expect(order(page).getByText("$136.40")).toBeVisible();
   await expect(order(page).getByText("$19.99")).toBeVisible();
+  await expect(order(page).getByText("Priced for delivery to 17101, PA.")).toBeVisible();
+  const quote = JSON.parse(sql("select row_to_json(q) from public.map_quotes q order by created_at desc limit 1"));
+  expect(quote).toMatchObject({ destination_postal_code: "17101", destination_state: "PA", shipping_method: "Express", total_cents: 15639 });
+  expect(quote.supplier_quote.request).toMatchObject({ shippingMethod: "express", currencyCode: "USD",
+    shippingAddress: { postalOrZipCode: "17101", stateOrCounty: "PA", countryCode: "US" },
+    items: [{ catalogueVariantId: "GLOBAL-CAN-24X36", quantity: 2, attributes: { wrap: "Black" } }] });
+  expect(quote.supplier_quote.warnings).toEqual(["us_sales_tax_excluded"]);
 
   const proof = JSON.parse(sql("select row_to_json(p) from public.map_proofs p order by approved_at desc limit 1"));
   expect(proof.sku).toBe("GLOBAL-CAN-24X36");
