@@ -50,3 +50,6 @@ Fulfilment runs right after payment. Temporary failures are retried after 5 min,
 - **Stripe events:** add `charge.refunded` and `charge.dispute.created` to the webhook endpoint. Refunds made in the Stripe dashboard update the order's refunded total; disputes mark the order.
 - **Alerts** go to `ADMIN_EMAIL` when an order is put on hold or fails, Prodigi cancels it or reports an issue, a refund is made outside the admin, or a payment is disputed.
 
+## Policies and retention
+
+The terms, privacy, refunds and reprints, and shipping pages are written in `src/content/policies.ts` for Metanomic Automated Systems LLC, doing business as Map Maker Pro (single-member LLC): all sales are final, with free reprints for damaged, faulty or lost prints, and drafts are deleted 30 days after they last change. Their contact line uses `SUPPORT_EMAIL` (or `EMAIL_REPLY_TO`) at build time. The checkout states that sales are final and links the terms and refund policy. The daily cron deletes drafts unchanged for 30 days that have no orders, with their images (`purge_map_drafts`, migration `20261202230000_draft_retention.sql`), and admin sign-in records older than 30 days. TODO(legal): lawyer review before live checkout.

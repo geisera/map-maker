@@ -67,7 +67,7 @@ test("a paid order is printed from the approved proof, sent to Prodigi once, and
   expect((await page.request.post(`/api/webhooks/prodigi?order=${row.id}&token=${"0".repeat(40)}`)).status()).toBe(404);
   expect((await page.request.get("/api/cron/fulfilment")).status()).toBe(401);
   const sweep = await page.request.get("/api/cron/fulfilment", { headers: { authorization: "Bearer cron-e2e" } });
-  expect(await sweep.json()).toEqual({ processed: 0, synced: 0 });
+  expect(await sweep.json()).toMatchObject({ processed: 0, synced: 0 });
 });
 
 test("an order whose Prodigi price has risen is held, and a failed submission is retried", async ({ page }) => {

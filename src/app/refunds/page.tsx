@@ -1,8 +1,8 @@
 import { PolicyPage } from "@/components/site/PolicyPage";
-import { copy } from "@/content/copy";
+import { policies } from "@/content/policies";
 
-export const metadata = { title: copy.policies.refunds };
+export const metadata = { title: `${policies().refunds.title} — Map Maker Pro` };
 
 export default function Page() {
-  return <PolicyPage title={copy.policies.refunds} pending={copy.pending} />;
+  return <PolicyPage policy="refunds" />;
 }

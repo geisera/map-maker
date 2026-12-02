@@ -5,8 +5,7 @@ export const copy = {
   personalizationInvalid: "Keep the map title to 100 characters and the subtitle to 120, on a single line each.",
   generationFailed: "The illustration service did not finish. Your sketch is still available.",
   rejected: "This illustration could not pass content review. Try another sketch or revise your directions.",
-  policies: {terms: "Terms", privacy: "Privacy", refunds: "Refunds and reprints"},
-  pending: "TODO(legal) · This policy is awaiting review before print orders open.",
+  policies: {terms: "Terms", privacy: "Privacy", refunds: "Refunds and reprints", shipping: "Shipping"},
   draft: {
     restoring: "Restoring your saved draft…",
     saving: "Saving draft…",
@@ -36,8 +35,8 @@ export const storefront = {
  faqTitle: "Before you start", faq: [
  ["What makes a good sketch?", "Photograph the whole page in even light. Dark lines and clear lettering help preserve your geography."],
  ["Will every label be exact?", "Check names against your sketch after illustration. Small or crowded lettering can change."],
- ["Can I order a print?", "Print ordering is in development. You can download your finished illustration today."],
- ["Where does my sketch go?", "When you illustrate, the app sends your prepared sketch and directions to OpenAI. See the privacy page for policy status."]],
+ ["Can I order a print?", "Yes. Under a finished map, choose a poster, framed print or canvas, approve the proof and check out. Prints ship within the United States, and all sales are final."],
+ ["Where does my sketch go?", "When you illustrate, your sketch and directions are sent to OpenAI to make the illustration. Drafts are deleted 30 days after they last change. See the privacy policy for details."]],
 };
 
 // Shown while an illustration job runs. Stages advance on a timer; they describe the craft, not real progress.
@@ -82,6 +81,7 @@ export const checkoutCopy = {
   totalLine: "Total",
   priceExpires: "This price is held for 30 minutes.",
   taxAtCheckout: "Sales tax, where it applies, is added at checkout.",
+  finalSale: "All sales are final: prints are made to order. Damaged or lost prints are reprinted free.",
   checkout: "Continue to payment",
   redirecting: "Opening secure checkout…",
   cancelled: "Checkout was cancelled. Your draft and price are still here.",
