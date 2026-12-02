@@ -37,5 +37,15 @@ If the section does not appear, open `/api/catalog`: when checkout is off, `disa
 5. **Updates:** Prodigi's callbacks (`/api/webhooks/prodigi`) trigger a fresh `GET /orders/{id}`; the order page shows the stage and tracking links.
 6. **Emails** (Resend; `RESEND_API_KEY`, `EMAIL_FROM`): order confirmed, shipped with tracking, and a problem notice if Prodigi cancels or the order cannot be sent. Each is sent at most once per order; one that failed or was skipped is tried again on the next fulfilment attempt.
 
-Fulfilment runs right after payment. Temporary failures are retried after 5 min, 30 min, 2 h, 6 h and 12 h; after six attempts the order is marked failed and the customer emailed. Retries run when the order page is viewed and in a daily Vercel Cron sweep (`vercel.json`, `/api/cron/fulfilment`, needs `CRON_SECRET`), which also refreshes orders Prodigi has not reported on for six hours. Every step is written to `map_order_events`; held orders (`fulfilment_status = 'on_hold'`) need a person, and releasing them is not built yet. Logs are prefixed `[fulfilment]`, `[prodigi]` and `[email]`.
+Fulfilment runs right after payment. Temporary failures are retried after 5 min, 30 min, 2 h, 6 h and 12 h; after six attempts the order is marked failed and the customer emailed. Retries run when the order page is viewed and in a daily Vercel Cron sweep (`vercel.json`, `/api/cron/fulfilment`, needs `CRON_SECRET`), which also refreshes orders Prodigi has not reported on for six hours. Every step is written to `map_order_events`. Logs are prefixed `[fulfilment]`, `[prodigi]`, `[email]`, `[alert]` and `[admin]`.
+
+## Orders admin
+
+`/admin` (not indexed) is for the operator. It needs `ADMIN_PASSWORD` (at least 12 characters): signing in sets a signed, httpOnly, same-site cookie for 12 hours, changing the password signs everyone out, and ten failed attempts from one address lock it out for 15 minutes. Changes must come from the site's own pages (Origin check).
+
+- **Orders:** needs attention (on hold, failed, cancelled, disputed), in progress, or all paid orders, with customer, status, refunds and the last error.
+- **Order page:** print, quote and Prodigi cost, customer and delivery address, tracking, the full event history and the emails sent.
+- **Actions:** *Release* or *Retry* puts a held or failed order back in the queue and runs it; *Accept current price and send* releases an order held for a price rise without the price check; *Refresh from Prodigi* re-reads its status; *Cancel and refund* cancels the Prodigi order (refused once Prodigi has started production, in which case nothing is refunded), stops fulfilment, refunds the payment in full through Stripe and emails the customer. Shipped orders are refunded from the Stripe dashboard.
+- **Stripe events:** add `charge.refunded` and `charge.dispute.created` to the webhook endpoint. Refunds made in the Stripe dashboard update the order's refunded total; disputes mark the order.
+- **Alerts** go to `ADMIN_EMAIL` when an order is put on hold or fails, Prodigi cancels it or reports an issue, a refund is made outside the admin, or a payment is disputed.
 

@@ -373,10 +373,11 @@ export type Shipment = { id: string; carrier: string | null; service: string | n
 export type FulfilmentOrder = OrderRow & {
   customer: Customer | null; fulfilment_status: FulfilmentStatus; prodigi_order_id: string | null;
   print_asset_key: string | null; shipments: Shipment[]; fulfilment_updated_at: string | null;
+  refunded_cents: number; disputed_at: string | null;
   map_quotes: QuoteRow & { destination_postal_code: string | null; destination_state: string | null };
   map_proofs: ProofRow & { map_versions: { map_assets: { object_key: string; sha256: string } | null } | null };
 };
-export type QueueEntry = { order_id: string; attempts: number; next_attempt_at: string; locked_until: string | null; last_error: string | null; done_at: string | null };
+export type QueueEntry = { order_id: string; attempts: number; next_attempt_at: string; locked_until: string | null; last_error: string | null; done_at: string | null; accept_price_rise: boolean };
 
 export async function claimFulfilment(orderId: string | null, limit = 5) {
   const rows = await rest<string[] | { claim_map_fulfilment: string }[]>("rpc/claim_map_fulfilment", {
@@ -421,7 +422,7 @@ export async function staleSubmittedOrders(olderThan: Date, limit = 10) {
 }
 
 // Reserves an email so it is sent at most once. Returns false when it was already reserved.
-export async function reserveEmail(orderId: string, kind: "confirmed" | "shipped" | "problem") {
+export async function reserveEmail(orderId: string, kind: "confirmed" | "shipped" | "problem" | "refunded") {
   const response = await call("/rest/v1/map_order_emails", {
     method: "POST", headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
     body: JSON.stringify({ order_id: orderId, kind }),
@@ -459,4 +460,60 @@ export async function signedPrintUrl(key: string, expiresInSeconds: number) {
   const body = await response.json() as { signedURL?: string };
   if (!body.signedURL) throw new StorageUnavailable("Signed link missing");
   return new URL(`/storage/v1${body.signedURL.startsWith("/") ? "" : "/"}${body.signedURL}`, url).toString();
+}
+
+
+// ---- Order operations (admin). Server-side only. ----
+
+export type OrderEvent = { id: number; kind: string; detail: Record<string, unknown>; created_at: string };
+export type AdminOrderSummary = Pick<FulfilmentOrder, "id" | "merchant_reference" | "status" | "fulfilment_status" | "total_cents"
+  | "currency" | "refunded_cents" | "disputed_at" | "created_at" | "fulfilment_updated_at" | "prodigi_order_id"> & {
+  customer: Pick<Customer, "name" | "email"> | null;
+  map_fulfilment_queue: Pick<QueueEntry, "attempts" | "last_error" | "next_attempt_at" | "done_at"> | null;
+};
+
+const attentionStatuses = "on_hold,failed,cancelled";
+export async function adminOrders(filter: "attention" | "active" | "all", limit = 100) {
+  const where = filter === "attention" ? `&or=(fulfilment_status.in.(${attentionStatuses}),disputed_at.not.is.null)`
+    : filter === "active" ? "&status=eq.paid&fulfilment_status=in.(queued,submitted,in_production)" : "";
+  return rest<AdminOrderSummary[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,total_cents,currency,`
+    + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,customer,`
+    + `map_fulfilment_queue(attempts,last_error,next_attempt_at,done_at)&status=neq.pending_payment${where}`
+    + `&order=created_at.desc&limit=${limit}`);
+}
+
+export async function orderEvents(orderId: string) {
+  return rest<OrderEvent[]>(`map_order_events?order_id=${eq(orderId)}&select=id,kind,detail,created_at&order=created_at.asc`);
+}
+
+export async function orderEmails(orderId: string) {
+  return rest<{ kind: string; status: string; created_at: string }[]>(`map_order_emails?order_id=${eq(orderId)}&select=kind,status,created_at&order=created_at.asc`);
+}
+
+export async function requeueFulfilment(orderId: string, acceptPriceRise: boolean) {
+  return rest<boolean>("rpc/requeue_map_fulfilment", { method: "POST", body: JSON.stringify({ p_order: orderId, p_accept_price_rise: acceptPriceRise }) });
+}
+
+// Stripe's running refund total for the order's payment.
+export async function recordRefund(orderId: string, refundedCents: number) {
+  await rest(`map_orders?id=${eq(orderId)}`, { method: "PATCH", body: JSON.stringify({ refunded_cents: refundedCents, updated_at: new Date().toISOString() }) });
+}
+
+export async function recordDispute(orderId: string, at: string) {
+  await rest(`map_orders?id=${eq(orderId)}&disputed_at=is.null`, { method: "PATCH", body: JSON.stringify({ disputed_at: at, updated_at: new Date().toISOString() }) });
+}
+
+export async function orderIdForReference(reference: string) {
+  const rows = await rest<{ id: string }[]>(`map_orders?merchant_reference=${eq(reference)}&select=id`);
+  return rows[0]?.id ?? null;
+}
+
+export async function recordAdminLogin(clientHash: string, succeeded: boolean) {
+  await rest("map_admin_logins", { method: "POST", body: JSON.stringify({ client_hash: clientHash, succeeded }) });
+}
+
+export async function recentFailedLogins(clientHash: string, since: Date) {
+  const rows = await rest<{ id: number }[]>(`map_admin_logins?client_hash=${eq(clientHash)}&succeeded=is.false`
+    + `&created_at=gte.${encodeURIComponent(since.toISOString())}&select=id`);
+  return rows.length;
 }

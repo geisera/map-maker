@@ -230,3 +230,13 @@ export async function fetchOrder(config: CommerceConfig, prodigiOrderId: string)
   const body = await response.json() as { order?: ProdigiOrder };
   return readOrder(body.order);
 }
+
+// Cancels a Prodigi order. Prodigi only allows it before production starts; returns false otherwise.
+export async function cancelOrder(config: CommerceConfig, prodigiOrderId: string) {
+  const response = await call(config, `/orders/${encodeURIComponent(prodigiOrderId)}/actions/cancel`, { method: "POST", body: "{}" });
+  const body = await response.json().catch(() => null) as { outcome?: string; order?: ProdigiOrder } | null;
+  if (response.ok && body?.order?.status?.stage?.toLowerCase() === "cancelled") return { cancelled: true, outcome: body.outcome ?? "Cancelled" };
+  if (response.ok || response.status === 400 || response.status === 409 || response.status === 422)
+    return { cancelled: false, outcome: body?.outcome ?? `HTTP ${response.status}` };
+  throw new SupplierUnavailable(`Order cancellation returned HTTP ${response.status}.`);
+}
