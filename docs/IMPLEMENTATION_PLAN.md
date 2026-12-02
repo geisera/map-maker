@@ -147,3 +147,11 @@ TODO(verify):
 
 TODO(legal): v5 order quotes exclude US sales tax (`us_sales_tax_excluded`). Prodigi charges it when an order is charged unless the order sets `usSalesTaxAlreadyCollected: true`, so decide whether to collect sales tax at checkout.
 
+## Phase 4 · Back to Prodigi API v4.0
+
+The Prodigi account issues `test_` keys, which v5 does not accept, so checks and quotes went back to v4.0. The v5 section above is kept for reference.
+
+- **Host and keys:** test mode calls `https://api.sandbox.prodigi.com/v4.0` and live mode `https://api.prodigi.com/v4.0`. `PRODIGI_API_KEY` is sent as `X-API-Key` as given (trimmed); the `sandbox_`/`live_` prefix handling and the `prodigi_key_mode` check are removed.
+- **Products:** `GET /products/{sku}`. Dimensions (in, cm or mm), attribute options (single-value options filled in), a variant matching the options that ships to the US, and its default print area in pixels are checked.
+- **Quotes:** `POST /quotes` with `shippingMethod`, `destinationCountryCode: "US"`, `currencyCode: "USD"` and `items[{sku, copies, attributes, assets}]`. The chosen method's `costSummary.items` and `shipping` (and `totalTax` when present) are read in exact cents. The customer still enters a ZIP code and state, stored with the quote.
+- Failed Prodigi calls are logged with status, `outcome`, `failures` and `traceParent`.
