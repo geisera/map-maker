@@ -357,12 +357,13 @@ export type Customer = {
   address: { line1: string; line2: string | null; city: string; state: string; postalCode: string; country: string };
 };
 
+// total is the pre-tax amount (it must match the quote); tax is what Stripe Tax added.
 export async function confirmMapPayment(order: string, reference: string, session: string, total: number, currency: string,
-  country: string, customer: Customer) {
+  country: string, customer: Customer, tax: number) {
   return rest<boolean>("rpc/confirm_map_payment", {
     method: "POST",
     body: JSON.stringify({ p_order: order, p_reference: reference, p_session: session, p_total: total, p_currency: currency,
-      p_country: country, p_customer: customer }),
+      p_country: country, p_customer: customer, p_tax: tax }),
   });
 }
 
@@ -373,7 +374,7 @@ export type Shipment = { id: string; carrier: string | null; service: string | n
 export type FulfilmentOrder = OrderRow & {
   customer: Customer | null; fulfilment_status: FulfilmentStatus; prodigi_order_id: string | null;
   print_asset_key: string | null; shipments: Shipment[]; fulfilment_updated_at: string | null;
-  refunded_cents: number; disputed_at: string | null;
+  refunded_cents: number; disputed_at: string | null; tax_cents: number;
   map_quotes: QuoteRow & { destination_postal_code: string | null; destination_state: string | null };
   map_proofs: ProofRow & { map_versions: { map_assets: { object_key: string; sha256: string } | null } | null };
 };
@@ -467,7 +468,7 @@ export async function signedPrintUrl(key: string, expiresInSeconds: number) {
 
 export type OrderEvent = { id: number; kind: string; detail: Record<string, unknown>; created_at: string };
 export type AdminOrderSummary = Pick<FulfilmentOrder, "id" | "merchant_reference" | "status" | "fulfilment_status" | "total_cents"
-  | "currency" | "refunded_cents" | "disputed_at" | "created_at" | "fulfilment_updated_at" | "prodigi_order_id"> & {
+  | "currency" | "refunded_cents" | "disputed_at" | "created_at" | "fulfilment_updated_at" | "prodigi_order_id" | "tax_cents"> & {
   customer: Pick<Customer, "name" | "email"> | null;
   map_fulfilment_queue: Pick<QueueEntry, "attempts" | "last_error" | "next_attempt_at" | "done_at"> | null;
 };
@@ -477,7 +478,7 @@ export async function adminOrders(filter: "attention" | "active" | "all", limit 
   const where = filter === "attention" ? `&or=(fulfilment_status.in.(${attentionStatuses}),disputed_at.not.is.null)`
     : filter === "active" ? "&status=eq.paid&fulfilment_status=in.(queued,submitted,in_production)" : "";
   return rest<AdminOrderSummary[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,total_cents,currency,`
-    + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,customer,`
+    + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,`
     + `map_fulfilment_queue(attempts,last_error,next_attempt_at,done_at)&status=neq.pending_payment${where}`
     + `&order=created_at.desc&limit=${limit}`);
 }

@@ -39,6 +39,7 @@ test("a reviewed map can be proofed, priced and sent to checkout", async ({ page
   await order(page).getByRole("button", { name: "Get price" }).click();
   // $53.20 cost + $15.00 markup = $68.20 each; 2 × $68.20 + $19.99 shipping.
   await expect(order(page).getByText("$156.39")).toBeVisible();
+  await expect(order(page).getByText("Sales tax, where it applies, is added at checkout.")).toBeVisible();
   await expect(order(page).getByText("$136.40")).toBeVisible();
   await expect(order(page).getByText("$19.99")).toBeVisible();
   await expect(order(page).getByText("Priced for delivery to 17101, PA.")).toBeVisible();
@@ -69,6 +70,11 @@ test("a reviewed map can be proofed, priced and sent to checkout", async ({ page
     "line_items[0][quantity]": "2", "line_items[0][price_data][unit_amount]": "6820",
     "shipping_options[0][shipping_rate_data][fixed_amount][amount]": "1999",
     "shipping_address_collection[allowed_countries][0]": "US",
+    "automatic_tax[enabled]": "true",
+    "line_items[0][price_data][tax_behavior]": "exclusive",
+    "line_items[0][price_data][product_data][tax_code]": "txcd_99999999",
+    "shipping_options[0][shipping_rate_data][tax_behavior]": "exclusive",
+    "shipping_options[0][shipping_rate_data][tax_code]": "txcd_92010001",
     "metadata[order_id]": stored.id,
   });
 

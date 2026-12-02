@@ -4,6 +4,12 @@ import type { CommerceConfig } from "./commerce";
 
 // Hosted Stripe Checkout. Prices come only from the stored quote; Stripe collects a US shipping address.
 // Delayed payment methods are excluded so that a completed session means the payment succeeded.
+// US sales tax is added by Stripe Tax on top of the quote (tax-exclusive prices) once the address is known,
+// unless STRIPE_TAX=off. Stripe Tax must be activated, with an origin address and registrations, in the dashboard.
+
+// Stripe tax codes: general tangible goods for prints, and shipping.
+export const taxCodes = { print: "txcd_99999999", shipping: "txcd_92010001" } as const;
+export const automaticTax = (env: Record<string, string | undefined> = process.env) => env.STRIPE_TAX?.trim().toLowerCase() !== "off";
 
 export type CheckoutOrder = {
   id: string; merchantReference: string; currency: string; totalCents: number;
@@ -30,7 +36,8 @@ export async function createCheckoutSession(config: CommerceConfig, order: Check
       price_data: {
         currency: order.currency.toLowerCase(),
         unit_amount: order.unitPriceCents,
-        product_data: { name, description: order.optionLabel ?? undefined },
+        tax_behavior: "exclusive",
+        product_data: { name, description: order.optionLabel ?? undefined, tax_code: taxCodes.print },
       },
     }],
     shipping_address_collection: { allowed_countries: [destinationCountry] },
@@ -39,9 +46,11 @@ export async function createCheckoutSession(config: CommerceConfig, order: Check
         type: "fixed_amount",
         display_name: `${shippingMethods[order.shippingMethod]} delivery`,
         fixed_amount: { amount: order.shippingPriceCents, currency: order.currency.toLowerCase() },
+        tax_behavior: "exclusive", tax_code: taxCodes.shipping,
       },
     }],
     excluded_payment_method_types: ["us_bank_account", "customer_balance", "pay_by_bank"],
+    ...(automaticTax() ? { automatic_tax: { enabled: true } } : {}),
     expires_at: expiresAt,
     success_url: `${appUrl}/order/${order.id}`,
     cancel_url: `${appUrl}/create?checkout=cancelled`,

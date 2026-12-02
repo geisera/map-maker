@@ -9,7 +9,7 @@ import { money, statusLabels, statusTone, when } from "./format";
 type Filter = "attention" | "active" | "all";
 type Row = {
   id: string; merchant_reference: string; status: string; fulfilment_status: string; total_cents: number; currency: string;
-  refunded_cents: number; disputed_at: string | null; created_at: string; customer: { name: string; email: string | null } | null;
+  refunded_cents: number; disputed_at: string | null; tax_cents: number; created_at: string; customer: { name: string; email: string | null } | null;
   map_fulfilment_queue: { attempts: number; last_error: string | null } | null;
 };
 
@@ -63,11 +63,11 @@ export function AdminOrders() {
                 <div className="flex flex-wrap gap-1">
                   <Badge tone={statusTone(order.fulfilment_status)}>{statusLabels[order.fulfilment_status] ?? order.fulfilment_status}</Badge>
                   {order.disputed_at && <Badge tone="error">Disputed</Badge>}
-                  {order.refunded_cents > 0 && <Badge tone="neutral">{order.refunded_cents >= order.total_cents ? "Refunded" : "Part refunded"}</Badge>}
+                  {order.refunded_cents > 0 && <Badge tone="neutral">{order.refunded_cents >= order.total_cents + order.tax_cents ? "Refunded" : "Part refunded"}</Badge>}
                 </div>
                 {order.map_fulfilment_queue?.last_error && <p className="mt-1 max-w-xs text-xs text-muted">{order.map_fulfilment_queue.last_error}</p>}
               </td>
-              <td className="px-4 py-3 tabular-nums text-ink">{money(order.total_cents, order.currency)}</td>
+              <td className="px-4 py-3 tabular-nums text-ink">{money(order.total_cents + order.tax_cents, order.currency)}</td>
               <td className="px-4 py-3 whitespace-nowrap text-muted">{when(order.created_at)}</td>
             </tr>)}
           </tbody>

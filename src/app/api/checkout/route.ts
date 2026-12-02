@@ -33,7 +33,9 @@ export async function POST(request: Request) {
       optionLabel: option && optionValue ? `${option.label}: ${option.values[optionKey ?? optionValue] ?? optionValue}` : null,
       expiresAt: quote.expires_at,
     }, config.appUrl ?? new URL(request.url).origin);
-    if (checkout.amount_total !== quote.total_cents || checkout.currency?.toUpperCase() !== quote.currency || !checkout.url)
+    // Tax is added once Stripe knows the address, so only the pre-tax amount is compared.
+    const preTax = (checkout.amount_total ?? 0) - (checkout.total_details?.amount_tax ?? 0);
+    if (preTax !== quote.total_cents || checkout.currency?.toUpperCase() !== quote.currency || !checkout.url)
       return Response.json({ error: "Payment could not be started. Try again shortly." }, { status: 502 });
     if (!await attachCheckoutSession(order.id, checkout.id))
       return Response.json({ error: "This order already has a checkout in progress." }, { status: 409 });

@@ -9,7 +9,7 @@ import { formatCents } from "@/lib/pricing";
 import { proofTransform, type ProofTransform } from "@/lib/proof";
 
 type Catalog = {
-  enabled: boolean; testMode: boolean; maxCopies: number; shippingMethods: string[];
+  enabled: boolean; testMode: boolean; taxAtCheckout?: boolean; maxCopies: number; shippingMethods: string[];
   states: { code: string; name: string }[];
   sizes: { key: string; label: string }[];
   products: { key: string; label: string; description: string; option: { label: string; values: { value: string; label: string }[] } | null }[];
@@ -197,7 +197,8 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
             <div className="flex justify-between gap-4 border-t border-line pt-3 text-base"><dt className="font-semibold text-ink">{checkoutCopy.totalLine}</dt>
               <dd className="font-semibold text-ink tabular-nums">{formatCents(quote.totalCents, quote.currency)}</dd></div>
           </dl>
-          <p className="mt-3 text-xs text-muted">{checkoutCopy.pricedFor(quote.postalCode, quote.state)} {checkoutCopy.priceExpires}</p>
+          <p className="mt-3 text-xs text-muted">{checkoutCopy.pricedFor(quote.postalCode, quote.state)} {checkoutCopy.priceExpires}
+            {catalog.taxAtCheckout && <> {checkoutCopy.taxAtCheckout}</>}</p>
           <Button variant="primary" size="lg" className="mt-4 w-full" onClick={() => void checkout()}>
             {busy === "checkout" ? checkoutCopy.redirecting : checkoutCopy.checkout}
           </Button>

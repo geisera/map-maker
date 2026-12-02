@@ -153,6 +153,12 @@ function stripePay(id, body, response) {
     status: "complete", payment_status: "paid", livemode: false, payment_intent: `pi_${id}`,
     metadata: { order_id: session.params["metadata[order_id]"], merchant_reference: session.params["metadata[merchant_reference]"] },
     customer_details: { email: details.email ?? "ada@example.com", name: "Ada Lovelace", phone: null },
+    // Stand-in Stripe Tax: 6% of goods and shipping when automatic tax is on.
+    ...(() => {
+      const base = session.total_details?.amount_tax ? session.amount_total - session.total_details.amount_tax : session.amount_total;
+      const tax = session.params["automatic_tax[enabled]"] === "true" ? Math.round(base * 0.06) : 0;
+      return { amount_total: base + tax, total_details: { amount_tax: tax, amount_shipping: 0, amount_discount: 0 } };
+    })(),
     collected_information: { shipping_details: { name: "Ada Lovelace", address: {
       line1: "1 Market St", line2: null, city: "Harrisburg", state: "PA", postal_code: "17101", country: "US" } } },
   });

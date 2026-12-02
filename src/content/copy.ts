@@ -81,6 +81,7 @@ export const checkoutCopy = {
   shippingLine: "Shipping",
   totalLine: "Total",
   priceExpires: "This price is held for 30 minutes.",
+  taxAtCheckout: "Sales tax, where it applies, is added at checkout.",
   checkout: "Continue to payment",
   redirecting: "Opening secure checkout…",
   cancelled: "Checkout was cancelled. Your draft and price are still here.",

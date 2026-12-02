@@ -13,7 +13,7 @@ type Shipment = { carrier: string | null; service: string | null; trackingNumber
 type Order = {
   reference: string; status: string; currency: string; totalCents: number;
   copies: number; shippingMethod: string; product: string; size: string;
-  fulfilment: Fulfilment; shipments: Shipment[];
+  fulfilment: Fulfilment; shipments: Shipment[]; taxCents: number; refundedCents: number;
 };
 
 const badges: Record<Fulfilment, { label: string; tone: "neutral" | "warn" | "success" | "error" }> = {
@@ -47,7 +47,9 @@ export function OrderStatus() {
     ["Order", order.reference],
     ["Print", `${order.copies} × ${order.product}, ${order.size}`],
     ["Delivery", order.shippingMethod],
-    ["Total", formatCents(order.totalCents, order.currency)],
+    ...(order.taxCents > 0 ? [["Sales tax", formatCents(order.taxCents, order.currency)]] : []),
+    [order.taxCents > 0 ? "Total paid" : "Total", formatCents(order.totalCents + order.taxCents, order.currency)],
+    ...(order.refundedCents > 0 ? [["Refunded", formatCents(order.refundedCents, order.currency)]] : []),
   ] : [];
   return <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
     <h1 className="font-serif text-4xl font-semibold tracking-tight text-ink">{checkoutCopy.orderTitle}</h1>

@@ -52,7 +52,7 @@ async function email(kind: EmailKind, order: FulfilmentOrder, extra: { problem?:
   try {
     await sendOrderEmail(kind, {
       id: order.id, reference: order.merchant_reference, to: order.customer?.email ?? null, name: order.customer?.name ?? null,
-      totalCents: order.total_cents, currency: order.currency, description: describe(order), ...extra,
+      totalCents: order.total_cents + (order.tax_cents ?? 0), currency: order.currency, description: describe(order), ...extra,
     });
   } catch (error) {
     console.error(`[fulfilment] ${kind} email for ${order.merchant_reference} not recorded`, error instanceof Error ? error.message : error);

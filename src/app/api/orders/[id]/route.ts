@@ -28,7 +28,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/orders/[id]
       id: order.id, reference: order.merchant_reference, status: order.status, currency: order.currency,
       totalCents: order.total_cents, copies: quote.copies, shippingMethod: quote.shipping_method,
       product: products[proof.product as ProductKey]?.label ?? proof.product, size: sizes[proof.size as SizeKey]?.label ?? proof.size,
-      fulfilment: detail.fulfilment_status,
+      fulfilment: detail.fulfilment_status, taxCents: detail.tax_cents ?? 0, refundedCents: detail.refunded_cents ?? 0,
       shipments: detail.shipments.map(item => ({
         carrier: item.carrier, service: item.service, trackingNumber: item.trackingNumber, trackingUrl: item.trackingUrl, dispatchedAt: item.dispatchedAt,
       })),

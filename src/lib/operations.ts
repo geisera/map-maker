@@ -32,7 +32,8 @@ export async function cancelAndRefund(orderId: string, actor: string): Promise<A
   const config = commerceConfig();
   const order = await fulfilmentOrder(orderId);
   if (order.status !== "paid") return { ok: false, message: `Only paid orders can be refunded (this one is ${order.status}).` };
-  if (order.refunded_cents >= order.total_cents) return { ok: false, message: "This order has already been refunded in full." };
+  const paidCents = order.total_cents + order.tax_cents;
+  if (order.refunded_cents >= paidCents) return { ok: false, message: "This order has already been refunded in full." };
   if (order.fulfilment_status === "shipped") return { ok: false, message: "This order has shipped. Refund it from the Stripe dashboard if needed." };
   const queue = await queueEntry(orderId);
   if (queue && !queue.done_at && busy(queue.locked_until)) return { ok: false, message: "The order is being sent to Prodigi right now. Try again in a minute." };
@@ -47,7 +48,7 @@ export async function cancelAndRefund(orderId: string, actor: string): Promise<A
   await recordOrderEvent(orderId, "cancelled", { by: actor });
 
   const refund = await refundOrder(config, order.stripe_session_id!, { id: orderId, merchantReference: order.merchant_reference });
-  const refunded = Math.min(order.total_cents, order.refunded_cents + refund.amount);
+  const refunded = Math.min(paidCents, order.refunded_cents + refund.amount);
   await recordRefund(orderId, refunded);
   await recordOrderEvent(orderId, "refund", { by: actor, refundId: refund.id, amountCents: refund.amount, status: refund.status });
 
@@ -55,7 +56,7 @@ export async function cancelAndRefund(orderId: string, actor: string): Promise<A
   const size = sizes[order.map_proofs.size as SizeKey]?.label ?? order.map_proofs.size;
   await sendOrderEmail("refunded", {
     id: orderId, reference: order.merchant_reference, to: order.customer?.email ?? null, name: order.customer?.name ?? null,
-    totalCents: order.total_cents, currency: order.currency, description: `${order.map_quotes.copies} × ${product}, ${size}`, refundedCents: refund.amount,
+    totalCents: paidCents, currency: order.currency, description: `${order.map_quotes.copies} × ${product}, ${size}`, refundedCents: refund.amount,
   }).catch(error => console.error(`[email] refunded for ${order.merchant_reference} not recorded`, error instanceof Error ? error.message : error));
   return { ok: true, message: `Cancelled and refunded ${(refund.amount / 100).toFixed(2)} ${order.currency} (${refund.status}).` };
 }
@@ -69,7 +70,7 @@ export async function syncRefund(orderId: string, amountRefundedCents: number, s
   await recordOrderEvent(orderId, "refund_total", { amountRefundedCents, source });
   if (order.fulfilment_status !== "cancelled")
     await sendAdminAlert({ id: orderId, reference: order.merchant_reference }, "Refund recorded from Stripe",
-      [`${(amountRefundedCents / 100).toFixed(2)} ${order.currency} of ${(order.total_cents / 100).toFixed(2)} has been refunded.`,
+      [`${(amountRefundedCents / 100).toFixed(2)} ${order.currency} of ${((order.total_cents + order.tax_cents) / 100).toFixed(2)} has been refunded.`,
         "Fulfilment was not changed; cancel the Prodigi order in the admin if it should not ship."]);
 }
 
