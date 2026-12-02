@@ -202,3 +202,13 @@ Owner decisions (2026-12-02): Metanomic Automated Systems LLC dba Map Maker Pro,
 ## Fix · order status links on other devices
 
 The order page only worked in the browser that placed the order (it was tied to the anonymous draft cookie), and a miss showed the draft error. Order links now carry a key (`src/lib/order-link.ts`: HMAC of the order id with `ORDER_LINK_SECRET`, or a secret derived from `SUPABASE_SERVICE_ROLE_KEY`). The Stripe return address and every order email use the keyed link; `/api/orders/[id]` accepts the key or the owning browser, and otherwise answers "That order could not be found. Open it from the link in your order email." The order page sends no referrer and is not indexed. Links in emails sent before this change still work only in the original browser.
+
+## Phase 6 · customer accounts (Shopify pattern)
+
+Owner decision (2026-12-02): copy Shopify's customer accounts. Accounts are optional and never required before checkout; an account is an email address; sign-in is a one-time six-digit code; orders link by the payment email.
+
+- **Migration `20261203000000_customer_accounts.sql`:** `map_customers` (email), `map_sign_in_codes` (HMAC of the code, expiry, attempts, hashed client), `map_projects.owner_user` → customer, an index on the order email, and security-definer functions `ensure_map_customer`, `redeem_map_sign_in_code`, `link_map_drafts`, `open_map_draft`. `purge_map_drafts` keeps account drafts until 12 months after the last sign-in.
+- **Sign-in:** `/api/account/code` (same answer whether or not the account exists; 5 codes per address and 10 per client per hour; Origin check) and `/api/account/session` (code, 10 minutes, 5 guesses, single use; signed 90-day `mm_account` cookie; links this browser's drafts).
+- **Account:** `/account` lists saved maps (with images, via `/api/assets` for the account owner) and orders (with keyed order links); "Open in studio" moves a map to the current device. New drafts are saved to the account when signed in. The Stripe webhook creates the account for the payment email and links the order's map. Order emails link to `/account`.
+- **Privacy and terms** describe accounts, the `mm_account` cookie and the 12-month retention.
+- **Fix found by the tests:** leaving the studio by a link within the 600 ms autosave delay lost the change; the studio now flushes unsaved changes when it unmounts.

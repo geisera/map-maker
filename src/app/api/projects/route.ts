@@ -2,7 +2,8 @@ import { normalizeStyle, treatments } from "@/config/styles";
 import { copy } from "@/content/copy";
 import { isJpeg, maxAssetBytes, parseSettings, parseTitle } from "@/lib/draft";
 import { ensureSession, readSession } from "@/lib/session";
-import { createDraft, draftFailure, latestDraft } from "@/lib/storage";
+import { readAccount } from "@/lib/account-session";
+import { createDraft, draftFailure, latestDraft, linkProject } from "@/lib/storage";
 
 const noStore = { "Cache-Control": "no-store" };
 
@@ -34,6 +35,9 @@ export async function POST(request: Request) {
   try {
     const session = await ensureSession();
     const draft = await createDraft(session, parseTitle(form?.get("title")), style, parsed, bytes);
+    // A signed-in customer's new draft is saved to their account straight away.
+    const account = await readAccount().catch(() => null);
+    if (account) await linkProject(draft.id, account.id).catch(() => undefined);
     return Response.json({ draft }, { status: 201, headers: noStore });
   } catch (error) {
     return draftFailure(error);

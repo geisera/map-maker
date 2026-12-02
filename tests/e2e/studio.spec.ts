@@ -99,6 +99,16 @@ test("keeps a change made while an earlier save is still in flight when the page
   await expect(page.getByText("This draft changed in another tab")).toHaveCount(0);
 });
 
+test("keeps a change made just before leaving the studio by a link", async ({ page }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  await page.getByLabel("Map title (optional)").fill("Typed then left");
+  await page.getByRole("navigation", { name: "Policies" }).getByRole("link", { name: "Terms" }).click(); // Before the autosave runs.
+  await page.waitForURL("**/terms");
+  await openStudio(page);
+  await expect(page.getByLabel("Map title (optional)")).toHaveValue("Typed then left");
+});
+
 test("retries a save that failed", async ({ page }) => {
   await openStudio(page);
   await uploadSketch(page);

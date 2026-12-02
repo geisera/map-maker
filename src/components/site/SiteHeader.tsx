@@ -14,6 +14,7 @@ const navigation = [
   { name: "Home", href: "/" },
   { name: "Examples", href: "/gallery" },
   { name: "Studio", href: "/create" },
+  { name: "Your maps", href: "/account" },
 ];
 
 // The current path is request data, so the highlighted link renders inside Suspense; the fallback is the

@@ -4,11 +4,14 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 // secret, so whoever has the link (from the confirmation email or the Stripe receipt redirect) can view
 // that one order. The browser that placed the order can still view it without the key.
 
-function secret(env: Record<string, string | undefined>) {
+// A server-only key for one purpose (order links, sign-in codes, account sessions), derived from
+// ORDER_LINK_SECRET or, failing that, the Supabase service-role key.
+export function derivedSecret(purpose: string, env: Record<string, string | undefined> = process.env) {
   const base = env.ORDER_LINK_SECRET?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!base) throw new Error("ORDER_LINK_SECRET or SUPABASE_SERVICE_ROLE_KEY is required for order links.");
-  return createHash("sha256").update(`map-maker-order-link:${base}`).digest();
+  if (!base) throw new Error("ORDER_LINK_SECRET or SUPABASE_SERVICE_ROLE_KEY is required.");
+  return createHash("sha256").update(`map-maker-${purpose}:${base}`).digest();
 }
+const secret = (env: Record<string, string | undefined>) => derivedSecret("order-link", env);
 
 export function orderKey(orderId: string, env: Record<string, string | undefined> = process.env) {
   return createHmac("sha256", secret(env)).update(`order:${orderId}`).digest("base64url").slice(0, 32);

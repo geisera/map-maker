@@ -540,3 +540,85 @@ export async function purgeExpiredDrafts(before: Date, limit = 100) {
 export async function purgeAdminLogins(before: Date) {
   await rest(`map_admin_logins?created_at=lt.${encodeURIComponent(before.toISOString())}`, { method: "DELETE" });
 }
+
+
+// ---- Customer accounts ----
+
+export type AccountDraft = { id: string; title: string; updated_at: string; map_versions: { asset_id: string; created_at: string }[]; source_asset_id: string };
+export type AccountOrder = {
+  id: string; merchant_reference: string; status: string; fulfilment_status: string; total_cents: number; tax_cents: number;
+  currency: string; created_at: string; shipments: Shipment[];
+  map_proofs: { product: string; size: string } | null; map_quotes: { copies: number } | null;
+};
+
+export async function recentSignInCodes(email: string, clientHash: string, since: Date) {
+  const after = encodeURIComponent(since.toISOString());
+  const [byEmail, byClient] = await Promise.all([
+    rest<{ id: number }[]>(`map_sign_in_codes?email=${eq(email)}&created_at=gte.${after}&select=id`),
+    rest<{ id: number }[]>(`map_sign_in_codes?client_hash=${eq(clientHash)}&created_at=gte.${after}&select=id`),
+  ]);
+  return { byEmail: byEmail.length, byClient: byClient.length };
+}
+
+export async function storeSignInCode(email: string, clientHash: string, codeHash: string, expiresAt: Date) {
+  await rest("map_sign_in_codes", { method: "POST", body: JSON.stringify({
+    email, client_hash: clientHash, code_hash: codeHash, expires_at: expiresAt.toISOString(),
+  }) });
+}
+
+export async function redeemSignInCode(email: string, codeHash: string) {
+  return rest<string | null>("rpc/redeem_map_sign_in_code", { method: "POST", body: JSON.stringify({ p_email: email, p_code_hash: codeHash }) });
+}
+
+export async function customerById(id: string) {
+  const rows = await rest<{ id: string; email: string; created_at: string }[]>(`map_customers?id=${eq(id)}&select=id,email,created_at`);
+  return rows[0] ?? null;
+}
+
+export async function ensureCustomer(email: string) {
+  return rest<string>("rpc/ensure_map_customer", { method: "POST", body: JSON.stringify({ p_email: email }) });
+}
+
+export async function linkDrafts(session: string, customerId: string) {
+  return rest<number>("rpc/link_map_drafts", { method: "POST", body: JSON.stringify({ p_session: session, p_customer: customerId }) });
+}
+
+export async function linkProject(projectId: string, customerId: string) {
+  await rest(`map_projects?id=${eq(projectId)}&owner_user=is.null`, { method: "PATCH", body: JSON.stringify({ owner_user: customerId }) });
+}
+
+export async function openAccountDraft(session: string, customerId: string, projectId: string) {
+  return rest<boolean>("rpc/open_map_draft", { method: "POST", body: JSON.stringify({ p_session: session, p_customer: customerId, p_project: projectId }) });
+}
+
+export async function accountDrafts(customerId: string) {
+  return rest<AccountDraft[]>(`map_projects?owner_user=${eq(customerId)}&source_asset_id=not.is.null`
+    + "&select=id,title,updated_at,source_asset_id,map_versions!map_versions_project_id_fkey(asset_id,created_at)"
+    + "&map_versions.order=created_at.desc&map_versions.limit=1&order=updated_at.desc&limit=100");
+}
+
+// Orders paid with this email address, matched case-insensitively (as Shopify links guest orders).
+export async function accountOrders(email: string) {
+  const pattern = email.replace(/[\\%_]/g, char => `\\${char}`);
+  return rest<AccountOrder[]>(`map_orders?customer->>email=ilike.${encodeURIComponent(pattern)}&status=neq.pending_payment`
+    + "&select=id,merchant_reference,status,fulfilment_status,total_cents,tax_cents,currency,created_at,shipments,"
+    + "map_proofs!map_orders_proof_id_fkey(product,size),map_quotes!map_orders_quote_id_fkey(copies)&order=created_at.desc&limit=100");
+}
+
+// The asset, if it belongs to a draft the customer saved or ordered from.
+export async function customerAsset(customerId: string, email: string, id: string) {
+  const rows = await rest<{ object_key: string; role: string; project_id: string; map_projects: { title: string; owner_user: string | null } }[]>(
+    `map_assets?id=${eq(id)}&select=object_key,role,project_id,map_projects!map_assets_project_id_fkey!inner(title,owner_user)`);
+  const asset = rows[0];
+  if (!asset) throw new NotFound();
+  if (asset.map_projects.owner_user === customerId) return { object_key: asset.object_key, role: asset.role, title: asset.map_projects.title };
+  const orders = await accountOrders(email);
+  const ordered = await rest<{ id: string }[]>(`map_orders?project_id=${eq(asset.project_id)}&select=id`);
+  if (ordered.some(order => orders.some(own => own.id === order.id)))
+    return { object_key: asset.object_key, role: asset.role, title: asset.map_projects.title };
+  throw new NotFound();
+}
+
+export async function purgeSignInCodes(before: Date) {
+  await rest(`map_sign_in_codes?created_at=lt.${encodeURIComponent(before.toISOString())}`, { method: "DELETE" });
+}
