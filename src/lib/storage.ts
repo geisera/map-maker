@@ -518,3 +518,25 @@ export async function recentFailedLogins(clientHash: string, since: Date) {
     + `&created_at=gte.${encodeURIComponent(since.toISOString())}&select=id`);
   return rows.length;
 }
+
+
+// ---- Retention ----
+
+// Deletes drafts that have not changed for 30 days and have no orders, then their stored images.
+export async function purgeExpiredDrafts(before: Date, limit = 100) {
+  const keys = await rest<string[] | { purge_map_drafts: string }[]>("rpc/purge_map_drafts", {
+    method: "POST", body: JSON.stringify({ p_before: before.toISOString(), p_limit: limit }),
+  });
+  const objectKeys = keys.map(key => typeof key === "string" ? key : key.purge_map_drafts);
+  for (let index = 0; index < objectKeys.length; index += 100) {
+    const response = await call(`/storage/v1/object/${bucket}`, {
+      method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: objectKeys.slice(index, index + 100) }),
+    });
+    if (!response.ok) console.error(`[retention] deleting ${objectKeys.length} draft images returned HTTP ${response.status}`);
+  }
+  return objectKeys.length;
+}
+
+export async function purgeAdminLogins(before: Date) {
+  await rest(`map_admin_logins?created_at=lt.${encodeURIComponent(before.toISOString())}`, { method: "DELETE" });
+}

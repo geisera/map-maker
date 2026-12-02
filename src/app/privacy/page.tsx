@@ -1,8 +1,8 @@
 import { PolicyPage } from "@/components/site/PolicyPage";
-import { copy } from "@/content/copy";
+import { policies } from "@/content/policies";
 
-export const metadata = { title: copy.policies.privacy };
+export const metadata = { title: `${policies().privacy.title} — Map Maker Pro` };
 
 export default function Page() {
-  return <PolicyPage title={copy.policies.privacy} pending={copy.pending} />;
+  return <PolicyPage policy="privacy" />;
 }

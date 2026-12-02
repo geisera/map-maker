@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ShoppingCartIcon } from "@heroicons/react/20/solid";
 import { Alert, Badge, Button, Checkbox, Field, Input, Select } from "@/components/ui";
@@ -202,6 +203,9 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
           <Button variant="primary" size="lg" className="mt-4 w-full" onClick={() => void checkout()}>
             {busy === "checkout" ? checkoutCopy.redirecting : checkoutCopy.checkout}
           </Button>
+          <p className="mt-3 text-xs text-muted">{checkoutCopy.finalSale} By continuing you agree to the{" "}
+            <Link href="/terms" className="underline underline-offset-2">terms</Link> and the{" "}
+            <Link href="/refunds" className="underline underline-offset-2">refunds and reprints policy</Link>.</p>
         </div>}
       </fieldset>}
       {error && <Alert tone="error" role="alert">{error}</Alert>}
