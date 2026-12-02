@@ -2,7 +2,7 @@
 //   /rest/v1/*     proxied to PostgREST on the e2e database
 //   /storage/v1/*  private object storage kept in memory
 //   /openai/v1/*   moderation that always passes and an image edit that returns a fixture
-//   /prodigi/v5    catalogue variants and order quotes for the catalogue's SKUs (Prodigi v5 sandbox stand-in)
+//   /prodigi/v4.0  product details and quotes for the catalogue's SKUs (Prodigi v4 sandbox stand-in)
 //   /v1/*          Stripe Checkout Session creation (Stripe test-mode stand-in), /__stripe/* to inspect
 // Tests steer failures and timing through /__control and read what happened from /__log.
 import http from "node:http";
@@ -26,43 +26,41 @@ function parseSku(sku) {
 const unitCostCents = ({ prefix, short, long }) => Math.round(short * long * 5) + (prefix === "GLOBAL-CFPM" ? 2000 : prefix === "GLOBAL-CAN" ? 1000 : 0);
 const dollars = cents => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 
-// Prodigi API v5 shapes: GET /catalogue/variants/{sku} and POST /quotes/order (see src/lib/prodigi.ts).
+// Prodigi API v4.0 shapes: GET /products/{sku} and POST /quotes (see src/lib/prodigi.ts).
 function prodigi(path, body, response) {
   log.push(`prodigi ${path}`);
-  const variant = /^\/catalogue\/variants\/(.+)$/.exec(path);
-  if (variant) {
-    const sku = decodeURIComponent(variant[1]);
+  const product = /^\/products\/(.+)$/.exec(path);
+  if (product) {
+    const sku = decodeURIComponent(product[1]);
     const parsed = parseSku(sku);
-    if (!parsed || control.unavailableSkus.includes(sku.toUpperCase())) return send(response, 404, { type: "not_found", message: "Variant not found" });
-    const inches = n => ({ mm: n * 25.4, cm: Math.round(n * 254) / 100, in: n });
-    return send(response, 200, { data: {
-      id: sku.toUpperCase(), sku: sku.toUpperCase(), name: `Stand-in ${sku}`, attributes: {},
-      dimensions: { width: inches(parsed.short), height: inches(parsed.long) },
-      printAreas: [{ name: "default", required: true, widthMm: parsed.short * 25.4, heightMm: parsed.long * 25.4, recommendedDpi: 300 }],
-      shipsTo: ["Worldwide"], attributeOptions: productOptions[parsed.prefix],
+    if (!parsed || control.unavailableSkus.includes(sku.toUpperCase())) return send(response, 404, { outcome: "NotFound" });
+    const options = productOptions[parsed.prefix];
+    const [name] = Object.keys(options);
+    const variants = (name ? options[name].map(value => ({ [name]: value })) : [{}]).map(attributes => ({
+      attributes, shipsTo: ["US", "GB", "DE"],
+      printAreaSizes: { default: { horizontalResolution: parsed.short * 300, verticalResolution: parsed.long * 300 } },
+    }));
+    return send(response, 200, { outcome: "Ok", product: {
+      sku: sku.toUpperCase(), description: `Stand-in ${sku}`,
+      productDimensions: { width: parsed.short, height: parsed.long, units: "in" },
+      attributes: options, printAreas: { default: { required: true } }, variants,
     } });
   }
-  if (path === "/quotes/order") {
+  if (path === "/quotes") {
     const request = JSON.parse(body.toString());
     const item = request.items?.[0];
-    const parsed = parseSku(item?.catalogueVariantId ?? "");
-    const address = request.shippingAddress ?? {};
-    if (!parsed || control.unavailableSkus.includes(String(item.catalogueVariantId).toUpperCase()))
-      return send(response, 400, { type: "validation_error", message: "Unknown catalogue variant" });
-    if (address.countryCode !== "US" || !/^\d{5}/.test(address.postalOrZipCode ?? "") || !address.line1 || !address.townOrCity)
-      return send(response, 400, { type: "validation_error", message: "Invalid shipping address" });
+    const parsed = parseSku(item?.sku ?? "");
+    if (!parsed || control.unavailableSkus.includes(String(item.sku).toUpperCase()) || request.destinationCountryCode !== "US")
+      return send(response, 400, { outcome: "ValidationFailed", failures: { items: [{ code: "InvalidValue" }] } });
     const usd = cents => ({ amount: dollars(cents), currency: request.currencyCode ?? "GBP" });
-    const method = request.shippingMethod ?? "budget";
-    const shipping = Math.round(Number(shippingCosts[method[0].toUpperCase() + method.slice(1)] ?? "5.99") * 100);
-    const items = unitCostCents(parsed) * item.quantity;
-    return send(response, 200, { data: {
-      items: usd(items), shipping: usd(shipping), tax: usd(0), total: usd(items + shipping),
-      shippingOptions: [{ method, cost: usd(shipping), items: usd(items), tax: usd(0), total: usd(items + shipping) }],
-      lineItems: [{ catalogueVariantId: item.catalogueVariantId, quantity: item.quantity, unitPrice: usd(unitCostCents(parsed)), lineTotal: usd(items) }],
-      warnings: [{ code: "us_sales_tax_excluded", message: "US sales tax is not estimated." }],
-    } });
+    const quotes = Object.entries(shippingCosts).map(([method, shipping]) => ({
+      shipmentMethod: method,
+      costSummary: { items: usd(unitCostCents(parsed) * item.copies), shipping: usd(Math.round(Number(shipping) * 100)) },
+      shipments: [], items: [{ sku: item.sku, copies: item.copies, unitCost: usd(unitCostCents(parsed)) }],
+    }));
+    return send(response, 200, { outcome: "Created", quotes: request.shippingMethod ? quotes.filter(q => q.shipmentMethod === request.shippingMethod) : quotes });
   }
-  send(response, 404, { type: "not_found", message: "No such route" });
+  send(response, 404, { outcome: "NotFound" });
 }
 
 // ---- Stripe stand-in: Checkout Session creation with idempotency keys, as the stripe SDK sends it. ----
@@ -154,9 +152,9 @@ http.createServer(async (request, response) => {
       return send(response, 200, control);
     }
     if (url.pathname.startsWith("/openai/v1/")) return await openai(url.pathname.slice(10), request, response);
-    if (url.pathname.startsWith("/prodigi/v5/")) {
-      if (request.headers["x-api-key"] !== "sandbox_e2e-prodigi") return send(response, 401, { type: "unauthorized", message: "Invalid API key" });
-      return prodigi(url.pathname.slice(11), body, response);
+    if (url.pathname.startsWith("/prodigi/v4.0/")) {
+      if (request.headers["x-api-key"] !== "e2e-prodigi") return send(response, 401, { outcome: "NotAuthenticated" });
+      return prodigi(url.pathname.slice(13), body, response);
     }
     if (url.pathname === "/v1/checkout/sessions" && request.method === "POST") {
       if (request.headers.authorization !== "Bearer sk_test_e2e") return send(response, 401, { error: { type: "invalid_request_error" } });

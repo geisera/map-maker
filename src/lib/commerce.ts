@@ -1,12 +1,12 @@
 import { pricing } from "../config/catalog.ts";
 
 // Checkout runs only when COMMERCE_MODE is "test" or "live", and only with keys that match the mode.
-// Prodigi API v5 uses one host for both environments; the key's prefix selects the environment:
-// `sandbox_…` (no fulfilment or charges) in test mode, `live_…` in live mode.
+// Prodigi API v4.0 has a host per environment: test mode uses the sandbox (no fulfilment or charges)
+// with a sandbox key, live mode the production host with a live key. The key is sent as given.
 
 // `code` and `message` name the setting at fault and describe keys only by their prefix, so both are
 // safe to log and to return from /api/catalog. They never contain a key.
-export type CommerceProblem = "mode_off" | "mode_invalid" | "keys_missing" | "stripe_key_mode" | "prodigi_key_mode"
+export type CommerceProblem = "mode_off" | "mode_invalid" | "keys_missing" | "stripe_key_mode"
   | "pricing_unconfirmed" | "app_url_missing" | "stand_in_invalid";
 export class CommerceUnavailable extends Error {
   readonly code: CommerceProblem;
@@ -35,16 +35,7 @@ export type CommerceConfig = {
   appUrl: string | null;
 };
 
-const prodigiHost = "https://api.prodigi.com/v5";
-const prodigiPrefixes = { test: "sandbox_", live: "live_" } as const;
-
-// Dashboards show keys without the v5 prefix; add the one for this mode, and refuse a key prefixed for the other.
-export function prodigiKeyFor(mode: "test" | "live", key: string) {
-  const trimmed = key.trim();
-  const other = prodigiPrefixes[mode === "test" ? "live" : "test"];
-  if (trimmed.startsWith(other) || trimmed.startsWith("test_")) return null;
-  return trimmed.startsWith(prodigiPrefixes[mode]) ? trimmed : prodigiPrefixes[mode] + trimmed;
-}
+export const prodigiHosts = { test: "https://api.sandbox.prodigi.com/v4.0", live: "https://api.prodigi.com/v4.0" } as const;
 
 export function commerceMode(env: Record<string, string | undefined> = process.env) {
   const mode = cleanSetting(env.COMMERCE_MODE)?.toLowerCase() ?? "off";
@@ -68,8 +59,6 @@ export function commerceConfig(env: Record<string, string | undefined> = process
   }
   const keyMode = /^(sk|rk)_test_/.test(stripeKey) ? "test" : /^(sk|rk)_live_/.test(stripeKey) ? "live" : null;
   if (keyMode !== mode) throw new CommerceUnavailable(`STRIPE_SECRET_KEY ${describeKey(stripeKey)}; COMMERCE_MODE=${mode} needs a secret or restricted ${mode} key (sk_${mode}_ or rk_${mode}_).`, "stripe_key_mode");
-  const prodigiKeyForMode = prodigiKeyFor(mode, prodigiKey);
-  if (!prodigiKeyForMode) throw new CommerceUnavailable(`PRODIGI_API_KEY ${describeKey(prodigiKey)}; COMMERCE_MODE=${mode} needs a ${mode === "test" ? "sandbox" : "live"} key (with or without ${prodigiPrefixes[mode]}).`, "prodigi_key_mode");
   if (mode === "live" && !pricing.pricingConfirmed) throw new CommerceUnavailable("Live checkout needs confirmed retail pricing (pricing.pricingConfirmed in src/config/catalog.ts).", "pricing_unconfirmed");
   const appUrl = cleanSetting(env.PUBLIC_APP_URL);
   if (mode === "live" && !appUrl) throw new CommerceUnavailable("PUBLIC_APP_URL is required for live checkout.", "app_url_missing");
@@ -83,8 +72,8 @@ export function commerceConfig(env: Record<string, string | undefined> = process
     stripeHost = { host: url.hostname, port: Number(url.port || (url.protocol === "http:" ? 80 : 443)), protocol: url.protocol === "http:" ? "http" : "https" };
   }
   return {
-    mode, prodigiKey: prodigiKeyForMode, stripeKey, stripeHost,
-    prodigiBase: mode === "test" && prodigiBase ? prodigiBase.replace(/\/$/, "") : prodigiHost,
+    mode, prodigiKey, stripeKey, stripeHost,
+    prodigiBase: mode === "test" && prodigiBase ? prodigiBase.replace(/\/$/, "") : prodigiHosts[mode],
     appUrl: appUrl?.replace(/\/$/, "") ?? null,
   };
 }
