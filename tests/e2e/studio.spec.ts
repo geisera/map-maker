@@ -9,8 +9,8 @@ test.beforeEach(async ({ page }) => { await resetServices(page); });
 test("restores the draft after a reload without horizontal scrolling", async ({ page }) => {
   await openStudio(page);
   await uploadSketch(page);
-  await page.getByText("Rotate and crop").click();
-  await page.getByLabel("Frame shape").selectOption("portrait");
+  await page.getByRole("button", { name: "Top left crop handle" }).press("ArrowRight");
+  const frame = await page.locator(".crop-frame").getAttribute("style");
   await page.getByLabel("Map style").selectOption("nautical-parchment");
   await page.getByLabel("Map title (optional)").fill("The Reedwater Reach");
   await page.getByLabel("Subtitle or dedication (optional)").fill("Drawn for Ada");
@@ -25,11 +25,33 @@ test("restores the draft after a reload without horizontal scrolling", async ({ 
   await expect(page.getByLabel("Map title (optional)")).toHaveValue("The Reedwater Reach");
   await expect(page.getByLabel("Subtitle or dedication (optional)")).toHaveValue("Drawn for Ada");
   await expect(page.getByLabel("Illustration directions (optional)")).toHaveValue("Use blue only for water.");
-  await page.getByText("Rotate and crop").click();
-  await expect(page.getByLabel("Frame shape")).toHaveValue("portrait");
-  await expect(page.getByLabel("Prepared sketch")).toBeVisible();
+  await expect(page.locator(".crop-frame")).toHaveAttribute("style", frame!);
+  await expect(page.getByLabel("Sketch to crop")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("each corner resizes the portrait frame and dragging inside moves it", async ({ page }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  const frame = page.locator(".crop-frame");
+  for (const name of ["Top left", "Top right", "Bottom left", "Bottom right", "Move"]) {
+    const handle = page.getByRole("button", { name: name === "Move" ? "Move crop" : name + " crop handle" });
+    await handle.scrollIntoViewIfNeeded();
+    const box = (await handle.boundingBox())!;
+    const before = (await frame.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + (name.endsWith("right") ? -5 : 5), y + (name.startsWith("Bottom") ? -8 : 8));
+    await page.mouse.up();
+    const after = (await frame.boundingBox())!;
+    expect(after.width / after.height).toBeCloseTo(2 / 3, 2);
+    if (name === "Move") {
+      expect(after.x).toBeGreaterThan(before.x);
+      expect(after.width).toBeCloseTo(before.width, 1);
+    } else expect(after.width).toBeLessThan(before.width);
+  }
 });
 
 test("keeps a change made just before the page reloads", async ({ page }) => {

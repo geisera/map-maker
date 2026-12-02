@@ -69,4 +69,13 @@ footer nav {gap:1rem;flex-wrap:wrap}footer a {color:#344f40}
   .desk-quill {display:none}
   .desk-ship {transform:translate(150px,140px)}
 }
+.crop-stage {position:relative;overflow:hidden;min-width:0}
+.preview .crop-stage canvas {display:block;width:100%;height:100%;max-height:none}
+.crop-frame {position:absolute;outline:2px solid white;box-shadow:0 0 0 200vmax #10201899}
+.crop-frame button {position:absolute;touch-action:none;padding:0;width:24px;height:24px;border:2px solid white;background:#344f40;border-radius:4px}
+.crop-frame [data-control="Move"] {inset:0;width:100%;height:100%;background:transparent;border:0;cursor:move}
+.crop-frame [data-control="Top left"] {left:0;top:0;cursor:nwse-resize}
+.crop-frame [data-control="Top right"] {right:0;top:0;cursor:nesw-resize}
+.crop-frame [data-control="Bottom left"] {left:0;bottom:0;cursor:nesw-resize}
+.crop-frame [data-control="Bottom right"] {right:0;bottom:0;cursor:nwse-resize}
 

@@ -55,7 +55,7 @@ test("proof transforms cover the print, keep orientation and report resolution",
 });
 
 test("JPEG dimensions are read from the frame header", () => {
-  assert.deepEqual(jpegSize(new Uint8Array(readFileSync("tests/e2e/fixtures/illustration.jpg"))), { width: 1536, height: 1024 });
+  assert.deepEqual(jpegSize(new Uint8Array(readFileSync("tests/e2e/fixtures/illustration.jpg"))), { width: 1024, height: 1536 });
   assert.equal(jpegSize(new Uint8Array([0xff, 0xd8, 0xff, 0xd9])), null);
 });
 
