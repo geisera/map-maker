@@ -61,6 +61,23 @@ test("saving a draft to an account keeps it on another device", async ({ page, b
   await page.request.get("/api/cron/fulfilment", { headers: { authorization: "Bearer cron-e2e" } });
   expect(sql(`select count(*) from public.map_projects where owner_user = '${customer}'`)).toBe("1");
 
+  // Another account cannot delete it.
+  const stranger = await browser.newContext();
+  const intruder = await stranger.newPage();
+  await signIn(intruder, unique("stranger"));
+  const project = sql(`select id from public.map_projects where owner_user = '${customer}'`);
+  expect((await intruder.request.delete(`/api/account/maps/${project}`, { headers: { origin: new URL(intruder.url()).origin } })).status()).toBe(404);
+  await stranger.close();
+
+  // The owner deletes it: the map, its versions and its images are gone.
+  await page.reload();
+  page.once("dialog", dialog => { expect(dialog.message()).toContain("cannot be undone"); void dialog.accept(); });
+  await page.getByRole("button", { name: "Delete Isle of Accounts" }).click();
+  await expect(page.getByText('"Isle of Accounts" was deleted.')).toBeVisible();
+  await expect(page.getByText("No saved maps yet.")).toBeVisible();
+  expect(sql(`select count(*) from public.map_projects where id = '${project}'`)).toBe("0");
+  expect(sql(`select count(*) from public.map_assets where project_id = '${project}'`)).toBe("0");
+
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByLabel("Email address")).toBeVisible();
   expect((await page.request.get("/api/account")).status()).toBe(401);
@@ -83,6 +100,13 @@ test("orders paid with an email appear when that email signs in", async ({ page,
   await expect(orders.getByRole("link", { name: row.merchant_reference })).toBeVisible();
   await expect(orders.getByText("Sent to printer").first()).toBeVisible();
   await expect(other.getByRole("region", { name: "Saved maps" }).getByRole("listitem").first()).toBeVisible();
+  // A map that was ordered is removed from the account but kept with its order.
+  other.once("dialog", dialog => { expect(dialog.message()).toContain("we keep it with that order"); void dialog.accept(); });
+  await other.getByRole("region", { name: "Saved maps" }).getByRole("button", { name: /^Remove / }).first().click();
+  await expect(other.getByText("was removed from your maps.")).toBeVisible();
+  expect(sql(`select count(*) from public.map_projects where id = (select project_id from public.map_orders where id = '${row.id}')`)).toBe("1");
+  expect(sql(`select owner_user is null from public.map_projects where id = (select project_id from public.map_orders where id = '${row.id}')`)).toBe("t");
+  await expect(orders.getByRole("link", { name: row.merchant_reference })).toBeVisible();
   // The order link opens the order page on this device.
   await orders.getByRole("link", { name: row.merchant_reference }).click();
   await expect(other.getByText("Your print has been sent to our print partner.")).toBeVisible();

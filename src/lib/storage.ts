@@ -544,7 +544,8 @@ export async function purgeAdminLogins(before: Date) {
 
 // ---- Customer accounts ----
 
-export type AccountDraft = { id: string; title: string; updated_at: string; map_versions: { asset_id: string; created_at: string }[]; source_asset_id: string };
+export type AccountDraft = { id: string; title: string; updated_at: string; settings: { personalization?: { title?: string } } | null; map_versions: { asset_id: string; created_at: string }[]; source_asset_id: string;
+  map_orders: { id: string }[] };
 export type AccountOrder = {
   id: string; merchant_reference: string; status: string; fulfilment_status: string; total_cents: number; tax_cents: number;
   currency: string; created_at: string; shipments: Shipment[];
@@ -593,8 +594,24 @@ export async function openAccountDraft(session: string, customerId: string, proj
 
 export async function accountDrafts(customerId: string) {
   return rest<AccountDraft[]>(`map_projects?owner_user=${eq(customerId)}&source_asset_id=not.is.null`
-    + "&select=id,title,updated_at,source_asset_id,map_versions!map_versions_project_id_fkey(asset_id,created_at)"
-    + "&map_versions.order=created_at.desc&map_versions.limit=1&order=updated_at.desc&limit=100");
+    + "&select=id,title,updated_at,settings,source_asset_id,map_versions!map_versions_project_id_fkey(asset_id,created_at),"
+    + "map_orders!map_orders_project_id_fkey(id)"
+    + "&map_versions.order=created_at.desc&map_versions.limit=1&map_orders.limit=1&order=updated_at.desc&limit=100");
+}
+
+// Deletes a saved map, or removes it from the account if it was ordered (orders keep their map).
+export async function deleteAccountMap(customerId: string, projectId: string) {
+  const outcome = await rest<{ result: "deleted" | "removed" | "not_found"; objectKeys?: string[] }>("rpc/delete_account_map", {
+    method: "POST", body: JSON.stringify({ p_customer: customerId, p_project: projectId }),
+  });
+  const keys = outcome.objectKeys ?? [];
+  if (keys.length) {
+    const response = await call(`/storage/v1/object/${bucket}`, {
+      method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: keys }),
+    });
+    if (!response.ok) console.error(`[account] deleting ${keys.length} images of a map returned HTTP ${response.status}`);
+  }
+  return outcome.result;
 }
 
 // Orders paid with this email address, matched case-insensitively (as Shopify links guest orders).

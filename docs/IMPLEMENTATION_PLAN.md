@@ -212,3 +212,7 @@ Owner decision (2026-12-02): copy Shopify's customer accounts. Accounts are opti
 - **Account:** `/account` lists saved maps (with images, via `/api/assets` for the account owner) and orders (with keyed order links); "Open in studio" moves a map to the current device. New drafts are saved to the account when signed in. The Stripe webhook creates the account for the payment email and links the order's map. Order emails link to `/account`.
 - **Privacy and terms** describe accounts, the `mm_account` cookie and the 12-month retention.
 - **Fix found by the tests:** leaving the studio by a link within the 600 ms autosave delay lost the change; the studio now flushes unsaved changes when it unmounts.
+
+## Deleting saved maps
+
+Each saved map on `/account` has **Delete** (with a confirmation that it cannot be undone). `DELETE /api/account/maps/[id]` (Origin check, signed-in owner only; other accounts get 404) calls `delete_account_map` (migration `20261203100000_delete_account_maps.sql`, security definer): a map with no orders is deleted with its versions, generations, proofs and quotes, and its images are removed from Storage; a map that was ordered shows **Remove** instead, is detached from the account and the browser, and stays with the order for sales and tax records. The account page now shows the title the customer gave the map, falling back to the sketch's file name. The privacy policy says maps can be deleted from Your maps.

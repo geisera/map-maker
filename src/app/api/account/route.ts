@@ -14,8 +14,10 @@ export async function GET(request: Request) {
     const origin = new URL(request.url).origin;
     return Response.json({
       email: account.email,
-      maps: drafts.map(draft => ({ id: draft.id, title: draft.title, updatedAt: draft.updated_at,
-        imageId: draft.map_versions[0]?.asset_id ?? draft.source_asset_id, illustrated: draft.map_versions.length > 0 })),
+      // The title the customer gave the map, or else the name of the uploaded sketch.
+      maps: drafts.map(draft => ({ id: draft.id, title: draft.settings?.personalization?.title?.trim() || draft.title, updatedAt: draft.updated_at,
+        imageId: draft.map_versions[0]?.asset_id ?? draft.source_asset_id, illustrated: draft.map_versions.length > 0,
+        ordered: draft.map_orders.length > 0 })),
       orders: orders.map(order => ({
         id: order.id, reference: order.merchant_reference, placedAt: order.created_at, status: order.status, fulfilment: order.fulfilment_status,
         totalCents: order.total_cents + (order.tax_cents ?? 0), currency: order.currency,
