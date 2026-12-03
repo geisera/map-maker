@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { copy } from "@/content/copy";
+import { SaveToAccount } from "@/components/account/SaveToAccount";
 import Image from "next/image";
 import { ArrowDownTrayIcon, ArrowPathIcon, ArrowUpTrayIcon, CameraIcon, PhotoIcon, SparklesIcon } from "@heroicons/react/20/solid";
 import { Alert, Button, Checkbox, Field, Input, Panel, Segmented, Select, Textarea, buttonClass, cx } from "@/components/ui";
@@ -316,7 +316,7 @@ export function MapStudio() {
         <p className="mt-2 text-sm text-muted">Upload a sketch, frame it, choose a style, then illustrate.</p>
       </div>
       {projectId && <p role="status" className={cx("text-sm", saveState === "failed" ? "text-danger" : "text-muted")}>{saveText}</p>}
-      {projectId && <p className="text-sm"><Link href="/account" className="font-medium text-accent underline underline-offset-2">{copy.draft.keep}</Link></p>}
+      {projectId && <SaveToAccount />}
     </div>
 
     <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">

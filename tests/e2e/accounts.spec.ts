@@ -36,12 +36,20 @@ test("saving a draft to an account keeps it on another device", async ({ page, b
   await uploadSketch(page);
   await page.getByLabel("Map title (optional)").fill("Isle of Accounts");
   await expect(page.getByText("Draft saved to this browser.")).toBeVisible();
-  await page.getByRole("link", { name: "Keep this map on any device" }).click();
-  await page.getByLabel("Email address").fill(email);
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  await page.getByLabel("6-digit code").fill(await latestCode(page, email));
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("The map in this browser is now saved to your account.")).toBeVisible();
+  // Save from the studio without leaving it.
+  await page.getByRole("button", { name: "Save to your account" }).click();
+  const dialog = page.getByRole("dialog", { name: "Save to your account" });
+  await dialog.getByLabel("Email address").fill(email);
+  await dialog.getByRole("button", { name: "Email me a code" }).click();
+  await dialog.getByLabel("6-digit code").fill(await latestCode(page, email));
+  await dialog.getByRole("button", { name: "Save map" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(`This map is now saved to your account (${email}).`)).toBeVisible();
+  await expect(page.getByLabel("Map title (optional)")).toHaveValue("Isle of Accounts");
+  // After a reload the studio says where it is saved.
+  await page.reload();
+  await expect(page.getByText(`Saved to your account (${email}).`)).toBeVisible();
+  await page.getByRole("link", { name: "Your maps" }).last().click();
   await expect(page.getByRole("region", { name: "Saved maps" }).getByRole("listitem")).toHaveCount(1);
   const customer = sql(`select id from public.map_customers where email = '${email}'`);
   expect(sql(`select count(*) from public.map_projects where owner_user = '${customer}'`)).toBe("1");
@@ -165,7 +173,7 @@ test("moving between the studio and Your maps with Back keeps the studio working
   await openStudio(page);
   await uploadSketch(page);
   await page.getByLabel("Map title (optional)").fill("Laptop map");
-  await page.getByRole("link", { name: "Keep this map on any device" }).click();
+  await page.goto("/account");
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
   await page.getByLabel("6-digit code").fill(await latestCode(page, email));
