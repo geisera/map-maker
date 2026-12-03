@@ -66,8 +66,9 @@ export function AccountPage() {
   async function open(map: Map) {
     setBusy(true); setError("");
     const response = await fetch(`/api/account/drafts/${map.id}/open`, json({})).catch(() => null);
-    if (response?.ok) return router.push("/create");
+    // Re-enable the buttons before leaving: going Back restores this page exactly as it was left.
     setBusy(false);
+    if (response?.ok) return router.push("/create");
     setError(response ? (await response.json()).error : "That map could not be opened right now.");
   }
 

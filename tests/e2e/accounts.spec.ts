@@ -53,6 +53,11 @@ test("saving a draft to an account keeps it on another device", async ({ page, b
   await other.getByRole("region", { name: "Saved maps" }).getByRole("button", { name: "Open in studio" }).click();
   await other.waitForURL("**/create");
   await expect(other.getByLabel("Map title (optional)")).toHaveValue("Isle of Accounts");
+  // Back to Your maps: the map's buttons work again.
+  await other.goBack();
+  await other.waitForURL("**/account");
+  await expect(other.getByRole("button", { name: "Open in studio" })).toBeEnabled();
+  await expect(other.getByRole("button", { name: "Delete Isle of Accounts" })).toBeEnabled();
   // Drafts made while signed in are saved to the account straight away.
   await phone.close();
 
