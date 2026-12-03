@@ -1,13 +1,13 @@
 // Customer-facing policies. TODO(legal): have a lawyer review before live checkout opens.
 // Business facts come from the owner (2026-12-02): Metanomic Automated Systems LLC, a single-member LLC,
-// doing business as Map Maker Pro; all sales final; drafts kept for 30 days.
+// doing business as Worldbuilder Maps; all sales final; drafts kept for 30 days.
 
 export type PolicySection = { heading: string; paragraphs: string[]; list?: string[] };
 export type Policy = { title: string; updated: string; intro: string; sections: PolicySection[] };
 
 export const business = {
   legalName: "Metanomic Automated Systems LLC",
-  tradeName: "Map Maker Pro",
+  tradeName: "Worldbuilder Maps",
   draftRetentionDays: 30,
 };
 

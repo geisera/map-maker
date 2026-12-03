@@ -23,7 +23,7 @@ test("codes are six digits, and only a keyed hash of the email and code is store
   assert.notEqual(hash, codeHash("bob@example.com", "123456", env));
   assert.notEqual(hash, codeHash("ada@example.com", "123456", { SUPABASE_SERVICE_ROLE_KEY: "other" }));
   const email = signInEmail("482913");
-  assert.equal(email.subject, "Your Map Maker sign-in code: 482913");
+  assert.equal(email.subject, "Your Worldbuilder Maps sign-in code: 482913");
   assert.match(email.text, /expires in 10 minutes/);
 });
 

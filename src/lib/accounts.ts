@@ -49,7 +49,7 @@ export function readAccountToken(token: string | undefined, now = Date.now(), en
 }
 
 export function signInEmail(code: string) {
-  const subject = `Your Map Maker sign-in code: ${code}`;
+  const subject = `Your Worldbuilder Maps sign-in code: ${code}`;
   const text = [
     `Your sign-in code is ${code}.`, "",
     `Enter it on the sign-in page to see your maps and orders. It expires in ${codeLifetimeMinutes} minutes and can be used once.`, "",

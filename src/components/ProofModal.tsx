@@ -191,7 +191,7 @@ export function ProofModal({
     const url = URL.createObjectURL(manifest);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "map-maker-scene.json";
+    link.download = "worldbuilder-maps-scene.json";
     document.body.append(link);
     link.click();
     window.setTimeout(() => {
@@ -219,7 +219,7 @@ export function ProofModal({
             </div>
             <div className="proof-preview-caption"><span><CheckCircle2 size={14} /> WATERMARK-FREE PROOF</span><span>Full illustration resolution</span></div>
             <div className="proof-downloads">
-              <button type="button" className="download-button" disabled={!displayProof} onClick={() => displayProof && downloadDataUrl(displayProof, "map-maker-proof.png")}><Download size={15} /> Download PNG proof</button>
+              <button type="button" className="download-button" disabled={!displayProof} onClick={() => displayProof && downloadDataUrl(displayProof, "worldbuilder-maps-proof.png")}><Download size={15} /> Download PNG proof</button>
               <button type="button" className="download-button secondary" onClick={downloadManifest}><ArrowDownToLine size={15} /> Scene-graph JSON</button>
             </div>
           </div>

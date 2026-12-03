@@ -1,6 +1,6 @@
 // Shared form and feedback components, adapted from the Tailwind UI snippets in /templates
 // (buttons, input with label and help text, native select, checkbox with description, alerts, badges)
-// and recoloured to the atelier tokens defined in globals.css.
+// and recoloured to the brand tokens defined in globals.css.
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { CheckCircleIcon, ChevronDownIcon, ExclamationTriangleIcon, InformationCircleIcon, XCircleIcon } from "@heroicons/react/20/solid";

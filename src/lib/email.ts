@@ -43,7 +43,7 @@ export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string 
   }
   if (link) lines.push("", `Order status: ${link}`);
   if (appUrl && order.to) lines.push(`All your maps and orders: ${appUrl}/account (sign in with ${order.to})`);
-  lines.push("", `Order ${order.reference}`, "Map Maker Atelier");
+  lines.push("", `Order ${order.reference}`, "Worldbuilder Maps");
   const text = lines.join("\n");
   const html = lines.map(line => line ? `<p>${escape(line).replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1">$1</a>')}</p>` : "").join("\n");
   return { subject, text, html };
@@ -72,7 +72,7 @@ export async function sendAdminAlert(order: { id: string; reference: string }, h
   const appUrl = env.PUBLIC_APP_URL?.trim().replace(/\/$/, "");
   const lines = [headline, "", ...details, ...(appUrl ? ["", `${appUrl}/admin/orders/${order.id}`] : [])];
   try {
-    await deliver(env, { from, to: [to], subject: `[Map Maker] ${order.reference}: ${headline}`, text: lines.join("\n") },
+    await deliver(env, { from, to: [to], subject: `[Worldbuilder Maps] ${order.reference}: ${headline}`, text: lines.join("\n") },
       `alert-${order.id}-${createHash("sha256").update(headline + details.join("|")).digest("hex").slice(0, 16)}`);
     return "sent";
   } catch (error) {

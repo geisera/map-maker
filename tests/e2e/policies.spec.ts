@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => { await resetServices(page); });
 test("the policy pages name the business and state that sales are final", async ({ page }) => {
   await page.goto("/terms");
   await expect(page.getByRole("heading", { level: 1, name: "Terms of service" })).toBeVisible();
-  await expect(page.getByText("Map Maker Pro is a trade name of Metanomic Automated Systems LLC").first()).toBeVisible();
+  await expect(page.getByText("Worldbuilder Maps is a trade name of Metanomic Automated Systems LLC").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "All sales are final" })).toBeVisible();
   await page.getByRole("navigation", { name: "Policies" }).getByRole("link", { name: "Shipping" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Shipping" })).toBeVisible();
