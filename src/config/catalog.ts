@@ -10,8 +10,9 @@ export const quoteLifetimeMinutes = 30;
 export const maxCopies = 10;
 
 // Retail price per print = Prodigi's unit cost + this markup. Shipping is charged at Prodigi's cost.
-// TODO(verify): placeholder markup. Live checkout refuses to start until pricingConfirmed is true.
-export const pricing = { unitMarkupCents: 1500, pricingConfirmed: false };
+// Server-only: the markup is applied in /api/quotes; customers see only the unit price, shipping and total.
+// Confirmed by the owner on 2026-12-03 for live checkout: $15 per print.
+export const pricing = { unitMarkupCents: 1500, pricingConfirmed: true };
 
 // Prodigi's cost can drift by a few cents between the quote and the order (currency conversion).
 // Fulfilment absorbs a rise up to the larger of these from the markup; a bigger rise holds the order.
