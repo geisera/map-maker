@@ -116,7 +116,7 @@ Validated: build, lint, 23 unit tests, all seven migrations on local Postgres 16
 
 TODO(verify):
 - every SKU, option value, bleed and safe margin against the Prodigi sandbox
-- the real markup, then set `pricingConfirmed`
+- ~~the real markup, then set `pricingConfirmed`~~ done 2026-12-03: $15 per print
 - one real Stripe test Checkout and one Prodigi sandbox quote with real keys
 - frame and canvas mockups, paper descriptions and delivery times
 

@@ -134,10 +134,14 @@ test("checkout is off by default and only runs with keys that match the mode", (
   assert.deepEqual(prodigiHosts, { test: "https://api.sandbox.prodigi.com/v4.0", live: "https://api.prodigi.com/v4.0" });
   assert.equal(commerceConfig({ ...base, COMMERCE_MODE: "test" }).prodigiBase, "https://api.sandbox.prodigi.com/v4.0");
   assert.equal(commerceConfig({ ...base, COMMERCE_MODE: "test", PRODIGI_API_KEY: " test_abc\n" }).prodigiKey, "test_abc");
-  // Live mode ignores stand-in hosts and, while pricing is unconfirmed, refuses to start.
-  assert.equal(pricing.pricingConfirmed, false);
-  assert.throws(() => commerceConfig({ PRODIGI_API_KEY: "p", STRIPE_SECRET_KEY: "sk_live_x", COMMERCE_MODE: "live", PUBLIC_APP_URL: "https://x.test" }),
-    /confirmed retail pricing/);
+  // Live mode uses the production Prodigi host, ignores stand-in hosts and needs PUBLIC_APP_URL.
+  assert.deepEqual(pricing, { unitMarkupCents: 1500, pricingConfirmed: true });
+  const live = commerceConfig({ PRODIGI_API_KEY: "p", STRIPE_SECRET_KEY: "sk_live_x", COMMERCE_MODE: "live", PUBLIC_APP_URL: "https://worldbuildermaps.com/",
+    PRODIGI_API_BASE: "http://127.0.0.1:1", STRIPE_API_BASE: "http://127.0.0.1:2" });
+  assert.equal(live.prodigiBase, "https://api.prodigi.com/v4.0");
+  assert.equal(live.stripeHost, null);
+  assert.equal(live.appUrl, "https://worldbuildermaps.com");
+  assert.throws(() => commerceConfig({ PRODIGI_API_KEY: "p", STRIPE_SECRET_KEY: "sk_live_x", COMMERCE_MODE: "live" }), /PUBLIC_APP_URL/);
 });
 
 test("checkout settings are cleaned, and a disabled checkout names the setting at fault without revealing keys", () => {
