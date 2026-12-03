@@ -100,7 +100,15 @@ async function prodigiCreateOrder(body, response) {
   const order = { id, merchantReference: request.merchantReference, created: new Date().toISOString(),
     status: { stage: "InProgress", issues: [], details: { downloadAssets: "NotStarted", printReadyAssetsPrepared: "NotStarted",
       allocateProductionLocation: "NotStarted", inProduction: "NotStarted", shipping: "NotStarted" } },
-    shipments: [], recipient: request.recipient, items: request.items };
+    shipments: [], recipient: request.recipient, items: request.items,
+    // Prodigi bills an order once it accepts it: one charge for the prints and delivery.
+    charges: [{ id: `chg_${prodigiOrders.size + 1}`, prodigiInvoiceNumber: `INV-${1000 + prodigiOrders.size}`,
+      totalCost: { amount: dollars((unitCostCents(parseSku(item.sku)) + control.quoteSurchargeCents) * item.copies + Math.round(Number(shippingCosts[request.shippingMethod] ?? 0) * 100)), currency: "USD" },
+      totalTax: { amount: "0.00", currency: "USD" },
+      items: [
+        { id: "chi_1", description: `${item.sku} × ${item.copies}`, itemSku: item.sku, cost: { amount: dollars((unitCostCents(parseSku(item.sku)) + control.quoteSurchargeCents) * item.copies), currency: "USD" } },
+        { id: "chi_2", description: `${request.shippingMethod} shipping`, itemSku: null, cost: { amount: shippingCosts[request.shippingMethod] ?? "0.00", currency: "USD" } },
+      ] }] };
   prodigiOrders.set(id, { request, order, asset: { status: asset.status, bytes: bytes.length, md5Matches: md5 === item.assets[0].md5Hash } });
   log.push(`prodigi order ${id} ${request.merchantReference}`);
   send(response, 200, { outcome: "Created", order });

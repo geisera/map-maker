@@ -1,4 +1,5 @@
 import { currency, destinationCountry, sizes, type ShippingMethod, type SizeKey } from "../config/catalog.ts";
+import type { Charge } from "./charges.ts";
 import type { CommerceConfig } from "./commerce.ts";
 import { toCents } from "./pricing.ts";
 
@@ -165,8 +166,13 @@ type ProdigiShipment = {
   id?: string; status?: string; dispatchDate?: string;
   carrier?: { name?: string; service?: string }; tracking?: { number?: string; url?: string };
 };
+type ProdigiCost = { amount?: string | number; currency?: string };
+type ProdigiCharge = {
+  id?: string; prodigiInvoiceNumber?: string | null; totalCost?: ProdigiCost; totalTax?: ProdigiCost;
+  items?: { id?: string; description?: string; itemSku?: string | null; shipmentId?: string | null; cost?: ProdigiCost }[];
+};
 export type ProdigiOrder = {
-  id?: string; merchantReference?: string;
+  id?: string; merchantReference?: string; charges?: ProdigiCharge[];
   status?: { stage?: string; issues?: { errorCode?: string; description?: string }[]; details?: Record<string, string> };
   shipments?: ProdigiShipment[];
 };
@@ -224,11 +230,37 @@ export async function createOrder(config: CommerceConfig, request: OrderRequest)
   throw new SupplierUnavailable(`Order creation returned HTTP ${response.status}.`);
 }
 
-export async function fetchOrder(config: CommerceConfig, prodigiOrderId: string) {
+export class OrderMissing extends Error {}
+
+async function lookupOrder(config: CommerceConfig, prodigiOrderId: string) {
   const response = await call(config, `/orders/${encodeURIComponent(prodigiOrderId)}`);
+  if (response.status === 404) throw new OrderMissing(`Prodigi has no order ${prodigiOrderId} for this API key.`);
   if (!response.ok) throw new SupplierUnavailable(`Order lookup returned HTTP ${response.status}.`);
-  const body = await response.json() as { order?: ProdigiOrder };
-  return readOrder(body.order);
+  return ((await response.json()) as { order?: ProdigiOrder }).order;
+}
+
+export async function fetchOrder(config: CommerceConfig, prodigiOrderId: string) {
+  return readOrder(await lookupOrder(config, prodigiOrderId));
+}
+
+// Reads what Prodigi has billed for an order. Prodigi adds charges once it bills the order, so a new
+// order has none. An amount that cannot be read counts as 0 rather than hiding the rest.
+export function readCharges(order: ProdigiOrder | undefined): Charge[] {
+  const cents = (cost: ProdigiCost | undefined) => { try { return toCents(cost?.amount); } catch { return 0; } };
+  return (order?.charges ?? []).map((charge, index) => ({
+    id: charge.id ?? `charge-${index + 1}`,
+    invoiceNumber: charge.prodigiInvoiceNumber || null,
+    currency: charge.totalCost?.currency ?? charge.items?.find(item => item.cost?.currency)?.cost?.currency ?? "USD",
+    totalCents: cents(charge.totalCost), taxCents: cents(charge.totalTax),
+    items: (charge.items ?? []).map((item, itemIndex) => ({
+      id: item.id ?? `${charge.id ?? index}-${itemIndex + 1}`, description: item.description ?? "Charge",
+      sku: item.itemSku ?? null, shipmentId: item.shipmentId ?? null, costCents: cents(item.cost),
+    })),
+  }));
+}
+
+export async function fetchCharges(config: CommerceConfig, prodigiOrderId: string) {
+  return readCharges(await lookupOrder(config, prodigiOrderId));
 }
 
 // Cancels a Prodigi order. Prodigi only allows it before production starts; returns false otherwise.

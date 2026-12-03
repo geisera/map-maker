@@ -39,7 +39,7 @@ export async function pay(page: Page, row: Row) {
 export const field = (id: string, column: string) => sql(`select ${column} from public.map_orders where id = '${id}'`);
 export const prodigiOrders = async (page: Page) => (await (await page.request.get(`${servicesUrl}/__prodigi/orders`)).json()) as {
   request: Record<string, unknown> & { items: { sku: string; copies: number; assets: { url: string }[] }[] };
-  order: { id: string }; asset: { status: number; bytes: number; md5Matches: boolean };
+  order: { id: string; charges: { prodigiInvoiceNumber: string; totalCost: { amount: string } }[] }; asset: { status: number; bytes: number; md5Matches: boolean };
 }[];
 export const emails = async (page: Page) => (await (await page.request.get(`${servicesUrl}/__resend/emails`)).json()) as
   { subject: string; to: string[]; text: string; idempotencyKey: string }[];
