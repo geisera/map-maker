@@ -33,7 +33,10 @@ export function AdminOrders() {
   return <section aria-labelledby="admin-orders">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <h1 id="admin-orders" className="font-serif text-3xl font-semibold tracking-tight text-ink">Orders</h1>
-      <Button variant="secondary" onClick={signOut}>Sign out</Button>
+      <div className="flex items-center gap-4">
+        <Link href="/admin/catalogue" className="text-sm font-medium text-accent underline underline-offset-2">Print catalogue</Link>
+        <Button variant="secondary" onClick={signOut}>Sign out</Button>
+      </div>
     </div>
     <div className="mt-6">
       <Segmented label="Show" value={filter} onChange={value => { setOrders(null); setFilter(value); }} options={[

@@ -66,3 +66,13 @@ test("Prodigi's charges are read into invoice, items, tax and total, and the mar
   assert.equal(margin(order, []), null);
   assert.equal(margin(order, [{ ...charges[0], currency: "GBP" }]), null);
 });
+
+test("the catalogue check covers every product, size and option the site offers", async () => {
+  const { catalogueLines } = await import("../src/lib/catalogue-check.ts");
+  const lines = catalogueLines();
+  assert.equal(lines.length, 21);
+  assert.deepEqual(lines.filter(line => line.key === "poster").map(line => line.sku), ["GLOBAL-FAP-12X18", "GLOBAL-FAP-16X24", "GLOBAL-FAP-24X36"]);
+  const framed = lines.find(line => line.sku === "GLOBAL-CFPM-16X24" && line.option === "natural");
+  assert.deepEqual(framed.attributes, { color: "natural" });
+  assert.deepEqual(framed.label, { product: "Framed print", size: "16 × 24 in", option: "Natural wood" });
+});
