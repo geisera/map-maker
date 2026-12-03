@@ -1,10 +1,9 @@
 import { storefront as c } from "@/content/copy";
 
-// Example image for each illustration style. Loremaster's Ink is an illustrated example; the other two are
-// still placeholder SVG studies.
+// Example image for each illustration style. Vibrant Watercolor is still a placeholder SVG study.
 const examples = [
   { src: "/showcase/loremaster-ink.webp", alt: "The Emberfall Isles in Loremaster’s Ink: sepia pen-and-ink mountains, forest, castle and sea serpent on parchment with an ornate border" },
-  { src: "/showcase/nautical.svg", alt: `${c.example} · ${c.names[1]}` },
+  { src: "/showcase/nautical-parchment.webp", alt: "The Emberfall Isles in Nautical Parchment: navy ink coastlines, depth soundings, a compass rose and a harbour town on antique chart paper" },
   { src: "/showcase/watercolor.svg", alt: `${c.example} · ${c.names[2]}` },
 ];
 
