@@ -26,7 +26,7 @@ export const storefront = {
  brand: "Map Maker Atelier", title: "Your hand-drawn world, illustrated.",
  intro: "Upload a sketch. Choose a style. Bring your map to life.",
  create: "Upload your sketch", gallery: "See examples", back: "Map Maker Atelier",
- compare: "Compare sketch and illustration", example: "Reedwater Reach",
+ compare: "Compare sketch and illustration",
  caption: "The Emberfall Isles: a notebook sketch and the finished illustration. Move the divider to compare them.",
  study: "The Emberfall Isles, a fantasy island map illustrated on parchment with mountains, a river, a forest, a castle, a harbour and a sea serpent",
  studySketch: "The same map as a rough ballpoint sketch on lined notebook paper",
