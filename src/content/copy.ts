@@ -11,7 +11,6 @@ export const copy = {
     saving: "Saving draft…",
     saved: "Draft saved to this browser.",
     note: "Your draft and its versions are saved to this browser for 30 days. Save it to your account to keep it on any device.",
-    keep: "Keep this map on any device",
     unsaved: "This sketch could not be saved, so it cannot be illustrated yet. Upload it again to retry.",
     saveFailed: "Recent changes could not be saved. Retrying…",
     reviewFailed: "Your place-name check could not be saved. Try again.",
