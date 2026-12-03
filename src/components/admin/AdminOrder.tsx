@@ -8,6 +8,7 @@ import { Alert, Badge, Button, cx } from "@/components/ui";
 import { carrierLabel } from "@/lib/shipping";
 import { money, statusLabels, statusTone, when, whenExact } from "./format";
 import { history, type Tone } from "./history";
+import { ProdigiCharges } from "./ProdigiCharges";
 
 const dots: Record<Tone, string> = { neutral: "bg-line", success: "bg-success", warn: "bg-accent", error: "bg-danger" };
 
@@ -37,6 +38,7 @@ export function AdminOrder() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const load = useCallback(() => fetch(`/api/admin/orders/${id}`, { cache: "no-store" })
     .then(async response => {
@@ -59,6 +61,7 @@ export function AdminOrder() {
     setResult({ ok: !!response?.ok, message: body.message ?? body.error ?? "The action could not be completed." });
     setBusy(null);
     await load();
+    setRefreshKey(key => key + 1);
   }
 
   if (error) return <Alert tone="error" role="alert">{error}</Alert>;
@@ -118,6 +121,8 @@ export function AdminOrder() {
         </ul>}
       </section>
     </div>
+
+    <ProdigiCharges orderId={order.id} order={order} refreshKey={refreshKey} />
 
     <section aria-labelledby="history">
       <h2 id="history" className="text-base font-semibold text-ink">History</h2>

@@ -58,6 +58,8 @@ test("a held order can be sent at Prodigi's current price, then cancelled at Pro
   await page.getByRole("link", { name: row.merchant_reference }).click();
   await expect(page.getByRole("heading", { name: row.merchant_reference })).toBeVisible();
   await expect(page.getByRole("region", { name: "Customer" }).getByText("Ada Lovelace")).toBeVisible();
+  const charges = page.getByRole("region", { name: "Prodigi charges" });
+  await expect(charges).toContainText("Not sent to Prodigi yet.");
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Accept current price and send" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Released." })).toContainText("submitted");
@@ -65,6 +67,16 @@ test("a held order can be sent at Prodigi's current price, then cancelled at Pro
   expect(JSON.parse(events(row.id, "price_rise_accepted"))).toEqual([{ quotedCents: 1979, currentCents: 2089 }]);
   const [sent] = await prodigiOrders(page);
   expect(sent.request.merchantReference).toBe(row.merchant_reference);
+
+  // Prodigi's charges are read live: the invoice, each line, the total, and the margin on the $34.79 paid before tax.
+  const charge = sent.order.charges[0];
+  const billedCents = Math.round(Number(charge.totalCost.amount) * 100);
+  await expect(charges).toContainText(`Invoice ${charge.prodigiInvoiceNumber}`);
+  await expect(charges.getByRole("row", { name: /Total billed/ })).toContainText(`$${charge.totalCost.amount}`);
+  await expect(charges.getByRole("cell", { name: /shipping/ })).toBeVisible();
+  const marginCents = 3479 - billedCents;
+  await expect(charges.getByText("Margin, before Stripe fees").locator("xpath=following-sibling::dd[1]"))
+    .toHaveText(`$${(marginCents / 100).toFixed(2)}`);
 
   // Cancel and refund: Prodigi cancels, Stripe refunds the full $36.88 ($34.79 + $2.09 tax), and the customer is emailed.
   page.once("dialog", dialog => dialog.accept());
