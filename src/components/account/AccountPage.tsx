@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { TrashIcon } from "@heroicons/react/20/solid";
 import { Alert, Badge, Button, Field, Input } from "@/components/ui";
 import { formatCents } from "@/lib/pricing";
 
-type Map = { id: string; title: string; updatedAt: string; imageId: string; illustrated: boolean };
+type Map = { id: string; title: string; updatedAt: string; imageId: string; illustrated: boolean; ordered: boolean };
 type Order = { id: string; reference: string; placedAt: string; fulfilment: string; totalCents: number; currency: string; description: string; url: string };
 type Account = { email: string; maps: Map[]; orders: Order[] };
 
@@ -70,6 +71,20 @@ export function AccountPage() {
     setError(response ? (await response.json()).error : "That map could not be opened right now.");
   }
 
+  async function remove(map: Map) {
+    const question = map.ordered
+      ? `Remove "${map.title}" from your maps? You ordered a print of it, so we keep it with that order, but it will no longer appear here.`
+      : `Delete "${map.title}" and all its versions? This cannot be undone.`;
+    if (!window.confirm(question)) return;
+    setBusy(true); setError(""); setNotice("");
+    const response = await fetch(`/api/account/maps/${map.id}`, { method: "DELETE" }).catch(() => null);
+    setBusy(false);
+    if (!response?.ok) { setError(response ? (await response.json()).error : "That map could not be deleted right now."); return; }
+    const { result } = await response.json();
+    setNotice(result === "removed" ? `"${map.title}" was removed from your maps.` : `"${map.title}" was deleted.`);
+    setAccount(current => current && { ...current, maps: current.maps.filter(item => item.id !== map.id) });
+  }
+
   return <main className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
     <h1 className="font-serif text-4xl font-semibold tracking-tight text-ink">Your maps</h1>
     <div className="mt-8 space-y-6">
@@ -114,7 +129,12 @@ export function AccountPage() {
                     <p className="font-medium text-ink">{map.title}</p>
                     <p className="text-sm text-muted">{map.illustrated ? "Illustrated" : "Sketch"} · changed {date(map.updatedAt)}</p>
                   </div>
-                  <Button variant="soft" disabled={busy} onClick={() => void open(map)}>Open in studio</Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="soft" disabled={busy} onClick={() => void open(map)}>Open in studio</Button>
+                    <Button disabled={busy} onClick={() => void remove(map)} aria-label={`${map.ordered ? "Remove" : "Delete"} ${map.title}`}>
+                      <TrashIcon aria-hidden="true" className="-ml-0.5 size-4" /> {map.ordered ? "Remove" : "Delete"}
+                    </Button>
+                  </div>
                 </div>
               </li>)}
             </ul>}
