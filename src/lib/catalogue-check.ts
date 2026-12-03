@@ -19,7 +19,7 @@ export function catalogueLines() {
     const options: (string | null)[] = "option" in product ? Object.keys(product.option.values) : [null];
     return (Object.keys(sizes) as SizeKey[]).flatMap(size => options.map(option => ({
       key, size, option, sku: `${product.skuPrefix}-${sizes[size].shortIn}X${sizes[size].longIn}`,
-      attributes: option && "option" in product ? { [product.option.attribute]: option } : {},
+      attributes: (option && "option" in product ? { [product.option.attribute]: option } : {}) as Record<string, string>,
       label: { product: product.label, size: sizes[size].label, option: option && "option" in product ? (product.option.values as Record<string, string>)[option] : null },
     })));
   });

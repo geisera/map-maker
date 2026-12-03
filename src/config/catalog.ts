@@ -80,14 +80,6 @@ export const products = {
     bleedIn: 0.125,
     safeIn: 0.25,
   },
-  framed: {
-    label: "Framed print",
-    description: "Classic wooden frame with a mount, ready to hang.",
-    skuPrefix: "GLOBAL-CFPM",
-    bleedIn: 0.25,
-    safeIn: 0.5,
-    option: { attribute: "color", label: "Frame colour", values: { black: "Black", white: "White", natural: "Natural wood" } },
-  },
   canvas: {
     label: "Stretched canvas",
     description: "Gallery canvas on a wooden stretcher bar.",

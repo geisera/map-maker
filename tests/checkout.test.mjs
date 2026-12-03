@@ -30,7 +30,7 @@ test("selections map to SKUs and Prodigi attributes, and reject anything else", 
     { product: "canvas", size: "24x36", option: "Black", sku: "GLOBAL-CAN-24X36", attributes: { wrap: "Black" } });
   assert.deepEqual(parseSelection({ product: "poster", size: "12x18", option: null }).attributes, {});
   for (const bad of [null, { product: "mug", size: "12x18" }, { product: "poster", size: "11x14", option: null },
-    { product: "framed", size: "16x24", option: "gold" }, { product: "framed", size: "16x24" }, { product: "poster", size: "16x24", option: "black" }])
+    { product: "framed", size: "16x24", option: "black" }, { product: "canvas", size: "16x24", option: "gold" }, { product: "poster", size: "16x24", option: "black" }])
     assert.equal(parseSelection(bad), null);
   for (const product of Object.keys(products)) for (const size of Object.keys(sizes)) assert.match(skuFor(product, size), /^GLOBAL-[A-Z]+-\d+X\d+$/);
 });
@@ -48,7 +48,7 @@ test("proof transforms cover the print, keep orientation and report resolution",
   assert.equal(square.crop.width, 1);
   assert.ok(Math.abs(square.crop.height - 2 / 3) < 1e-6 && Math.abs(square.crop.y - 1 / 6) < 1e-6);
 
-  const portrait = proofTransform(1024, 1536, "framed", "24x36", { width: 7200, height: 10800 });
+  const portrait = proofTransform(1024, 1536, "poster", "24x36", { width: 7200, height: 10800 });
   assert.equal(portrait.orientation, "portrait");
   assert.deepEqual(portrait.trimIn, { width: 24, height: 36 });
   assert.throws(() => proofTransform(0, 10, "poster", "12x18", { width: 1, height: 1 }));

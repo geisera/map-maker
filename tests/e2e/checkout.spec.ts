@@ -3,7 +3,7 @@ import { servicesUrl } from "./support/env.mjs";
 import { alerts, finishedMap, illustrate, openStudio, resetServices, sql, steer, uploadSketch } from "./support/helpers";
 
 // Ordering a print in test mode, against stand-ins for Prodigi's sandbox and Stripe test mode.
-// Stand-in costs: unit cost = short × long × 5 cents (+$20 framed, +$10 canvas); Express shipping $19.99.
+// Stand-in costs: unit cost = short × long × 5 cents (+$10 canvas); Express shipping $19.99.
 
 test.beforeEach(async ({ page }) => { await resetServices(page); });
 
@@ -98,8 +98,8 @@ test("changing the print withdraws the approval, and unavailable prints are refu
   await expect(approval).not.toBeChecked();
   await expect(order(page).getByRole("button", { name: "Get price" })).toHaveCount(0);
 
-  await steer(page, { unavailableSkus: ["GLOBAL-CFPM-12X18"] });
-  await order(page).getByRole("combobox", { name: "Print", exact: true }).selectOption("framed");
+  await steer(page, { unavailableSkus: ["GLOBAL-CAN-12X18"] });
+  await order(page).getByRole("combobox", { name: "Print", exact: true }).selectOption("canvas");
   await approval.check();
   await expect(alerts(page)).toHaveText("This print isn't available right now. Choose another size or option.");
   await expect(approval).not.toBeChecked();

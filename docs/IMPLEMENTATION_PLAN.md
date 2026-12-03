@@ -90,7 +90,7 @@ Phase 3 status: complete except HEIC decode and download-mode enforcement, both 
 ## Phase 4 · checkout (test mode)
 
 Approved decisions:
-- **Products:** posters (`GLOBAL-FAP`), framed prints (`GLOBAL-CFPM`, frame colour black, white or natural) and stretched canvas (`GLOBAL-CAN`, edges mirrored, black or white).
+- **Products:** posters (`GLOBAL-FAP`) and stretched canvas (`GLOBAL-CAN`, edges mirrored, black or white). Framed prints (`GLOBAL-CFPM`) were removed on 2026-12-03: Prodigi could not supply them.
 - **Sizes:** 12 × 18, 16 × 24 and 24 × 36 in, all 2:3 to match the studio frames.
 - **Market:** US delivery only, in USD.
 - **Pricing:** Prodigi cost plus a fixed per-print markup (placeholder $15.00), with shipping at cost.
@@ -118,7 +118,7 @@ TODO(verify):
 - every SKU, option value, bleed and safe margin against the Prodigi sandbox
 - ~~the real markup, then set `pricingConfirmed`~~ done 2026-12-03: $15 per print
 - one real Stripe test Checkout and one Prodigi sandbox quote with real keys
-- frame and canvas mockups, paper descriptions and delivery times
+- canvas mockups, paper descriptions and delivery times
 
 TODO(legal): US sales tax (Stripe Tax is not enabled), and the terms, refunds and privacy policies before live mode.
 
