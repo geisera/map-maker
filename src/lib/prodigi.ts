@@ -51,15 +51,15 @@ async function call(config: CommerceConfig, path: string, init: RequestInit = {}
   return response;
 }
 
-async function productDetails(config: CommerceConfig, sku: string): Promise<ProductDetails> {
+async function productDetails(config: CommerceConfig, sku: string, fresh = false): Promise<ProductDetails> {
   const key = `${config.prodigiBase} ${sku}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < cacheMs) return hit.product;
+  if (!fresh && hit && Date.now() - hit.at < cacheMs) return hit.product;
   const response = await call(config, `/products/${encodeURIComponent(sku)}`);
   if (response.status === 404) throw new ProductUnavailable(`${sku} is not in the print catalogue.`);
   if (!response.ok) throw new SupplierUnavailable(`Product details returned HTTP ${response.status}.`);
   const product = ((await response.json()) as { product?: ProductDetails }).product ?? {};
-  cache.set(key, { at: Date.now(), product });
+  if (!fresh) cache.set(key, { at: Date.now(), product });
   return product;
 }
 
@@ -108,8 +108,9 @@ export function checkProduct(product: ProductDetails, sku: string, size: SizeKey
   return { printArea, attributes };
 }
 
-export async function verifyProduct(config: CommerceConfig, sku: string, size: SizeKey, chosen: Record<string, string>) {
-  return checkProduct(await productDetails(config, sku), sku, size, chosen);
+// `fresh` reads past the hour-long cache of product details and leaves it as it was (for the admin catalogue check).
+export async function verifyProduct(config: CommerceConfig, sku: string, size: SizeKey, chosen: Record<string, string>, { fresh = false } = {}) {
+  return checkProduct(await productDetails(config, sku, fresh), sku, size, chosen);
 }
 
 export function quoteRequest(sku: string, attributes: Record<string, string>, copies: number, shippingMethod: ShippingMethod) {

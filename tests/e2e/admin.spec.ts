@@ -125,3 +125,20 @@ test("Prodigi refusing to cancel stops the refund, and Stripe refunds and disput
   await expect(page.getByRole("row").filter({ hasText: row.merchant_reference })).toContainText("Disputed");
   await expect(page.getByRole("row").filter({ hasText: row.merchant_reference })).toContainText("Part refunded");
 });
+
+test("the print catalogue check reports each print, its costs and prices, and any print Prodigi cannot supply", async ({ page }) => {
+  sql("delete from public.map_admin_logins");
+  await steer(page, { unavailableSkus: ["GLOBAL-CFPM-16X24"] });
+  await signIn(page);
+  await page.getByRole("link", { name: "Print catalogue" }).click();
+  await page.getByRole("button", { name: "Check with Prodigi" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "prints cannot be ordered" })).toContainText("3 of 21 prints cannot be ordered.");
+  const row = (name: string) => page.getByRole("row").filter({ hasText: name });
+  await expect(row("Framed print, 16 × 24 in · Black")).toContainText("Unavailable");
+  await expect(row("Framed print, 16 × 24 in · Black")).toContainText("GLOBAL-CFPM-16X24 is not in the print catalogue.");
+  // A poster's Standard cost, shipping and the $15 markup add up to the customer's price.
+  const poster = row("Fine art poster, 12 × 18 in");
+  await expect(poster.getByText("OK")).toBeVisible();
+  await expect(poster).toContainText(/\$\d+\.\d\d \+ \$8\.99 → \$\d+\.\d\d/);
+  sql("delete from public.map_admin_logins");
+});
