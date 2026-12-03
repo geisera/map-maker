@@ -145,3 +145,42 @@ test("codes are single-use, expire after five wrong guesses, and requests are th
   for (let index = 0; index < 3; index++) expect((await post("/api/account/code", { email })).status()).toBe(200);
   expect((await post("/api/account/code", { email })).status()).toBe(429);
 });
+
+test("moving between the studio and Your maps with Back keeps the studio working", async ({ page, browser }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const email = unique("travel");
+  // A map saved from a phone.
+  const phone = await browser.newContext();
+  const other = await phone.newPage();
+  await openStudio(other);
+  await uploadSketch(other);
+  await other.getByLabel("Map title (optional)").fill("Phone map");
+  await expect.poll(() => sql("select count(*) from public.map_projects where settings->'personalization'->>'title' = 'Phone map'")).toBe("1");
+  const customer = sql(`select public.ensure_map_customer('${email}')`);
+  sql(`update public.map_projects set owner_user = '${customer}' where settings->'personalization'->>'title' = 'Phone map'`);
+  await phone.close();
+
+  // This tab has its own map open in the studio, then goes to Your maps and signs in.
+  await openStudio(page);
+  await uploadSketch(page);
+  await page.getByLabel("Map title (optional)").fill("Laptop map");
+  await page.getByRole("link", { name: "Keep this map on any device" }).click();
+  await page.getByLabel("Email address").fill(email);
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await page.getByLabel("6-digit code").fill(await latestCode(page, email));
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  // Open the phone's map: the studio shows it (the studio this tab had open is shown again, with its images intact).
+  await page.getByRole("listitem").filter({ hasText: "Phone map" }).getByRole("button", { name: "Open in studio" }).click();
+  await page.waitForURL("**/create");
+  await expect(page.getByLabel("Map title (optional)")).toHaveValue("Phone map");
+  await page.goBack();
+  await page.waitForURL("**/account");
+  await expect(page.getByRole("listitem").filter({ hasText: "Laptop map" }).getByRole("button", { name: "Open in studio" })).toBeEnabled();
+  await page.goBack();
+  await page.waitForURL("**/create");
+  await expect(page.getByLabel("Map title (optional)")).toBeVisible();
+  await expect(page.getByText("This page couldn’t load")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
