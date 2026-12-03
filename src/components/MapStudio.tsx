@@ -74,8 +74,16 @@ export function MapStudio() {
   const picker = useRef<HTMLInputElement>(null);
   const settings = useMemo<DraftSettings>(() => ({ turns, framing: landscape ? "landscape-crop" : "portrait-crop", crop: customCrop, directions, personalization }),
     [turns, landscape, customCrop, directions, personalization]);
-  useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl); }, [sourceUrl]);
-  useEffect(() => () => photo?.close(), [photo]);
+  // Release the previous sketch image and preview URL only when they are replaced. Next.js keeps the studio
+  // hidden, with its state, after you leave it and shows it again on Back; effect cleanups run on hiding,
+  // so releasing there would leave the restored studio drawing a closed image.
+  const shown = useRef<{ photo: ImageBitmap | null; sourceUrl: string | null }>({ photo: null, sourceUrl: null });
+  useEffect(() => {
+    const previous = shown.current;
+    if (previous.photo && previous.photo !== photo) previous.photo.close();
+    if (previous.sourceUrl && previous.sourceUrl !== sourceUrl) URL.revokeObjectURL(previous.sourceUrl);
+    shown.current = { photo, sourceUrl };
+  }, [photo, sourceUrl]);
 
   function applyDraft(draft: Draft) {
     const mapStyle = draft.style as MapStyle;
