@@ -52,7 +52,7 @@ test("a held order can be sent at Prodigi's current price, then cancelled at Pro
   await expect.poll(() => field(row.id, "fulfilment_status"), { timeout: 30_000 }).toBe("on_hold");
   // The operator is alerted.
   await expect.poll(async () => (await emails(page)).filter(item => item.to[0] === "ops@example.test").map(item => item.subject))
-    .toEqual([`[Map Maker] ${row.merchant_reference}: Order on hold`]);
+    .toEqual([`[Worldbuilder Maps] ${row.merchant_reference}: Order on hold`]);
 
   await signIn(page);
   await page.getByRole("link", { name: row.merchant_reference }).click();
@@ -107,7 +107,7 @@ test("Prodigi refusing to cancel stops the refund, and Stripe refunds and disput
   expect((await page.request.post("/api/webhooks/stripe", { data: dispute.payload, headers: { "stripe-signature": dispute.signature, "Content-Type": "application/json" } })).status()).toBe(204);
   expect(field(row.id, "disputed_at")).not.toBe("");
   const alerts = (await emails(page)).filter(item => item.to[0] === "ops@example.test").map(item => item.subject);
-  expect(alerts).toEqual([`[Map Maker] ${row.merchant_reference}: Refund recorded from Stripe`, `[Map Maker] ${row.merchant_reference}: Payment disputed`]);
+  expect(alerts).toEqual([`[Worldbuilder Maps] ${row.merchant_reference}: Refund recorded from Stripe`, `[Worldbuilder Maps] ${row.merchant_reference}: Payment disputed`]);
 
   await page.goto("/admin");
   await expect(page.getByRole("row").filter({ hasText: row.merchant_reference })).toContainText("Disputed");

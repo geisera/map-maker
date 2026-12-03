@@ -1,4 +1,4 @@
-# Map Maker Atelier commerce implementation plan
+# Worldbuilder Maps commerce implementation plan
 
 ## Inspection and decision before implementation
 
@@ -197,7 +197,7 @@ TODO(legal): register for sales tax where required, and tell Prodigi (resale exe
 
 ## Policies and draft retention
 
-Owner decisions (2026-12-02): Metanomic Automated Systems LLC dba Map Maker Pro, single-member LLC; no refunds; drafts kept 30 days. Policy text lives in `src/content/policies.ts` and renders through `PolicyPage` on `/terms`, `/privacy`, `/refunds` and a new `/shipping`; the pending-review banner is gone. Decisions made in drafting, to confirm: free reprints for damaged, faulty, misprinted or lost prints reported within 30 days; a full refund when the print partner cannot fulfil; Pennsylvania governing law; order records kept about seven years. The checkout shows "All sales are final" with links to the terms and refund policy, and the FAQ no longer says printing is in development. Retention: `purge_map_drafts` (security definer) deletes drafts unchanged for 30 days with no orders, returning their image keys for Storage deletion; the daily cron runs it and clears admin sign-in records older than 30 days. TODO(legal): review by a lawyer; the site header and emails still say "Map Maker Atelier".
+Owner decisions (2026-12-02): Metanomic Automated Systems LLC dba Worldbuilder Maps, single-member LLC; no refunds; drafts kept 30 days. Policy text lives in `src/content/policies.ts` and renders through `PolicyPage` on `/terms`, `/privacy`, `/refunds` and a new `/shipping`; the pending-review banner is gone. Decisions made in drafting, to confirm: free reprints for damaged, faulty, misprinted or lost prints reported within 30 days; a full refund when the print partner cannot fulfil; Pennsylvania governing law; order records kept about seven years. The checkout shows "All sales are final" with links to the terms and refund policy, and the FAQ no longer says printing is in development. Retention: `purge_map_drafts` (security definer) deletes drafts unchanged for 30 days with no orders, returning their image keys for Storage deletion; the daily cron runs it and clears admin sign-in records older than 30 days. TODO(legal): review by a lawyer. Brand renamed to Worldbuilder Maps on 2026-12-03 (domain worldbuildermaps.com); the trade name in the policies follows it.
 
 ## Fix · order status links on other devices
 

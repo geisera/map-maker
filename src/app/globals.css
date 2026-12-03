@@ -3,7 +3,7 @@
 /* Reference snippets in /templates are not application code; keep their classes out of the build. */
 @source not "../../templates";
 
-/* ---- Atelier design tokens ----
+/* ---- Worldbuilder Maps design tokens ----
    Semantic colours switch with the visitor's system theme, so components use one class
    (bg-surface, text-ink, …) instead of pairing light and dark: variants. */
 :root {

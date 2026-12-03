@@ -11,6 +11,6 @@ export function LogoMark({ className = "size-8" }: { className?: string }) {
 export function Logo() {
   return <span className="flex items-center gap-2.5">
     <LogoMark />
-    <span className="font-serif text-lg font-semibold tracking-tight text-ink">Map Maker Atelier</span>
+    <span className="font-serif text-lg font-semibold tracking-tight text-ink">Worldbuilder Maps</span>
   </span>;
 }

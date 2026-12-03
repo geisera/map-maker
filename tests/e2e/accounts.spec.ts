@@ -13,7 +13,7 @@ async function latestCode(page: Page, email: string) {
   let code = "";
   await expect.poll(async () => {
     const emails = await (await page.request.get(`${servicesUrl}/__resend/emails`)).json() as { to: string[]; subject: string }[];
-    const match = emails.filter(item => item.to[0] === email && item.subject.startsWith("Your Map Maker sign-in code")).at(-1);
+    const match = emails.filter(item => item.to[0] === email && item.subject.startsWith("Your Worldbuilder Maps sign-in code")).at(-1);
     code = match?.subject.slice(-6) ?? "";
     return code;
   }).toMatch(/^\d{6}$/);

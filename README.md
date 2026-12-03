@@ -1,4 +1,4 @@
-# Map Maker Atelier
+# Worldbuilder Maps
 
 Upload a PNG, JPEG or WebP sketch up to 12 MB. Rotate the photo and trim its edges, choose a map style, and add optional illustration directions. Select **Illustrate sketch** to send the prepared image and directions to OpenAI. Compare the prepared sketch with the finished illustration and download the map as a JPEG.
 
@@ -52,7 +52,7 @@ Fulfilment runs right after payment. Temporary failures are retried after 5 min,
 
 ## Policies and retention
 
-The terms, privacy, refunds and reprints, and shipping pages are written in `src/content/policies.ts` for Metanomic Automated Systems LLC, doing business as Map Maker Pro (single-member LLC): all sales are final, with free reprints for damaged, faulty or lost prints, and drafts are deleted 30 days after they last change. Their contact line uses `SUPPORT_EMAIL` (or `EMAIL_REPLY_TO`) at build time. The checkout states that sales are final and links the terms and refund policy. The daily cron deletes drafts unchanged for 30 days that have no orders, with their images (`purge_map_drafts`, migration `20261202230000_draft_retention.sql`), and admin sign-in records older than 30 days. TODO(legal): lawyer review before live checkout.
+The terms, privacy, refunds and reprints, and shipping pages are written in `src/content/policies.ts` for Metanomic Automated Systems LLC, doing business as Worldbuilder Maps (single-member LLC): all sales are final, with free reprints for damaged, faulty or lost prints, and drafts are deleted 30 days after they last change. Their contact line uses `SUPPORT_EMAIL` (or `EMAIL_REPLY_TO`) at build time. The checkout states that sales are final and links the terms and refund policy. The daily cron deletes drafts unchanged for 30 days that have no orders, with their images (`purge_map_drafts`, migration `20261202230000_draft_retention.sql`), and admin sign-in records older than 30 days. TODO(legal): lawyer review before live checkout.
 
 ## Customer accounts
 

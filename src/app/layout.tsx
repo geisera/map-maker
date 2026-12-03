@@ -5,7 +5,7 @@ import { SiteFooter } from "@/components/site/SiteFooter";
 import { themeScript } from "@/components/site/ThemeToggle";
 
 export const metadata: Metadata = {
-  title: "Map Maker Atelier — Fantasy Map Studio",
+  title: "Worldbuilder Maps — Fantasy Map Studio",
   description: "Turn a hand-drawn fantasy map into a world of your own.",
 };
 
