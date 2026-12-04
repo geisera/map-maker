@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { inboxAddress } from "./inbox.ts";
 import { orderUrl } from "./order-link.ts";
 import { formatCents } from "./pricing.ts";
 import { carrierLabel } from "./shipping.ts";
@@ -112,20 +113,40 @@ export async function sendSignInCode(to: string, message: { subject: string; tex
     reply_to: env.EMAIL_REPLY_TO?.trim() || undefined }, `sign-in-${createHash("sha256").update(to + message.subject + Date.now()).digest("hex").slice(0, 24)}`);
 }
 
-// Forwards a contact-form message to ADMIN_EMAIL, with Reply-To set to the sender so a reply goes to them.
+// Sends a contact-form message into the shop's inbox (/admin/inbox), from contact-form@ on the sending
+// domain with Reply-To set to the sender, so a reply from the inbox goes to them. Without an inbox
+// address it goes to ADMIN_EMAIL instead.
 export async function sendFeedback(message: { id: string; name: string | null; email: string; orderReference: string | null; message: string },
   env: Record<string, string | undefined> = process.env) {
-  const to = env.ADMIN_EMAIL?.trim(), from = env.EMAIL_FROM?.trim();
+  const from = env.EMAIL_FROM?.trim();
+  const inbox = inboxAddress(env);
+  const to = inbox ?? env.ADMIN_EMAIL?.trim();
   if (!to || !from || !env.RESEND_API_KEY?.trim()) return "skipped" as const;
+  const domain = inbox?.split("@")[1];
   const sender = message.name ? `${message.name} <${message.email}>` : message.email;
   const lines = [`From: ${sender}`, ...(message.orderReference ? [`Order: ${message.orderReference}`] : []), "", message.message];
   const topic = message.orderReference ? `about ${message.orderReference}` : `from ${message.name ?? message.email}`;
   try {
-    await deliver(env, { from, to: [to], reply_to: message.email, subject: `[Worldbuilder Maps] Message ${topic}`, text: lines.join("\n") },
-      `feedback-${message.id}`);
+    await deliver(env, { from: domain ? `Worldbuilder Maps contact form <contact-form@${domain}>` : from, to: [to], reply_to: message.email,
+      subject: `Message ${topic}`, text: lines.join("\n") }, `feedback-${message.id}`);
     return "sent" as const;
   } catch (error) {
     console.error(`[feedback] ${message.id} email failed`, error instanceof Error ? error.message : error);
+    return "failed" as const;
+  }
+}
+
+// Tells ADMIN_EMAIL that an email arrived in the inbox: sender and subject only, with a link to read it.
+export async function sendInboxAlert(email: { id: string; from: string; subject: string }, env: Record<string, string | undefined> = process.env) {
+  const to = env.ADMIN_EMAIL?.trim(), from = env.EMAIL_FROM?.trim();
+  if (!to || !from || !env.RESEND_API_KEY?.trim()) return "skipped" as const;
+  const appUrl = env.PUBLIC_APP_URL?.trim().replace(/\/$/, "");
+  const text = [`From: ${email.from}`, `Subject: ${email.subject}`, "", `Read and reply in the inbox${appUrl ? `: ${appUrl}/admin/inbox` : " (/admin/inbox)"}.`].join("\n");
+  try {
+    await deliver(env, { from, to: [to], subject: `[Worldbuilder Maps] New email from ${email.from}`, text }, `inbox-received-${email.id}`);
+    return "sent" as const;
+  } catch (error) {
+    console.error(`[inbox] alert for ${email.id} failed`, error instanceof Error ? error.message : error);
     return "failed" as const;
   }
 }

@@ -16,7 +16,9 @@ import { ports, serviceRoleKey } from "./env.mjs";
 const illustration = readFileSync(new URL("../fixtures/illustration.jpg", import.meta.url));
 const defaults = { imageDelayMs: 1500, failImages: 0, failPatches: 0, failUploads: 0, unavailableSkus: [], quoteSurchargeCents: 0, failOrders: 0, refuseCancel: false, slowSaveMs: 0,
   // Image sizes the stand-in refuses with HTTP 400, as a model would if a size were over its limits.
-  refuseImageLongEdgeOver: 0 };
+  refuseImageLongEdgeOver: 0,
+  // Answers inbox reads as Resend does for a sending-only API key.
+  inboxRestricted: false };
 // The requested size of each image edit, for tests to check.
 const imageSizes = [];
 const illustrationAt = new Map();
@@ -27,6 +29,50 @@ const sessions = new Map();
 const prodigiOrders = new Map();
 const refunds = new Map();
 const emails = [];
+// The Resend inbox stand-in: threads by id, each with its emails, folder and read state.
+const inboxThreads = new Map();
+
+function inbox(url, request, body, response) {
+  if (request.headers.authorization !== "Bearer re_e2e") return send(response, 401, { message: "Invalid API key" });
+  if (control.inboxRestricted) return send(response, 401, { name: "restricted_api_key", message: "This API key is restricted to only send emails" });
+  const [, , , address, kind, threadId, sub, emailId, action] = url.pathname.split("/");
+  if (decodeURIComponent(address) !== "orders@example.test" || kind !== "threads") return send(response, 404, { name: "not_found" });
+  const summary = thread => {
+    const last = thread.emails[thread.emails.length - 1], first = thread.emails[0];
+    return { id: thread.id, subject: thread.subject, from: first.from, to: first.to, cc: [], bcc: [], labels: [], email_count: thread.emails.length,
+      has_attachment: false, has_draft: false, read: thread.read, received_at: last.received_at, folder: thread.folder };
+  };
+  if (!threadId && request.method === "GET") {
+    const folders = (url.searchParams.get("folders") ?? "inbox").split(",");
+    const read = url.searchParams.get("read");
+    const data = [...inboxThreads.values()].reverse()
+      .filter(thread => folders.includes(thread.folder) && (read === null || String(thread.read) === read)).map(summary);
+    return send(response, 200, { object: "list", has_more: false, data });
+  }
+  const thread = inboxThreads.get(threadId);
+  if (!thread) return send(response, 404, { name: "not_found" });
+  if (!sub && request.method === "PATCH") {
+    const change = JSON.parse(body.toString());
+    if (typeof change.read === "boolean") { thread.read = change.read; thread.emails.forEach(email => { email.read = change.read; }); }
+    if (change.folder) thread.folder = change.folder;
+    return send(response, 200, { object: "inbox_thread", id: thread.id, subject: thread.subject, folder: thread.folder, labels: [], read: thread.read });
+  }
+  if (sub === "emails" && !emailId && request.method === "GET") return send(response, 200, { object: "list", has_more: false, data: thread.emails });
+  if (sub === "emails" && action === "reply" && request.method === "POST") {
+    const original = thread.emails.find(email => email.id === emailId);
+    if (!original) return send(response, 404, { name: "not_found" });
+    const key = request.headers["idempotency-key"];
+    const replayed = thread.emails.find(email => email.idempotencyKey && email.idempotencyKey === key);
+    if (replayed) return send(response, 200, { id: replayed.id });
+    const input = JSON.parse(body.toString());
+    const reply = { id: `${thread.id}_${thread.emails.length + 1}`, direction: "outbound", from: "Worldbuilder Maps <orders@example.test>",
+      to: original.reply_to.length ? original.reply_to : [original.from], cc: [], bcc: [], reply_to: [], subject: `Re: ${thread.subject}`,
+      message_id: null, html: null, text: input.text, attachments: [], read: true, received_at: new Date().toISOString(), idempotencyKey: key };
+    thread.emails.push(reply);
+    return send(response, 200, { id: reply.id });
+  }
+  return send(response, 404, { name: "not_found" });
+}
 
 // ---- Prodigi stand-in: SKUs look like GLOBAL-CAN-24X36. Costs are deterministic for assertions. ----
 const productOptions = { "GLOBAL-CFPM": { color: ["black", "white", "natural"] }, "GLOBAL-CAN": { wrap: ["MirrorWrap", "ImageWrap", "Black", "White"] }, "GLOBAL-FAP": {} };
@@ -274,7 +320,7 @@ http.createServer(async (request, response) => {
     if (url.pathname === "/__control") {
       const next = JSON.parse(body.toString() || "{}");
       // A bare reset (no settings) also forgets stand-in Prodigi orders and sent emails.
-      if (!Object.keys(next).length) { prodigiOrders.clear(); emails.length = 0; refunds.clear(); imageSizes.length = 0; }
+      if (!Object.keys(next).length) { prodigiOrders.clear(); emails.length = 0; refunds.clear(); imageSizes.length = 0; inboxThreads.clear(); }
       control = { ...defaults, ...next };
       log = [];
       return send(response, 200, control);
@@ -338,6 +384,18 @@ http.createServer(async (request, response) => {
       return send(response, 200, { id: email.id });
     }
     if (url.pathname === "/__resend/emails") return send(response, 200, emails);
+    if (url.pathname.startsWith("/resend/inboxes/")) return inbox(url, request, body, response);
+    // Puts a thread in the stand-in inbox: { from, subject, text, replyTo? } (an email "arriving").
+    if (url.pathname === "/__inbox/receive" && request.method === "POST") {
+      const input = JSON.parse(body.toString());
+      const id = `thr_${inboxThreads.size + 1}`;
+      inboxThreads.set(id, { id, folder: "inbox", read: false, subject: input.subject, emails: [{
+        id: `${id}_1`, direction: "inbound", from: input.from, to: [input.to ?? "orders@example.test"], cc: [], bcc: [],
+        reply_to: input.replyTo ? [input.replyTo] : [], subject: input.subject, message_id: null, html: input.html ?? null, text: input.text ?? null,
+        attachments: [], read: false, received_at: new Date().toISOString() }] });
+      return send(response, 200, { id });
+    }
+    if (url.pathname === "/__inbox/state") return send(response, 200, [...inboxThreads.values()]);
     if (url.pathname === "/__openai/sizes") return send(response, 200, imageSizes);
     // Signed download links work without the service key, as Supabase's do.
     if (url.pathname.startsWith("/storage/v1/object/sign/") && request.method === "GET") {

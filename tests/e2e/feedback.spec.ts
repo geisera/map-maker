@@ -26,7 +26,9 @@ test("a message is stored and forwarded to the operator, with the order number f
   const row = JSON.parse(sql("select row_to_json(f) from public.map_feedback f order by created_at desc limit 1"));
   expect(row).toMatchObject({ name: "Ada Lovelace", email: "ada@example.com", order_reference: "MMA-0123456789AB", emailed: "sent" });
   const [forwarded] = await emails(page);
-  expect(forwarded).toMatchObject({ to: ["ops@example.test"], reply_to: "ada@example.com", subject: "[Worldbuilder Maps] Message about MMA-0123456789AB" });
+  // It goes into the shop inbox, from the contact-form address, so a reply from the inbox reaches Ada.
+  expect(forwarded).toMatchObject({ from: "Worldbuilder Maps contact form <contact-form@example.test>", to: ["orders@example.test"],
+    reply_to: "ada@example.com", subject: "Message about MMA-0123456789AB" });
   expect(forwarded.text).toContain("Could I order a second copy for my brother?");
 });
 

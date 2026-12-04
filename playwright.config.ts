@@ -57,6 +57,8 @@ export default defineConfig({
         CRON_SECRET: "cron-e2e",
         ADMIN_PASSWORD: "e2e-admin-password",
         ADMIN_EMAIL: "ops@example.test",
+        // Test-only signing secret for the Resend webhook stand-in (not the live secret, which is set in Vercel).
+        RESEND_WEBHOOK_SECRET: `whsec_${Buffer.from("e2e-resend-webhook-secret").toString("base64")}`,
       },
     },
   ],
