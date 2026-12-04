@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { servicesUrl } from "./support/env.mjs";
 import { resetServices, sql, steer } from "./support/helpers";
@@ -78,10 +79,20 @@ test("a paid order is printed from the approved proof, sent to Prodigi once, and
   await other.goto(link);
   await expect(other.getByText("Your print has shipped.")).toBeVisible();
   await expect(other.getByText(row.merchant_reference)).toBeVisible();
+  // The paid order comes with the full-resolution map, unmarked: the stored illustration, byte for byte.
+  const fullLink = other.getByRole("link", { name: "Download full resolution" });
+  const full = await Promise.all([other.waitForEvent("download"), fullLink.click()]);
+  expect(full[0].suggestedFilename()).toMatch(/-full-resolution\.jpg$/);
+  const fullBytes = await (await other.request.get((await fullLink.getAttribute("href"))!)).body();
+  const fullMeta = await sharp(fullBytes).metadata();
+  expect(Math.max(fullMeta.width!, fullMeta.height!)).toBe(3504);
+  expect(createHash("sha256").update(fullBytes).digest("hex"))
+    .toBe(sql(`select a.sha256 from public.map_orders o join public.map_proofs p on p.id = o.proof_id join public.map_versions v on v.id = p.version_id join public.map_assets a on a.id = v.asset_id where o.id = '${row.id}'`));
   // ...but without the key, or with another order's key, it is refused with an order message.
   await other.goto(`/order/${row.id}`);
   await expect(other.locator("main [role=alert]")).toHaveText("That order could not be found. Open it from the link in your order email.");
   expect((await other.request.get(`/api/orders/${row.id}?key=${"A".repeat(32)}`)).status()).toBe(404);
+  expect((await other.request.get(`/api/orders/${row.id}/download?key=${"A".repeat(32)}`)).status()).toBe(404);
   await phone.close();
 
   // A callback with the wrong token is refused, and the daily sweep needs the cron secret.

@@ -68,6 +68,8 @@ test("prices show while choosing, the proof is approved last, and checkout charg
   const stored = JSON.parse(sql("select row_to_json(o) from public.map_orders o order by created_at desc limit 1"));
   expect(stored).toMatchObject({ status: "pending_payment", currency: "USD", total_cents: 15639 });
   expect(stored.merchant_reference).toMatch(/^MMA-[0-9A-F]{12}$/);
+  // The full-resolution file waits until the order is paid.
+  expect((await page.request.get(`/api/orders/${stored.id}/download`)).status()).toBe(409);
   const sessions = await (await page.request.get(`${servicesUrl}/__stripe/sessions`)).json();
   const session = sessions.find((item: { id: string }) => item.id === stored.stripe_session_id);
   expect(session.amount_total).toBe(15639);

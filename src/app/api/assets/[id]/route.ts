@@ -1,9 +1,14 @@
 import { downloadName, isUuid } from "@/lib/draft";
+import { screenCopy, watermarkedCopy } from "@/lib/map-images";
+import { jpegSize } from "@/lib/proof";
 import { readSession } from "@/lib/session";
 import { readAccount } from "@/lib/account-session";
 import { customerAsset, draftFailure, NotFound, ownedAsset, readObject } from "@/lib/storage";
 
 // Streams a private draft image to the browser that owns it, or to the signed-in customer who saved it.
+// Finished maps (role "output") only leave as a 1536 px screen copy; ?download adds the watermark, and
+// ?meta returns the full-resolution size as JSON. The full file is for print buyers only
+// (/api/orders/[id]/download). Uploaded sketches are the customer's own and are served as stored.
 export async function GET(request: Request, ctx: RouteContext<"/api/assets/[id]">) {
   const { id } = await ctx.params;
   try {
@@ -16,13 +21,21 @@ export async function GET(request: Request, ctx: RouteContext<"/api/assets/[id]"
       if (!account) throw error;
       return customerAsset(account.id, account.email, id);
     });
-    const bytes = await readObject(asset.object_key);
+    const stored = await readObject(asset.object_key);
+    const params = new URL(request.url).searchParams;
+    const finished = asset.role === "output";
+    if (params.has("meta")) {
+      const size = jpegSize(stored);
+      return Response.json({ width: size?.width ?? null, height: size?.height ?? null }, { headers: { "Cache-Control": "private, max-age=3600" } });
+    }
+    const download = params.get("download");
+    const bytes = !finished ? stored : download !== null ? await watermarkedCopy(stored) : await screenCopy(stored);
     const headers: Record<string, string> = {
       "Content-Type": "image/jpeg",
-      "Cache-Control": "private, no-store",
+      // An asset never changes, so the browser may keep its copy.
+      "Cache-Control": "private, max-age=3600",
       "X-Content-Type-Options": "nosniff",
     };
-    const download = new URL(request.url).searchParams.get("download");
     if (download !== null) {
       const suffix = /^v\d{1,3}$/.test(download) ? `${download}-illustrated` : asset.role === "source" ? "original" : "illustrated";
       headers["Content-Disposition"] = `attachment; filename="${downloadName(asset.title, suffix)}"`;
