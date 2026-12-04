@@ -563,7 +563,7 @@ export type AccountDraft = { id: string; title: string; updated_at: string; sett
   map_orders: { id: string }[] };
 export type AccountOrder = {
   id: string; merchant_reference: string; status: string; fulfilment_status: string; total_cents: number; tax_cents: number;
-  currency: string; created_at: string; shipments: Shipment[];
+  refunded_cents: number; currency: string; created_at: string; shipments: Shipment[];
   map_proofs: { product: string; size: string } | null; map_quotes: { copies: number } | null;
 };
 
@@ -633,7 +633,7 @@ export async function deleteAccountMap(customerId: string, projectId: string) {
 export async function accountOrders(email: string) {
   const pattern = email.replace(/[\\%_]/g, char => `\\${char}`);
   return rest<AccountOrder[]>(`map_orders?customer->>email=ilike.${encodeURIComponent(pattern)}&status=neq.pending_payment`
-    + "&select=id,merchant_reference,status,fulfilment_status,total_cents,tax_cents,currency,created_at,shipments,"
+    + "&select=id,merchant_reference,status,fulfilment_status,total_cents,tax_cents,refunded_cents,currency,created_at,shipments,"
     + "map_proofs!map_orders_proof_id_fkey(product,size),map_quotes!map_orders_quote_id_fkey(copies)&order=created_at.desc&limit=100");
 }
 

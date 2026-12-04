@@ -9,7 +9,7 @@ import { SignInForm } from "./SignInForm";
 import { formatCents } from "@/lib/pricing";
 
 type Map = { id: string; title: string; updatedAt: string; imageId: string; illustrated: boolean; ordered: boolean };
-type Order = { id: string; reference: string; placedAt: string; fulfilment: string; totalCents: number; currency: string; description: string; url: string };
+type Order = { id: string; reference: string; placedAt: string; fulfilment: string; totalCents: number; currency: string; description: string; url: string; downloadUrl: string | null };
 type Account = { email: string; maps: Map[]; orders: Order[] };
 
 const stages: Record<string, string> = {
@@ -119,6 +119,7 @@ export function AccountPage() {
                 <div>
                   <Link href={order.url} className="font-medium text-accent underline underline-offset-2">{order.reference}</Link>
                   <p className="text-sm text-muted">{order.description} · {date(order.placedAt)}</p>
+                  {order.downloadUrl && <a href={order.downloadUrl} download className="text-sm font-medium text-accent underline underline-offset-2">Download full-resolution map</a>}
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-sm tabular-nums text-ink">{formatCents(order.totalCents, order.currency)}</span>

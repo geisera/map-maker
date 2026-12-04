@@ -2,18 +2,18 @@
 
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeftIcon } from "@heroicons/react/20/solid";
+import { ArrowDownTrayIcon, ArrowLeftIcon } from "@heroicons/react/20/solid";
 import { checkoutCopy } from "@/content/copy";
 import { formatCents } from "@/lib/pricing";
 import { carrierLabel } from "@/lib/shipping";
-import { Alert, Badge, ButtonLink } from "@/components/ui";
+import { Alert, Badge, ButtonLink, buttonClass } from "@/components/ui";
 
 type Fulfilment = keyof typeof checkoutCopy.fulfilment | "not_started";
 type Shipment = { carrier: string | null; service: string | null; trackingNumber: string | null; trackingUrl: string | null; dispatchedAt: string | null };
 type Order = {
   reference: string; status: string; currency: string; totalCents: number;
   copies: number; shippingMethod: string; product: string; size: string;
-  fulfilment: Fulfilment; shipments: Shipment[]; taxCents: number; refundedCents: number;
+  fulfilment: Fulfilment; shipments: Shipment[]; taxCents: number; refundedCents: number; fullFile: boolean;
 };
 
 const badges: Record<Fulfilment, { label: string; tone: "neutral" | "warn" | "success" | "error" }> = {
@@ -72,6 +72,15 @@ export function OrderStatus() {
             </div>)}
           </dl>
         </section>
+        {order.fullFile && <section aria-labelledby="full-file" className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface px-4 py-5 shadow-xs ring-1 ring-line sm:px-6">
+          <div>
+            <h2 id="full-file" className="text-base/7 font-semibold text-ink">Your map file</h2>
+            <p className="mt-1 text-sm text-muted">The full-resolution illustration, without a watermark, comes with your print. It’s yours to keep for personal use.</p>
+          </div>
+          <a href={`/api/orders/${id}/download${key ? `?key=${encodeURIComponent(key)}` : ""}`} download
+            className={buttonClass("primary", "md", "shrink-0")}>
+            <ArrowDownTrayIcon aria-hidden="true" className="-ml-0.5 size-5" /> Download full resolution</a>
+        </section>}
         {order.shipments.length > 0 && <section aria-labelledby="tracking" className="overflow-hidden rounded-lg bg-surface shadow-xs ring-1 ring-line">
           <h2 id="tracking" className="px-4 py-5 text-base/7 font-semibold text-ink sm:px-6">Tracking</h2>
           <ul className="divide-y divide-line border-t border-line">

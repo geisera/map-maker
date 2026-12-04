@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import sharp from "sharp";
 import { servicesUrl } from "./support/env.mjs";
 import { alerts, finishedMap, illustrate, openStudio, resetServices, saved, serviceLog, sketch, steer, uploadSketch } from "./support/helpers";
 
@@ -188,8 +189,9 @@ test("a running illustration resumes after a reload, and an edit can be cancelle
   await expect(finishedMap(page)).toBeVisible();
   await expect(page.getByLabel("Illustration version").locator("option")).toHaveCount(1);
   await expect(page.getByRole("checkbox", { name: "I checked the place names" })).toBeChecked();
-  const download = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download finished map" }).click()]);
+  const download = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download preview" }).click()]);
   expect(download[0].suggestedFilename()).toBe("sketch-v1-illustrated.jpg");
+  await expect(page.getByText("The download is a screen-size preview with a small watermark.")).toBeVisible();
 });
 
 test("illustrations are generated at the largest size, and at the standard size if the model refuses it", async ({ page }) => {
@@ -202,7 +204,24 @@ test("illustrations are generated at the largest size, and at the standard size 
   expect(first.compression).toBe("92");
   expect(["3504x2336", "2336x3504"]).toContain(first.size);
   const [width, height] = first.size.split("x").map(Number);
-  await expect.poll(() => finishedMap(page).evaluate((image: HTMLImageElement) => `${image.naturalWidth}x${image.naturalHeight}`)).toBe(`${width}x${height}`);
+  // The browser gets a 1536 px copy; the full size is only reported.
+  const shown = width > height ? "1536x1024" : "1024x1536";
+  await expect.poll(() => finishedMap(page).evaluate((image: HTMLImageElement) => `${image.naturalWidth}x${image.naturalHeight}`)).toBe(shown);
+  const src = await finishedMap(page).getAttribute("src");
+  expect(await (await page.request.get(`${src}?meta`)).json()).toEqual({ width, height });
+
+  // The free download is the same screen-size copy with a watermark in its bottom-right corner.
+  const display = Buffer.from(await (await page.request.get(src!)).body());
+  const preview = Buffer.from(await (await page.request.get(`${src}?download=v1`)).body());
+  const [displayMeta, previewMeta] = await Promise.all([sharp(display).metadata(), sharp(preview).metadata()]);
+  expect(`${previewMeta.width}x${previewMeta.height}`).toBe(shown);
+  // stats() reads the whole input, so each region is cut out first.
+  const mean = async (bytes: Buffer, region: { left: number; top: number; width: number; height: number }) =>
+    (await sharp(await sharp(bytes).extract(region).toBuffer()).stats()).channels[0].mean;
+  const corner = (bytes: Buffer, meta: { width?: number; height?: number }) => mean(bytes, { left: meta.width! - 360, top: meta.height! - 80, width: 340, height: 60 });
+  expect(await corner(display, displayMeta) - await corner(preview, previewMeta)).toBeGreaterThan(15);
+  const middle = (bytes: Buffer) => mean(bytes, { left: 400, top: 400, width: 100, height: 100 });
+  expect(Math.abs(await middle(display) - await middle(preview))).toBeLessThan(3);
 
   await resetServices(page);
   await steer(page, { refuseImageLongEdgeOver: 1536 });

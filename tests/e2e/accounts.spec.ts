@@ -112,6 +112,9 @@ test("orders paid with an email appear when that email signs in", async ({ page,
   const orders = other.getByRole("region", { name: "Orders" });
   await expect(orders.getByRole("link", { name: row.merchant_reference })).toBeVisible();
   await expect(orders.getByText("Sent to printer").first()).toBeVisible();
+  // Each paid order offers its full-resolution map.
+  const fullFile = orders.getByRole("link", { name: "Download full-resolution map" }).first();
+  expect((await other.request.get((await fullFile.getAttribute("href"))!)).headers()["content-disposition"]).toMatch(/full-resolution\.jpg/);
   await expect(other.getByRole("region", { name: "Saved maps" }).getByRole("listitem").first()).toBeVisible();
   // A map that was ordered is removed from the account but kept with its order.
   other.once("dialog", dialog => { expect(dialog.message()).toContain("we keep it with that order"); void dialog.accept(); });

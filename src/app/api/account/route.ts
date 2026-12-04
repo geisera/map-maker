@@ -1,7 +1,8 @@
 import { connection } from "next/server";
 import { products, sizes, type ProductKey, type SizeKey } from "@/config/catalog";
 import { readAccount } from "@/lib/account-session";
-import { orderUrl } from "@/lib/order-link";
+import { fullDownloadPath, fullFileAvailable } from "@/lib/order-download";
+import { orderKey, orderUrl } from "@/lib/order-link";
 import { accountDrafts, accountOrders } from "@/lib/storage";
 
 // The signed-in customer's saved maps and the orders paid with their email address.
@@ -23,6 +24,8 @@ export async function GET(request: Request) {
         totalCents: order.total_cents + (order.tax_cents ?? 0), currency: order.currency,
         description: `${order.map_quotes?.copies ?? 1} × ${products[order.map_proofs?.product as ProductKey]?.label ?? "Print"}, ${sizes[order.map_proofs?.size as SizeKey]?.label ?? ""}`,
         url: orderUrl(origin, order.id).replace(origin, ""),
+        // The full-resolution, unmarked map comes with every paid print order.
+        downloadUrl: fullFileAvailable(order) ? fullDownloadPath(order.id, orderKey(order.id)) : null,
       })),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

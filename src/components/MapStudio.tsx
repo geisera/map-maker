@@ -412,9 +412,9 @@ export function MapStudio() {
         {error && <Alert tone="error" role="alert">{error}</Alert>}
         {photo && !projectId && !busy && !restoring && <Alert tone="error" role="alert">{copy.draft.unsaved}</Alert>}
 
-        {selected && finished && !showOriginal && <Panel title="Finished map" description={copy.draft.note}
+        {selected && finished && !showOriginal && <Panel title="Finished map" description={`${copy.draft.note} ${copy.draft.downloadNote}`}
           action={<a className={buttonClass("primary", "md", "shrink-0 whitespace-nowrap")} href={downloadUrl(selected.assetId, `v${selectedIndex + 1}`)} download>
-            <ArrowDownTrayIcon aria-hidden="true" className="-ml-0.5 size-5" /> Download finished map</a>}>
+            <ArrowDownTrayIcon aria-hidden="true" className="-ml-0.5 size-5" /> Download preview</a>}>
           <div className="grid gap-6 md:grid-cols-2">
             <div className="space-y-5">
               <Field id="version" label="Illustration version">

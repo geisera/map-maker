@@ -85,6 +85,8 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
   const [changeNote, setChangeNote] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
+  // The browser gets a screen-size copy; the proof and resolution note use the full map's size.
+  const [fullSize, setFullSize] = useState<{ width: number; height: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showBar, setShowBar] = useState(false);
@@ -117,6 +119,10 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
     const element = new Image();
     element.onload = () => setImage(element);
     element.src = imageUrl;
+    let live = true;
+    fetch(`${imageUrl}?meta`).then(response => response.ok ? response.json() : null)
+      .then(size => { if (live && size?.width && size?.height) setFullSize(size); }).catch(() => undefined);
+    return () => { live = false; };
   }, [imageUrl]);
 
   // Live prices for the current choice, for every speed. Earlier answers are ignored once the choice moves on.
@@ -152,8 +158,8 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
   const sizeLabel = catalog?.sizes.find(item => item.key === size)?.label ?? "";
   const optionLabel = definition?.option?.values.find(item => item.value === option)?.label ?? null;
   const transform = useMemo(() => image && definition && size
-    ? proofTransform(image.naturalWidth, image.naturalHeight, product as ProductKey, size as SizeKey, { width: 2, height: 3 })
-    : null, [image, definition, product, size]);
+    ? proofTransform(fullSize?.width ?? image.naturalWidth, fullSize?.height ?? image.naturalHeight, product as ProductKey, size as SizeKey, { width: 2, height: 3 })
+    : null, [image, fullSize, definition, product, size]);
 
   if (!catalog?.enabled) return null;
 
