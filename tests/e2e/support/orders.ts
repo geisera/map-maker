@@ -38,9 +38,10 @@ export const field = (id: string, column: string) => sql(`select ${column} from 
 export const prodigiOrders = async (page: Page) => (await (await page.request.get(`${servicesUrl}/__prodigi/orders`)).json()) as {
   request: Record<string, unknown> & { items: { sku: string; copies: number; assets: { url: string }[] }[] };
   order: { id: string; charges: { prodigiInvoiceNumber: string; totalCost: { amount: string } }[] }; asset: { status: number; bytes: number; md5Matches: boolean };
+  slip: { status: number; type: string | null; base64: string } | null;
 }[];
 export const emails = async (page: Page) => (await (await page.request.get(`${servicesUrl}/__resend/emails`)).json()) as
-  { subject: string; to: string[]; text: string; idempotencyKey: string }[];
+  { subject: string; to: string[]; text: string; idempotencyKey: string; reply_to?: string }[];
 
 
 // Signs a Stripe event for the app's webhook, as Stripe would.

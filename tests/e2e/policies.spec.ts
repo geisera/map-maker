@@ -8,7 +8,7 @@ test("the policy pages name the business and state that sales are final", async 
   await expect(page.getByRole("heading", { level: 1, name: "Terms of service" })).toBeVisible();
   await expect(page.getByText("Worldbuilder Maps is a trade name of Metanomic Automated Systems LLC").first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "All sales are final" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Policies" }).getByRole("link", { name: "Shipping" }).click();
+  await page.getByRole("navigation", { name: "Help and policies" }).getByRole("link", { name: "Shipping" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Shipping" })).toBeVisible();
   await page.goto("/privacy");
   await expect(page.getByText("deleted 30 days after they were last changed")).toBeVisible();

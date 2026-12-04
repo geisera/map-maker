@@ -2,12 +2,13 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { costRiseAllowed, products, sizes, type ProductKey, type ShippingMethod, type SizeKey } from "../config/catalog.ts";
 import { commerceConfig, CommerceUnavailable, type CommerceConfig } from "./commerce.ts";
 import { sendAdminAlert, sendOrderEmail, type EmailKind } from "./email.ts";
+import { renderOrderSlip } from "./order-slip.ts";
 import { PrintFileMismatch, renderPrintFile } from "./print-file.ts";
 import { createOrder, fetchOrder, OrderRejected, orderRequest, ProductUnavailable, quote, type OrderState } from "./prodigi.ts";
 import type { ProofTransform } from "./proof.ts";
 import {
   claimFulfilment, fulfilmentOrder, queueEntry, readObject, readPrintFile, recordOrderEvent, signedPrintUrl, staleSubmittedOrders,
-  storePrintFile, updateFulfilment, updateQueue, type FulfilmentOrder, type FulfilmentStatus,
+  storePackingSlip, storePrintFile, updateFulfilment, updateQueue, type FulfilmentOrder, type FulfilmentStatus,
 } from "./storage.ts";
 
 // Sends paid orders to Prodigi. Each paid order has one queue entry; a worker claims it for ten minutes,
@@ -84,6 +85,23 @@ async function printFile(order: FulfilmentOrder) {
   return { key, md5: rendered.md5 };
 }
 
+// The per-order packing slip, rendered and stored once, then linked for Prodigi. A slip that cannot be
+// made never holds up the print: the order goes without it (Prodigi then uses the dashboard's default
+// insert set, if one is active) and the failure is recorded.
+async function packingSlip(config: CommerceConfig, order: FulfilmentOrder) {
+  if (!config.appUrl) return null;
+  try {
+    const key = await storePackingSlip(order.id, await renderOrderSlip(order, config.appUrl));
+    await recordOrderEvent(order.id, "packing_slip", { key });
+    return await signedPrintUrl(key, printLinkSeconds);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[fulfilment] ${order.merchant_reference} packing slip not made: ${message}`);
+    await recordOrderEvent(order.id, "packing_slip_failed", { error: message }).catch(() => {});
+    return null;
+  }
+}
+
 async function submit(config: CommerceConfig, order: FulfilmentOrder, acceptPriceRise: boolean) {
   const customer = order.customer;
   if (!customer?.address?.line1) throw new Error("The delivery address has not been recorded yet.");
@@ -108,6 +126,7 @@ async function submit(config: CommerceConfig, order: FulfilmentOrder, acceptPric
     orderId: order.id, merchantReference: order.merchant_reference, sku: order.map_proofs.sku, copies: q.copies,
     attributes: order.map_proofs.attributes, shippingMethod: method,
     assetUrl: await signedPrintUrl(file.key, printLinkSeconds), assetMd5: file.md5,
+    packingSlipUrl: await packingSlip(config, order),
     callbackUrl: config.appUrl ? `${config.appUrl}/api/webhooks/prodigi?order=${order.id}&token=${callbackToken(config, order.id)}` : null,
     recipient: {
       name: customer.name, email: customer.email, phoneNumber: customer.phone,

@@ -176,6 +176,7 @@ export type OrderRequest = {
   items: { merchantReference: string; sku: string; copies: number; sizing: "fillPrintArea"; attributes: Record<string, string>;
     assets: { printArea: "default"; url: string; md5Hash: string }[] }[];
   metadata: Record<string, string>;
+  branding?: { packing_slip_bw: { url: string } };
 };
 type ProdigiShipment = {
   id?: string; status?: string; dispatchDate?: string;
@@ -202,6 +203,7 @@ export class OrderRejected extends Error {}
 export function orderRequest(input: {
   merchantReference: string; sku: string; copies: number; attributes: Record<string, string>; shippingMethod: ShippingMethod;
   assetUrl: string; assetMd5: string; recipient: Recipient; callbackUrl: string | null; orderId: string;
+  packingSlipUrl?: string | null;
 }): OrderRequest {
   return {
     merchantReference: input.merchantReference,
@@ -215,6 +217,8 @@ export function orderRequest(input: {
       attributes: input.attributes, assets: [{ printArea: "default", url: input.assetUrl, md5Hash: input.assetMd5 }],
     }],
     metadata: { orderId: input.orderId },
+    // The per-order b&w packing slip. Without it Prodigi uses the dashboard's default insert set, if any.
+    ...(input.packingSlipUrl ? { branding: { packing_slip_bw: { url: input.packingSlipUrl } } } : {}),
   };
 }
 

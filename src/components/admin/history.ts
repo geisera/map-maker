@@ -35,6 +35,10 @@ export function describeEvent(event: HistoryEvent): HistoryEntry {
     case "print_file":
       return entry("Print file made", [`${text(d.width)} × ${text(d.height)} px at 300 dpi${d.bytes ? `, ${megabytes(d.bytes)}` : ""}.`], "neutral",
         ["width", "height", "bytes", "key", "md5"]);
+    case "packing_slip":
+      return entry("Packing slip made", ["A Map Charter for this order was attached to the Prodigi order."], "neutral", ["key"]);
+    case "packing_slip_failed":
+      return entry("Packing slip not made", ["The order went to Prodigi without its own slip.", text(d.error)], "warn", ["error"]);
     case "on_hold": {
       const lines = [text(d.reason)];
       if (typeof d.quotedItemsCents === "number")

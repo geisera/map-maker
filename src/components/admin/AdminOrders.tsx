@@ -35,6 +35,7 @@ export function AdminOrders() {
       <h1 id="admin-orders" className="font-serif text-3xl font-semibold tracking-tight text-ink">Orders</h1>
       <div className="flex items-center gap-4">
         <Link href="/admin/catalogue" className="text-sm font-medium text-accent underline underline-offset-2">Print catalogue</Link>
+        <a href="/api/admin/packing-slip" target="_blank" rel="noopener" className="text-sm font-medium text-accent underline underline-offset-2">Sample packing slip</a>
         <Button variant="secondary" onClick={signOut}>Sign out</Button>
       </div>
     </div>

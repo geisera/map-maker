@@ -145,3 +145,22 @@ test("order links carry a key that opens only that order", async () => {
   assert.match(composeEmail("confirmed", { id, reference: "MMA-ABC", to: "a@b.test", name: "Ada", totalCents: 100, currency: "USD", description: "x" },
     "https://shop.test", env).text, new RegExp(`Order status: https://shop\\.test/order/${id}\\?key=${key}`));
 });
+
+test("the packing slip wraps text to its columns and goes with the Prodigi order only when there is one", async () => {
+  const { wrap, slipSvg, slipSize } = await import("../src/lib/packing-slip.ts");
+  const { orderRequest } = await import("../src/lib/prodigi.ts");
+  assert.deepEqual(wrap("one two three four five six", 260, 40), ["one two three", "four five six"]);
+  const base = { merchantReference: "MMA-0123456789AB", sku: "GLOBAL-FAP-12X18", copies: 1, attributes: {}, shippingMethod: "Standard",
+    assetUrl: "https://x.test/a.jpg", assetMd5: "0".repeat(32), recipient: {}, callbackUrl: null, orderId: "o" };
+  assert.equal("branding" in orderRequest(base), false);
+  assert.deepEqual(orderRequest({ ...base, packingSlipUrl: "https://x.test/s.jpg" }).branding, { packing_slip_bw: { url: "https://x.test/s.jpg" } });
+
+  const svg = await slipSvg({ reference: "MMA-0123456789AB", printedOn: new Date("2026-12-04T15:00:00Z"), title: "Emberfall & <Ash>", subtitle: "",
+    styleName: "Loremaster’s Ink", product: "canvas", productLabel: "Stretched canvas", sizeLabel: "16 × 24 in", optionName: "Canvas edges",
+    optionLabel: "Black", copies: 2, edition: 3, thumbnail: null, appUrl: "https://worldbuildermaps.com" });
+  assert.match(svg, new RegExp(`width="${slipSize.width}" height="${slipSize.height}"`));
+  for (const text of ["Emberfall &amp; &lt;Ash&gt;", "Rendered in Loremaster’s Ink", "Printed December 4, 2026", "No. 3", "Canvas edges", "Black",
+    "MMA-0123456789AB", "worldbuildermaps.com/feedback", "worldbuildermaps.com/account", "ready to hang", "#WorldbuilderMaps"])
+    assert.ok(svg.includes(text), text);
+  assert.ok(!svg.includes("$"), "no prices on the slip");
+});

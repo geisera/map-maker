@@ -12,7 +12,8 @@ export function SiteFooter() {
         <span>Worldbuilder Maps</span>
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-        <nav aria-label="Policies" className="flex flex-wrap gap-x-6 gap-y-2">
+        <nav aria-label="Help and policies" className="flex flex-wrap gap-x-6 gap-y-2">
+          <Link href="/feedback" className="text-sm/6 text-muted hover:text-ink">Contact</Link>
           {Object.entries(copy.policies).map(([path, label]) =>
             <Link key={path} href={"/" + path} className="text-sm/6 text-muted hover:text-ink">{label}</Link>)}
         </nav>

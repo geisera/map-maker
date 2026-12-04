@@ -103,7 +103,7 @@ test("keeps a change made just before leaving the studio by a link", async ({ pa
   await openStudio(page);
   await uploadSketch(page);
   await page.getByLabel("Map title (optional)").fill("Typed then left");
-  await page.getByRole("navigation", { name: "Policies" }).getByRole("link", { name: "Terms" }).click(); // Before the autosave runs.
+  await page.getByRole("navigation", { name: "Help and policies" }).getByRole("link", { name: "Terms" }).click(); // Before the autosave runs.
   await page.waitForURL("**/terms");
   await openStudio(page);
   await expect(page.getByLabel("Map title (optional)")).toHaveValue("Typed then left");

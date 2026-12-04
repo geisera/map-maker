@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import sharp from "sharp";
 import { servicesUrl } from "./support/env.mjs";
 import { resetServices, sql, steer } from "./support/helpers";
 import { checkout, emails, field, pay, prodigiOrders } from "./support/orders";
@@ -33,6 +34,12 @@ test("a paid order is printed from the approved proof, sent to Prodigi once, and
   // Prodigi could download the file through the signed link, and it matched the checksum.
   expect(sent.asset).toMatchObject({ status: 200, md5Matches: true });
   expect(sent.asset.bytes).toBeGreaterThan(100_000);
+  // The per-order packing slip went with it: a 2480 × 3508 b&w JPEG Prodigi could download.
+  expect(sent.request.branding).toEqual({ packing_slip_bw: { url: expect.stringContaining(`${row.id}-packing-slip.jpg`) } });
+  expect(sent.slip).toMatchObject({ status: 200, type: "image/jpeg" });
+  const slip = await sharp(Buffer.from(sent.slip!.base64, "base64")).metadata();
+  expect([slip.format, slip.width, slip.height, slip.channels]).toEqual(["jpeg", 2480, 3508, 1]);
+  expect(sql(`select count(*) from public.map_order_events where order_id = '${row.id}' and kind = 'packing_slip'`)).toBe("1");
   expect(field(row.id, "prodigi_order_id")).toBe(sent.order.id);
 
   // A repeated Stripe event, and the order page, never order twice.

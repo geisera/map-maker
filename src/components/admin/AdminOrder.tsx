@@ -8,6 +8,7 @@ import { Alert, Badge, Button, cx } from "@/components/ui";
 import { carrierLabel } from "@/lib/shipping";
 import { money, statusLabels, statusTone, when, whenExact } from "./format";
 import { history, type Tone } from "./history";
+import { PackingSlip } from "./PackingSlip";
 import { ProdigiCharges } from "./ProdigiCharges";
 
 const dots: Record<Tone, string> = { neutral: "bg-line", success: "bg-success", warn: "bg-accent", error: "bg-danger" };
@@ -123,6 +124,8 @@ export function AdminOrder() {
     </div>
 
     <ProdigiCharges orderId={order.id} order={order} refreshKey={refreshKey} />
+
+    <PackingSlip orderId={order.id} refreshKey={refreshKey} />
 
     <section aria-labelledby="history">
       <h2 id="history" className="text-base font-semibold text-ink">History</h2>

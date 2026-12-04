@@ -111,3 +111,21 @@ export async function sendSignInCode(to: string, message: { subject: string; tex
   return deliver(env, { from, to: [to], subject: message.subject, text: message.text, html: message.html,
     reply_to: env.EMAIL_REPLY_TO?.trim() || undefined }, `sign-in-${createHash("sha256").update(to + message.subject + Date.now()).digest("hex").slice(0, 24)}`);
 }
+
+// Forwards a contact-form message to ADMIN_EMAIL, with Reply-To set to the sender so a reply goes to them.
+export async function sendFeedback(message: { id: string; name: string | null; email: string; orderReference: string | null; message: string },
+  env: Record<string, string | undefined> = process.env) {
+  const to = env.ADMIN_EMAIL?.trim(), from = env.EMAIL_FROM?.trim();
+  if (!to || !from || !env.RESEND_API_KEY?.trim()) return "skipped" as const;
+  const sender = message.name ? `${message.name} <${message.email}>` : message.email;
+  const lines = [`From: ${sender}`, ...(message.orderReference ? [`Order: ${message.orderReference}`] : []), "", message.message];
+  const topic = message.orderReference ? `about ${message.orderReference}` : `from ${message.name ?? message.email}`;
+  try {
+    await deliver(env, { from, to: [to], reply_to: message.email, subject: `[Worldbuilder Maps] Message ${topic}`, text: lines.join("\n") },
+      `feedback-${message.id}`);
+    return "sent" as const;
+  } catch (error) {
+    console.error(`[feedback] ${message.id} email failed`, error instanceof Error ? error.message : error);
+    return "failed" as const;
+  }
+}

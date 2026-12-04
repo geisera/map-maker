@@ -8,3 +8,10 @@ export const treatments = {
 export function normalizeStyle(value: unknown) {
   return value === "tolkien-ink" ? "loremaster-ink" : value;
 }
+
+// Display names, as the studio shows them (also used on the packing slip).
+export const styleNames: Record<string, string> = {
+  "loremaster-ink": "Loremaster’s Ink",
+  "nautical-parchment": "Aged Nautical Parchment",
+  "vibrant-watercolor": "Vibrant Watercolor",
+};
