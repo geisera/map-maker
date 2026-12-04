@@ -77,3 +77,20 @@ test("the catalogue check covers every product, size and option the site offers"
   assert.deepEqual(canvas.attributes, { wrap: "MirrorWrap" });
   assert.deepEqual(canvas.label, { product: "Stretched canvas", size: "16 × 24 in", option: "Mirrored image" });
 });
+
+test("the print preview maps squares of the print back onto the map and reports the enlargement", async () => {
+  const { previewTransform, cropRect, sourceRegion, enlargement } = await import("../src/lib/print-preview.ts");
+  // A 3504 × 2336 landscape map at 16 × 24 in: 7200 × 4800 px at 300 dpi, nothing cropped.
+  const transform = previewTransform({ width: 3504, height: 2336 }, "poster", "16x24");
+  assert.deepEqual(transform.printAreaPx, { width: 7200, height: 4800 });
+  assert.deepEqual(enlargement(transform), { printPx: { width: 7200, height: 4800 }, sourceDpi: 146, factor: 2.05 });
+  assert.equal(enlargement(previewTransform({ width: 3504, height: 2336 }, "poster", "24x36")).sourceDpi, 97);
+  // A 3-inch square in the middle, and one pushed against the corner, stay inside the print.
+  assert.deepEqual(cropRect(transform, 0.5, 0.5, 3), { left: 3150, top: 1950, width: 900, height: 900 });
+  assert.deepEqual(cropRect(transform, 1, 0, 3), { left: 6300, top: 0, width: 900, height: 900 });
+  assert.deepEqual(sourceRegion(transform, { left: 3150, top: 1950, width: 900, height: 900 }), { left: 1533, top: 949, width: 438, height: 438 });
+  // The approved proof's transform is used when it is for the same map and size.
+  const approved = { ...transform, printAreaPx: { width: 7216, height: 4812 } };
+  assert.equal(previewTransform({ width: 3504, height: 2336 }, "poster", "16x24", approved), approved);
+  assert.notEqual(previewTransform({ width: 3504, height: 2336 }, "poster", "24x36", approved), approved);
+});

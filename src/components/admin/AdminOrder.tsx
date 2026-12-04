@@ -94,6 +94,7 @@ export function AdminOrder() {
       {heldForPrice && <Button variant="secondary" disabled={!!busy} onClick={() => run("accept_price")}>{busy === "accept_price" ? "Sending…" : "Accept current price and send"}</Button>}
       {order.prodigi_order_id && <Button variant="secondary" disabled={!!busy} onClick={() => run("refresh")}>{busy === "refresh" ? "Refreshing…" : "Refresh from Prodigi"}</Button>}
       {refundable && <Button variant="soft" disabled={!!busy} onClick={() => run("cancel_refund")}>{busy === "cancel_refund" ? "Cancelling…" : "Cancel and refund"}</Button>}
+      <Link href={`/admin/orders/${order.id}/print`} className="inline-flex items-center rounded-md px-3 py-2 text-sm font-semibold text-accent ring-1 ring-line hover:bg-well">Print preview</Link>
     </section>
 
     <div className="grid gap-6 lg:grid-cols-2">
