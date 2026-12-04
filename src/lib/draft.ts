@@ -1,6 +1,8 @@
 // Pure draft validation shared by the API routes and tests. Keep this module free of imports.
 
 export const maxAssetBytes = 4_000_000;
+// Finished illustrations, generated at up to 3504 × 2336 px (see src/lib/generation-worker.ts).
+export const maxIllustrationBytes = 20_000_000;
 export const framings = ["custom", "square", "portrait", "landscape", "portrait-crop", "landscape-crop"] as const;
 export type DraftFraming = typeof framings[number];
 export type DraftCrop = { top: number; right: number; bottom: number; left: number };

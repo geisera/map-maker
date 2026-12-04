@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { servicesUrl } from "./support/env.mjs";
 import { alerts, finishedMap, illustrate, openStudio, resetServices, saved, serviceLog, sketch, steer, uploadSketch } from "./support/helpers";
 
 // Drafts, autosave and illustration jobs at phone and desktop widths, against a local database,
@@ -189,4 +190,26 @@ test("a running illustration resumes after a reload, and an edit can be cancelle
   await expect(page.getByRole("checkbox", { name: "I checked the place names" })).toBeChecked();
   const download = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download finished map" }).click()]);
   expect(download[0].suggestedFilename()).toBe("sketch-v1-illustrated.jpg");
+});
+
+test("illustrations are generated at the largest size, and at the standard size if the model refuses it", async ({ page }) => {
+  const sizes = async () => (await (await page.request.get(`${servicesUrl}/__openai/sizes`)).json()) as { size: string; compression: string }[];
+  await openStudio(page);
+  await uploadSketch(page);
+  await illustrate(page);
+  await expect(finishedMap(page)).toBeVisible({ timeout: 60_000 });
+  const [first] = await sizes();
+  expect(first.compression).toBe("92");
+  expect(["3504x2336", "2336x3504"]).toContain(first.size);
+  const [width, height] = first.size.split("x").map(Number);
+  await expect.poll(() => finishedMap(page).evaluate((image: HTMLImageElement) => `${image.naturalWidth}x${image.naturalHeight}`)).toBe(`${width}x${height}`);
+
+  await resetServices(page);
+  await steer(page, { refuseImageLongEdgeOver: 1536 });
+  await openStudio(page);
+  await uploadSketch(page);
+  await illustrate(page);
+  await expect(finishedMap(page)).toBeVisible({ timeout: 60_000 });
+  const fallback = (await sizes()).map(item => item.size);
+  expect(fallback).toEqual([first.size, width > height ? "1536x1024" : "1024x1536"]);
 });
