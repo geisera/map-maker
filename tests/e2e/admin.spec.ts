@@ -149,3 +149,29 @@ test("the print catalogue check reports each print, its costs and prices, and an
   await expect(poster).toContainText(/\$\d+\.\d\d \+ \$8\.99 → \$\d+\.\d\d/);
   sql("delete from public.map_admin_logins");
 });
+
+test("the print preview shows an order's map enlarged to each print size", async ({ page }) => {
+  sql("delete from public.map_admin_logins");
+  const row = await checkout(page);
+  await signIn(page);
+  await page.goto(`/admin/orders/${row.id}`);
+  await page.getByRole("link", { name: "Print preview" }).click();
+  await expect(page.getByRole("heading", { name: `Print preview · ${row.merchant_reference}` })).toBeVisible();
+  const facts = page.getByTestId("print-facts");
+  // The order is a 12 × 18 poster of a 2336 × 3504 portrait map: 3600 × 5400 px, about 1.54× larger.
+  await expect(facts).toContainText("2336 × 3504 px");
+  await expect(facts).toContainText("3600 × 5400 px");
+  await expect(facts).toContainText("1.54×");
+  await expect(page.getByRole("radio", { name: "12 × 18 in" })).toBeChecked();
+
+  const square = page.getByRole("img", { name: /one print pixel per screen pixel/ });
+  await expect.poll(() => square.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth)).toBe(900);
+  await page.getByRole("radio", { name: "24 × 36 in" }).check();
+  await expect(facts).toContainText("7200 × 10800 px");
+  await expect(facts).toContainText("Soft up close");
+  await page.getByRole("radio", { name: "2 by 2 inches" }).check();
+  await page.getByRole("button", { name: "Choose the spot to look at closely" }).click({ position: { x: 5, y: 5 } });
+  await expect.poll(() => square.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth)).toBe(600);
+  await expect(square).toHaveAttribute("src", /x=0\.0\d\d&y=0\.0\d\d&inches=2/);
+  sql("delete from public.map_admin_logins");
+});
