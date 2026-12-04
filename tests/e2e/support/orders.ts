@@ -41,7 +41,7 @@ export const prodigiOrders = async (page: Page) => (await (await page.request.ge
   slip: { status: number; type: string | null; base64: string } | null;
 }[];
 export const emails = async (page: Page) => (await (await page.request.get(`${servicesUrl}/__resend/emails`)).json()) as
-  { subject: string; to: string[]; text: string; idempotencyKey: string; reply_to?: string }[];
+  { from: string; subject: string; to: string[]; text: string; idempotencyKey: string; reply_to?: string }[];
 
 
 // Signs a Stripe event for the app's webhook, as Stripe would.

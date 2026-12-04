@@ -57,6 +57,7 @@ export default defineConfig({
         CRON_SECRET: "cron-e2e",
         ADMIN_PASSWORD: "e2e-admin-password",
         ADMIN_EMAIL: "ops@example.test",
+        RESEND_WEBHOOK_SECRET: "whsec_ZTJlLXJlc2VuZC13ZWJob29rLXNlY3JldA==",
       },
     },
   ],
