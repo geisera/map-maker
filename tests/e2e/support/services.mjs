@@ -96,6 +96,10 @@ async function prodigiCreateOrder(body, response) {
   const asset = await fetch(item.assets[0].url);
   const bytes = Buffer.from(await asset.arrayBuffer());
   const md5 = createHash("md5").update(bytes).digest("hex");
+  // Prodigi fetches a per-order packing slip from its URL too; keep it for the tests to inspect.
+  const slipUrl = request.branding?.packing_slip_bw?.url;
+  const slipResponse = slipUrl ? await fetch(slipUrl) : null;
+  const slip = slipResponse ? { status: slipResponse.status, type: slipResponse.headers.get("content-type"), base64: Buffer.from(await slipResponse.arrayBuffer()).toString("base64") } : null;
   const id = `ord_${prodigiOrders.size + 1}${Date.now()}`;
   const order = { id, merchantReference: request.merchantReference, created: new Date().toISOString(),
     status: { stage: "InProgress", issues: [], details: { downloadAssets: "NotStarted", printReadyAssetsPrepared: "NotStarted",
@@ -109,7 +113,7 @@ async function prodigiCreateOrder(body, response) {
         { id: "chi_1", description: `${item.sku} × ${item.copies}`, itemSku: item.sku, cost: { amount: dollars((unitCostCents(parseSku(item.sku)) + control.quoteSurchargeCents) * item.copies), currency: "USD" } },
         { id: "chi_2", description: `${request.shippingMethod} shipping`, itemSku: null, cost: { amount: shippingCosts[request.shippingMethod] ?? "0.00", currency: "USD" } },
       ] }] };
-  prodigiOrders.set(id, { request, order, asset: { status: asset.status, bytes: bytes.length, md5Matches: md5 === item.assets[0].md5Hash } });
+  prodigiOrders.set(id, { request, order, asset: { status: asset.status, bytes: bytes.length, md5Matches: md5 === item.assets[0].md5Hash }, slip });
   log.push(`prodigi order ${id} ${request.merchantReference}`);
   send(response, 200, { outcome: "Created", order });
 }

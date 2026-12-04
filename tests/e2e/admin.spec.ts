@@ -60,6 +60,10 @@ test("a held order can be sent at Prodigi's current price, then cancelled at Pro
   await expect(page.getByRole("region", { name: "Customer" }).getByText("Ada Lovelace")).toBeVisible();
   const charges = page.getByRole("region", { name: "Prodigi charges" });
   await expect(charges).toContainText("Not sent to Prodigi yet.");
+  // Before it is sent, the packing slip is a preview of the one the order will get.
+  const slip = page.getByRole("region", { name: "Packing slip" });
+  await expect(slip.getByText("Preview")).toBeVisible();
+  await expect(slip.getByRole("img", { name: /Packing slip preview/ })).toBeVisible();
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Accept current price and send" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Released." })).toContainText("submitted");
@@ -72,6 +76,8 @@ test("a held order can be sent at Prodigi's current price, then cancelled at Pro
   const charge = sent.order.charges[0];
   const billedCents = Math.round(Number(charge.totalCost.amount) * 100);
   await expect(charges).toContainText(`Invoice ${charge.prodigiInvoiceNumber}`);
+  await expect(slip.getByText("Sent to Prodigi")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Packing slip made" })).toHaveCount(1);
   await expect(charges.getByRole("row", { name: /Total billed/ })).toContainText(`$${charge.totalCost.amount}`);
   await expect(charges.getByRole("cell", { name: /shipping/ })).toBeVisible();
   const marginCents = 3479 - billedCents;

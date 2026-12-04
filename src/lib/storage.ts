@@ -52,10 +52,10 @@ async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const objectPath = (key: string, from = bucket) => `${from}/${key.split("/").map(encodeURIComponent).join("/")}`;
 
-async function putObject(key: string, bytes: Uint8Array, { upsert = false, timeout = 30000, to = bucket } = {}) {
+async function putObject(key: string, bytes: Uint8Array, { upsert = false, timeout = 30000, to = bucket, contentType = "image/jpeg" } = {}) {
   const response = await call(`/storage/v1/object/${objectPath(key, to)}`, {
     method: "POST", body: Buffer.from(bytes), timeout,
-    headers: { "Content-Type": "image/jpeg", "x-upsert": String(upsert), "Cache-Control": "no-store" },
+    headers: { "Content-Type": contentType, "x-upsert": String(upsert), "Cache-Control": "no-store" },
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: string; message?: string } | null;
@@ -376,7 +376,7 @@ export type FulfilmentOrder = OrderRow & {
   print_asset_key: string | null; shipments: Shipment[]; fulfilment_updated_at: string | null;
   refunded_cents: number; disputed_at: string | null; tax_cents: number;
   map_quotes: QuoteRow & { destination_postal_code: string | null; destination_state: string | null };
-  map_proofs: ProofRow & { map_versions: { map_assets: { object_key: string; sha256: string } | null } | null };
+  map_proofs: ProofRow & { map_versions: { style: string; personalization: unknown; map_assets: { object_key: string; sha256: string } | null } | null };
 };
 export type QueueEntry = { order_id: string; attempts: number; next_attempt_at: string; locked_until: string | null; last_error: string | null; done_at: string | null; accept_price_rise: boolean };
 
@@ -398,7 +398,7 @@ export async function updateQueue(orderId: string, change: Partial<Omit<QueueEnt
 
 export async function fulfilmentOrder(orderId: string) {
   const rows = await rest<FulfilmentOrder[]>(`map_orders?id=${eq(orderId)}&select=*,`
-    + "map_quotes!map_orders_quote_id_fkey(*),map_proofs!map_orders_proof_id_fkey(*,map_versions(map_assets(object_key,sha256)))");
+    + "map_quotes!map_orders_quote_id_fkey(*),map_proofs!map_orders_proof_id_fkey(*,map_versions(style,personalization,map_assets(object_key,sha256)))");
   if (!rows[0]) throw new NotFound();
   return rows[0];
 }
@@ -450,6 +450,21 @@ export async function storePrintFile(orderId: string, bytes: Uint8Array) {
 }
 
 export const readPrintFile = (key: string) => readObject(key, printBucket);
+
+// The order's packing slip, next to its print file.
+export const packingSlipKey = (orderId: string) => `${orderId}-packing-slip.jpg`;
+export async function storePackingSlip(orderId: string, bytes: Uint8Array) {
+  const key = packingSlipKey(orderId);
+  await putObject(key, bytes, { upsert: true, timeout: 60000, to: printBucket });
+  return key;
+}
+
+// Which paid copy of this map version an order is: 1 for the first order of it, 2 for the next, and so on.
+export async function editionNumber(versionId: string, createdAt: string) {
+  const rows = await rest<{ id: string }[]>(`map_orders?select=id,map_proofs!map_orders_proof_id_fkey!inner(version_id)`
+    + `&map_proofs.version_id=${eq(versionId)}&status=eq.paid&created_at=lte.${encodeURIComponent(createdAt)}`);
+  return Math.max(1, rows.length);
+}
 
 // A time-limited download link for a private object, for the print service to fetch.
 export async function signedPrintUrl(key: string, expiresInSeconds: number) {
@@ -638,4 +653,22 @@ export async function customerAsset(customerId: string, email: string, id: strin
 
 export async function purgeSignInCodes(before: Date) {
   await rest(`map_sign_in_codes?created_at=lt.${encodeURIComponent(before.toISOString())}`, { method: "DELETE" });
+}
+
+// ---- Contact form ----
+
+export async function recentFeedbackCount(clientHash: string, since: Date) {
+  const rows = await rest<{ id: string }[]>(`map_feedback?client_hash=${eq(clientHash)}&created_at=gte.${encodeURIComponent(since.toISOString())}&select=id`);
+  return rows.length;
+}
+
+export async function storeFeedback(message: { name: string | null; email: string; orderReference: string | null; message: string; clientHash: string }) {
+  const rows = await rest<{ id: string }[]>("map_feedback", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({
+    name: message.name, email: message.email, order_reference: message.orderReference, message: message.message, client_hash: message.clientHash,
+  }) });
+  return rows[0].id;
+}
+
+export async function markFeedbackEmailed(id: string, emailed: "sent" | "skipped" | "failed") {
+  await rest(`map_feedback?id=${eq(id)}`, { method: "PATCH", body: JSON.stringify({ emailed }) });
 }
