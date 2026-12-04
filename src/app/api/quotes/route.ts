@@ -1,10 +1,11 @@
-import { currency, destinationCountry, maxCopies, parseDeliveryArea, pricing, quoteLifetimeMinutes, shippingMethods, type ShippingMethod, type SizeKey } from "@/config/catalog";
+import { currency, destinationCountry, maxCopies, parseDeliveryArea, pricing, quoteLifetimeMinutes, shippingMethods, usStates, type ShippingMethod, type SizeKey } from "@/config/catalog";
 import { commerceConfig } from "@/lib/commerce";
 import { checkoutFailure } from "@/lib/checkout-errors";
 import { isUuid } from "@/lib/draft";
 import { quote as supplierQuote, verifyProduct } from "@/lib/prodigi";
 import { retailPrice } from "@/lib/pricing";
 import { readSession } from "@/lib/session";
+import { stateForZip } from "@/lib/zip";
 import { insertQuote, NotFound, ownedProof } from "@/lib/storage";
 
 // Prices an approved proof for delivery to a US ZIP code. The stored quote is the only source of the checkout price.
@@ -12,8 +13,13 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const copies = body?.copies;
   const shippingMethod = body?.shippingMethod;
-  const area = parseDeliveryArea(body?.postalCode, body?.state);
-  if (!area) return Response.json({ error: "Enter a valid US ZIP code and state." }, { status: 400 });
+  // The state comes from the ZIP code when the browser does not send one. A ZIP code that belongs to
+  // another state is refused, so the stored destination is consistent.
+  const zipState = typeof body?.postalCode === "string" ? stateForZip(body.postalCode) : null;
+  const area = parseDeliveryArea(body?.postalCode, body?.state || zipState);
+  if (!area) return Response.json({ error: "Enter a valid US ZIP code." }, { status: 400 });
+  if (zipState && zipState !== area.state)
+    return Response.json({ error: `That ZIP code is in ${usStates[zipState]}, not ${usStates[area.state]}.` }, { status: 400 });
   if (!isUuid(body?.proofId) || !Number.isInteger(copies) || copies < 1 || copies > maxCopies
     || typeof shippingMethod !== "string" || !Object.hasOwn(shippingMethods, shippingMethod))
     return Response.json({ error: `Choose a delivery option and 1 to ${maxCopies} copies.` }, { status: 400 });

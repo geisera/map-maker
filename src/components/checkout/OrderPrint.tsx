@@ -2,21 +2,32 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ShoppingCartIcon } from "@heroicons/react/20/solid";
-import { Alert, Badge, Button, Checkbox, Field, Input, Select } from "@/components/ui";
+import { LockClosedIcon, ShieldCheckIcon, ShoppingCartIcon, TruckIcon } from "@heroicons/react/20/solid";
+import { Alert, Badge, Button, Checkbox, Field, Input, OptionCards, RadioCards, Select, Stepper, cx } from "@/components/ui";
 import { checkoutCopy } from "@/content/copy";
 import type { ProductKey, SizeKey } from "@/config/catalog";
 import { formatCents } from "@/lib/pricing";
 import { proofTransform, type ProofTransform } from "@/lib/proof";
+import { stateForZip } from "@/lib/zip";
+
+// The order panel. The customer chooses format, size, copies and speed with prices shown at every
+// step, gives a ZIP code, sees the total, and approves the proof last. Checkout then records the
+// approval, prices the approved proof (the only price charged) and opens Stripe Checkout.
 
 type Catalog = {
   enabled: boolean; testMode: boolean; taxAtCheckout?: boolean; maxCopies: number; shippingMethods: string[];
   states: { code: string; name: string }[];
   sizes: { key: string; label: string }[];
-  products: { key: string; label: string; description: string; option: { label: string; values: { value: string; label: string }[] } | null }[];
+  products: { key: string; label: string; plural: string; description: string; option: { label: string; values: { value: string; label: string }[] } | null }[];
 };
-type Quote = { id: string; copies: number; currency: string; unitPriceCents: number; shippingPriceCents: number; totalCents: number;
-  postalCode: string; state: string };
+type ListPrice = { product: string; size: string; unitPriceCents: number | null };
+type Delivery = { method: string; unitPriceCents: number; shippingPriceCents: number; totalCents: number; transitDays: [number, number] | null };
+type Preview = { key: string; delivery: Delivery[] };
+type Quote = { id: string; totalCents: number; currency: string };
+
+const zipPattern = /^\d{5}(-\d{4})?$/;
+const zipKey = "wm:last-zip";
+const money = (cents: number) => formatCents(cents, "USD");
 
 async function post<T>(url: string, body: unknown): Promise<T> {
   const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
@@ -50,23 +61,37 @@ function ProofPreview({ image, transform }: { image: HTMLImageElement; transform
   return <canvas ref={canvas} className="h-auto w-full rounded-sm bg-white shadow-sm ring-1 ring-line" aria-label={`${checkoutCopy.proofTitle}: ${transform.trimIn.width} by ${transform.trimIn.height} inches`} />;
 }
 
+function readZip() {
+  try { return window.localStorage.getItem(zipKey) ?? ""; } catch { return ""; }
+}
+function rememberZip(zip: string) {
+  try { window.localStorage.setItem(zipKey, zip); } catch { /* storage unavailable */ }
+}
+
 export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
   projectId: string; versionId: string; imageUrl: string; labelsReviewed: boolean;
 }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [list, setList] = useState<ListPrice[] | null>(null);
   const [product, setProduct] = useState("");
   const [size, setSize] = useState("");
   const [option, setOption] = useState<string | null>(null);
-  const [image, setImage] = useState<HTMLImageElement | null>(null);
-  const [proofId, setProofId] = useState("");
   const [copies, setCopies] = useState(1);
-  const [delivery, setDelivery] = useState("Standard");
+  const [method, setMethod] = useState("Standard");
   const [postalCode, setPostalCode] = useState("");
-  const [state, setState] = useState("");
-  const areaReady = /^\d{5}(-\d{4})?$/.test(postalCode.trim()) && state !== "";
-  const [quote, setQuote] = useState<Quote | null>(null);
-  const [busy, setBusy] = useState("");
+  const [stateOverride, setStateOverride] = useState("");
+  const [choosingState, setChoosingState] = useState(false);
+  const [approved, setApproved] = useState(false);
+  const [changeNote, setChangeNote] = useState("");
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showBar, setShowBar] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const checkoutButton = useRef<HTMLButtonElement>(null);
+  const approval = useRef<HTMLDivElement>(null);
+  const zipField = useRef<HTMLInputElement>(null);
   // Shown when Stripe sends the customer back with ?checkout=cancelled.
   const [notice] = useState(() => typeof window !== "undefined"
     && new URLSearchParams(window.location.search).get("checkout") === "cancelled" ? checkoutCopy.cancelled : "");
@@ -77,8 +102,16 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
       const first = value.products[0];
       if (first) { setProduct(first.key); setOption(first.option?.values[0]?.value ?? null); }
       if (value.sizes[0]) setSize(value.sizes[1]?.key ?? value.sizes[0].key);
+      if (value.shippingMethods.length && !value.shippingMethods.includes("Standard")) setMethod(value.shippingMethods[0]);
+      setPostalCode(current => current || readZip());
     }).catch(() => setCatalog(null));
   }, []);
+
+  useEffect(() => {
+    if (!catalog?.enabled) return;
+    fetch("/api/prices", { cache: "no-store" }).then(response => response.ok ? response.json() : null)
+      .then(value => setList(value?.prices ?? null)).catch(() => setList(null));
+  }, [catalog?.enabled]);
 
   useEffect(() => {
     const element = new Image();
@@ -86,129 +119,250 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
     element.src = imageUrl;
   }, [imageUrl]);
 
-  // Any change to what is printed withdraws the approval and the price. The parent remounts this
-  // component when the selected version changes.
-  function choose(change: () => void) { change(); setProofId(""); setQuote(null); setError(""); }
-  function adjust(change: () => void) { change(); setQuote(null); }
+  // Live prices for the current choice, for every speed. Earlier answers are ignored once the choice moves on.
+  const previewKey = product && size ? JSON.stringify([product, size, option, copies]) : "";
+  useEffect(() => {
+    if (!previewKey || !catalog?.enabled || !labelsReviewed) return;
+    let current = true;
+    const timer = window.setTimeout(() => {
+      post<{ delivery: Delivery[] }>("/api/quotes/preview", { selection: { product, size, option }, copies })
+        .then(value => { if (current) { setPreview({ key: previewKey, delivery: value.delivery }); setError(""); } })
+        .catch(err => { if (current) { setPreview({ key: previewKey, delivery: [] }); setError(err instanceof Error ? err.message : ""); } });
+    }, 250);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [previewKey, catalog?.enabled, labelsReviewed, product, size, option, copies]);
+
+  // The mobile bar shows while the panel is on screen but its own checkout button is not.
+  useEffect(() => {
+    const section = panel.current, button = checkoutButton.current;
+    if (!section || !button || typeof IntersectionObserver === "undefined") return;
+    let panelVisible = false, buttonVisible = false;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target === section) panelVisible = entry.isIntersecting;
+        if (entry.target === button) buttonVisible = entry.isIntersecting;
+      }
+      setShowBar(panelVisible && !buttonVisible);
+    });
+    observer.observe(section); observer.observe(button);
+    return () => observer.disconnect();
+  }, [catalog?.enabled, labelsReviewed]);
 
   const definition = catalog?.products.find(item => item.key === product);
+  const sizeLabel = catalog?.sizes.find(item => item.key === size)?.label ?? "";
+  const optionLabel = definition?.option?.values.find(item => item.value === option)?.label ?? null;
   const transform = useMemo(() => image && definition && size
     ? proofTransform(image.naturalWidth, image.naturalHeight, product as ProductKey, size as SizeKey, { width: 2, height: 3 })
     : null, [image, definition, product, size]);
 
   if (!catalog?.enabled) return null;
 
-  async function approve(checked: boolean) {
-    if (!checked) { setProofId(""); setQuote(null); return; }
-    setBusy("approve"); setError("");
+  const fresh = preview?.key === previewKey ? preview : null;
+  const chosen = fresh?.delivery.find(item => item.method === method) ?? null;
+  const zip = postalCode.trim();
+  const zipValid = zipPattern.test(zip);
+  const zipState = zipValid ? stateForZip(zip) : null;
+  const state = stateOverride || zipState || "";
+  const stateName = catalog.states.find(item => item.code === state)?.name ?? "";
+  const listPrice = (productKey: string, sizeKey: string) => list?.find(item => item.product === productKey && item.size === sizeKey)?.unitPriceCents ?? null;
+  const fromPrice = (productKey: string) => {
+    const prices = catalog.sizes.map(item => listPrice(productKey, item.key)).filter((cents): cents is number => cents !== null);
+    return prices.length ? Math.min(...prices) : null;
+  };
+  const starting = catalog.products.map(item => ({ label: item.plural, cents: fromPrice(item.key) })).filter(item => item.cents !== null);
+  const missing = [
+    !zipValid && checkoutCopy.missing.zip,
+    zipValid && !state && checkoutCopy.missing.state,
+    !approved && checkoutCopy.missing.approve,
+    !chosen && checkoutCopy.missing.price,
+  ].filter((item): item is string => !!item);
+  const ready = missing.length === 0;
+
+  // Changing what is printed withdraws the approval, with a note saying why.
+  function change(what: string, apply: () => void) {
+    apply();
+    if (approved) { setApproved(false); setChangeNote(checkoutCopy.reapprove(what)); }
+    setError("");
+  }
+
+  function goToMissing() {
+    if (!zipValid || (zipValid && !state)) { zipField.current?.focus(); zipField.current?.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+    if (!approved) { approval.current?.scrollIntoView({ block: "center", behavior: "smooth" }); approval.current?.querySelector("input")?.focus(); return; }
+    checkoutButton.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  async function checkout() {
+    if (!ready || !chosen) { goToMissing(); return; }
+    setBusy(true); setError("");
     try {
       const { proof } = await post<{ proof: { id: string } }>("/api/proofs", {
         projectId, versionId, approved: true, selection: { product, size, option },
       });
-      setProofId(proof.id);
-    } catch (err) { setError(err instanceof Error ? err.message : ""); }
-    finally { setBusy(""); }
+      const { quote } = await post<{ quote: Quote }>("/api/quotes", {
+        proofId: proof.id, copies, shippingMethod: method, postalCode: zip, state,
+      });
+      rememberZip(zip);
+      if (quote.totalCents !== chosen.totalCents) {
+        // Prodigi's price moved between the live price and checkout: show the new total and stop.
+        setPreview(null);
+        setError(checkoutCopy.priceChanged(formatCents(quote.totalCents, quote.currency)));
+        setBusy(false);
+        return;
+      }
+      window.location.assign((await post<{ url: string }>("/api/checkout", { quoteId: quote.id })).url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "");
+      setBusy(false);
+    }
   }
 
-  async function price() {
-    setBusy("quote"); setError("");
-    try { setQuote((await post<{ quote: Quote }>("/api/quotes", { proofId, copies, shippingMethod: delivery, postalCode: postalCode.trim(), state })).quote); }
-    catch (err) { setError(err instanceof Error ? err.message : ""); }
-    finally { setBusy(""); }
-  }
+  const totalText = chosen ? money(chosen.totalCents) : null;
 
-  async function checkout() {
-    if (!quote) return;
-    setBusy("checkout"); setError("");
-    try { window.location.assign((await post<{ url: string }>("/api/checkout", { quoteId: quote.id })).url); }
-    catch (err) { setError(err instanceof Error ? err.message : ""); setBusy(""); }
-  }
-
-  return <section aria-labelledby="order-print-heading" className="overflow-hidden rounded-lg bg-surface shadow-xs ring-1 ring-line">
+  return <section ref={panel} aria-labelledby="order-print-heading" className="rounded-lg bg-surface shadow-xs ring-1 ring-line">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
-      <h2 id="order-print-heading" className="flex items-center gap-2 text-base/7 font-semibold text-ink">
-        <ShoppingCartIcon aria-hidden="true" className="size-5 text-primary" /> {checkoutCopy.heading}
-      </h2>
+      <div>
+        <h2 id="order-print-heading" className="flex items-center gap-2 text-base/7 font-semibold text-ink">
+          <ShoppingCartIcon aria-hidden="true" className="size-5 text-primary" /> {checkoutCopy.heading}
+        </h2>
+        {starting.length > 0 && <p className="mt-0.5 text-sm text-muted tabular-nums" data-testid="starting-prices">
+          {starting.map(item => `${item.label} from ${money(item.cents!)}`).join(" · ")}
+        </p>}
+      </div>
       {catalog.testMode && <Badge>{checkoutCopy.testMode}</Badge>}
     </div>
-    <div className="space-y-6 px-4 py-5 sm:px-5">
-      {notice && <Alert role="status">{notice}</Alert>}
-      {!labelsReviewed ? <p className="text-sm text-muted">{checkoutCopy.reviewFirst}</p> : <fieldset disabled={busy !== ""}>
-        <legend className="sr-only">{checkoutCopy.heading}</legend>
-        <div className="grid gap-8 md:grid-cols-2">
-          <div className="space-y-5">
-            <Field id="print-product" label={checkoutCopy.product} hint={definition?.description}>
-              <Select id="print-product" value={product} onChange={e => {
-                const next = catalog.products.find(item => item.key === e.target.value);
-                choose(() => { setProduct(e.target.value); setOption(next?.option?.values[0]?.value ?? null); });
-              }}>
-                {catalog.products.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
-              </Select>
+    <div className="px-4 py-5 sm:px-5">
+      {notice && <Alert role="status" className="mb-5">{notice}</Alert>}
+      {!labelsReviewed ? <p className="text-sm text-muted">{checkoutCopy.reviewFirst}</p> : <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <fieldset disabled={busy} className="min-w-0 space-y-6">
+          <legend className="sr-only">{checkoutCopy.heading}</legend>
+
+          <RadioCards name="print-product" legend={checkoutCopy.product} value={product} columns="sm:grid-cols-2"
+            onChange={value => change("Format", () => {
+              const next = catalog.products.find(item => item.key === value);
+              setProduct(value); setOption(next?.option?.values[0]?.value ?? null);
+            })}
+            options={catalog.products.map(item => {
+              const from = fromPrice(item.key);
+              return { value: item.key, title: item.label, description: item.description, label: item.label,
+                detail: from !== null ? `From ${money(from)}` : undefined };
+            })} />
+
+          <OptionCards name="print-size" legend={checkoutCopy.size} value={size}
+            onChange={value => change("Size", () => setSize(value))}
+            options={catalog.sizes.map(item => {
+              const live = item.key === size ? fresh?.delivery[0]?.unitPriceCents : undefined;
+              const cents = live ?? listPrice(product, item.key);
+              return { value: item.key, title: item.label, label: item.label, disabled: list !== null && cents === null,
+                detail: cents !== null && cents !== undefined ? money(cents) : undefined };
+            })} />
+
+          {definition?.option && <Field id="print-option" label={definition.option.label}>
+            <Select id="print-option" value={option ?? ""} onChange={e => change(definition.option!.label, () => setOption(e.target.value))}>
+              {definition.option.values.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </Select>
+          </Field>}
+
+          <Stepper id="print-copies" label={checkoutCopy.copies} value={copies} min={1} max={catalog.maxCopies}
+            onChange={value => setCopies(value)} hint={chosen ? checkoutCopy.each(money(chosen.unitPriceCents)) : undefined} />
+
+          <div>
+          <RadioCards name="print-delivery" legend={checkoutCopy.delivery} value={method} onChange={setMethod}
+            options={catalog.shippingMethods.map(name => {
+              const item = fresh?.delivery.find(entry => entry.method === name);
+              return { value: name, title: name, label: name, disabled: !!fresh && !item,
+                description: item?.transitDays ? checkoutCopy.transit(item.transitDays[0], item.transitDays[1]) : undefined,
+                detail: item ? money(item.shippingPriceCents) : fresh ? "Not available" : undefined };
+            })} />
+          <p className="mt-2 text-xs text-muted">{checkoutCopy.transitNote}</p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="print-zip" label={checkoutCopy.postalCode}>
+              <Input ref={zipField} id="print-zip" inputMode="numeric" autoComplete="shipping postal-code" maxLength={10} placeholder="12345"
+                value={postalCode} onChange={e => { setPostalCode(e.target.value); setStateOverride(""); setChoosingState(false); }}
+                aria-describedby="print-zip-state" />
             </Field>
-            <Field id="print-size" label={checkoutCopy.size}>
-              <Select id="print-size" value={size} onChange={e => choose(() => setSize(e.target.value))}>
-                {catalog.sizes.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
-              </Select>
-            </Field>
-            {definition?.option && <Field id="print-option" label={definition.option.label}>
-              <Select id="print-option" value={option ?? ""} onChange={e => choose(() => setOption(e.target.value))}>
-                {definition.option.values.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </Select>
-            </Field>}
-            <Checkbox id="proof-approved" checked={proofId !== "" || busy === "approve"} onChange={e => void approve(e.target.checked)}
+            <div id="print-zip-state" className="self-end text-sm" aria-live="polite">
+              {zipValid && zipState && !choosingState && <p className="flex flex-wrap items-center gap-x-2 py-1.5 text-ink">
+                <span>{stateName} <span aria-hidden="true" className="text-success">✓</span></span>
+                <button type="button" className="text-accent underline underline-offset-2" onClick={() => setChoosingState(true)}>{checkoutCopy.changeState}</button>
+              </p>}
+              {zipValid && (!zipState || choosingState) && <Field id="print-state" label={checkoutCopy.state} hint={!zipState ? checkoutCopy.zipUnknown : undefined}>
+                <Select id="print-state" autoComplete="shipping address-level1" value={state} onChange={e => setStateOverride(e.target.value)}>
+                  <option value="">Choose a state</option>
+                  {catalog.states.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}
+                </Select>
+              </Field>}
+            </div>
+          </div>
+
+          <section aria-labelledby="order-summary" className="rounded-lg bg-well p-4 sm:p-5">
+            <h3 id="order-summary" className="text-sm font-semibold text-ink">{checkoutCopy.summary}</h3>
+            {!fresh && !error && <p role="status" className="mt-3 text-sm text-muted">{checkoutCopy.updating}</p>}
+            {chosen && <dl className="mt-3 space-y-2 text-sm">
+              <div className="flex justify-between gap-4">
+                <dt className="text-ink">{sizeLabel} {definition?.label}{optionLabel && <span className="text-muted"> · {optionLabel}</span>}
+                  <span className="block text-muted">{checkoutCopy.quantity(copies)} × {money(chosen.unitPriceCents)}</span></dt>
+                <dd className="text-ink tabular-nums">{money(chosen.unitPriceCents * copies)}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-ink">{checkoutCopy.shippingLine(method)}
+                  {chosen.transitDays && <span className="block text-muted">{checkoutCopy.transit(chosen.transitDays[0], chosen.transitDays[1])} in transit after printing</span>}</dt>
+                <dd className="text-ink tabular-nums">{money(chosen.shippingPriceCents)}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-ink">{checkoutCopy.taxLine}{stateName && <span className="text-muted"> ({state})</span>}</dt>
+                <dd className="text-muted">{checkoutCopy.taxAtCheckout}</dd>
+              </div>
+              <div className="flex justify-between gap-4 border-t border-line pt-3 text-base">
+                <dt className="font-semibold text-ink">{checkoutCopy.totalLine}</dt>
+                <dd className="font-semibold text-ink tabular-nums" data-testid="order-total">{money(chosen.totalCents)}</dd>
+              </div>
+            </dl>}
+          </section>
+
+          {changeNote && !approved && <Alert role="status">{changeNote}</Alert>}
+          <div ref={approval}>
+            <Checkbox id="proof-approved" checked={approved} onChange={e => { setApproved(e.target.checked); setChangeNote(""); }}
               label={checkoutCopy.approve} description={checkoutCopy.proofHelp} />
           </div>
-          {image && transform && <figure className="space-y-2">
-            <figcaption className="text-sm font-medium text-ink">{checkoutCopy.proofTitle} · {transform.trimIn.width} × {transform.trimIn.height} in</figcaption>
-            <ProofPreview image={image} transform={transform} />
-            {transform.effectiveDpi < 150 && <p className="text-xs/5 text-muted">{checkoutCopy.lowResolution}</p>}
-          </figure>}
-        </div>
 
-        {proofId && <div className="mt-8 grid gap-5 border-t border-line pt-6 sm:grid-cols-2">
-          <Field id="print-zip" label={checkoutCopy.postalCode}>
-            <Input id="print-zip" inputMode="numeric" autoComplete="shipping postal-code" maxLength={10} placeholder="12345"
-              value={postalCode} onChange={e => adjust(() => setPostalCode(e.target.value))} />
-          </Field>
-          <Field id="print-state" label={checkoutCopy.state}>
-            <Select id="print-state" autoComplete="shipping address-level1" value={state} onChange={e => adjust(() => setState(e.target.value))}>
-              <option value="">Choose a state</option>
-              {catalog.states.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}
-            </Select>
-          </Field>
-          <Field id="print-copies" label={checkoutCopy.copies}>
-            <Input id="print-copies" type="number" min={1} max={catalog.maxCopies} value={copies}
-              onChange={e => adjust(() => setCopies(Math.min(catalog.maxCopies, Math.max(1, Number(e.target.value) || 1))))} />
-          </Field>
-          <Field id="print-delivery" label={checkoutCopy.delivery}>
-            <Select id="print-delivery" value={delivery} onChange={e => adjust(() => setDelivery(e.target.value))}>
-              {catalog.shippingMethods.map(method => <option key={method} value={method}>{method}</option>)}
-            </Select>
-          </Field>
-          {!quote && <Button className="sm:col-span-2 sm:justify-self-start" disabled={!areaReady} onClick={() => void price()}>
-            {busy === "quote" ? checkoutCopy.pricing : checkoutCopy.getPrice}</Button>}
-        </div>}
+          <div>
+            <Button ref={checkoutButton} variant="primary" size="lg" className="w-full" aria-describedby={ready ? undefined : "checkout-missing"}
+              onClick={() => void checkout()}>
+              {busy ? checkoutCopy.redirecting : totalText ? checkoutCopy.checkout(totalText) : checkoutCopy.checkoutPlain}
+            </Button>
+            {!ready && !busy && <ul id="checkout-missing" className="mt-2 space-y-0.5 text-sm text-muted">
+              {missing.map(item => <li key={item}>{item}</li>)}
+            </ul>}
+            <ul className="mt-4 space-y-2 text-sm text-muted">
+              <li className="flex gap-2"><ShieldCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
+                <span>{checkoutCopy.trust.reprint} <Link href="/refunds" className="text-accent underline underline-offset-2">{checkoutCopy.trust.reprintLink}</Link></span></li>
+              <li className="flex gap-2"><LockClosedIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink" /><span>{checkoutCopy.trust.secure}</span></li>
+              <li className="flex gap-2"><TruckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink" /><span>{checkoutCopy.trust.made}</span></li>
+            </ul>
+            <p className="mt-3 text-xs text-muted">{checkoutCopy.finalSale} By continuing you agree to the{" "}
+              <Link href="/terms" className="underline underline-offset-2">terms</Link> and the{" "}
+              <Link href="/refunds" className="underline underline-offset-2">refunds and reprints policy</Link>.</p>
+          </div>
+          {error && <Alert tone="error" role="alert">{error}</Alert>}
+        </fieldset>
 
-        {quote && <div className="mt-6 rounded-lg bg-well p-4 sm:p-5">
-          <dl className="space-y-3 text-sm">
-            <div className="flex justify-between gap-4"><dt className="text-muted">{checkoutCopy.priceLine} ({quote.copies} × {formatCents(quote.unitPriceCents, quote.currency)})</dt>
-              <dd className="font-medium text-ink tabular-nums">{formatCents(quote.unitPriceCents * quote.copies, quote.currency)}</dd></div>
-            <div className="flex justify-between gap-4"><dt className="text-muted">{checkoutCopy.shippingLine}</dt>
-              <dd className="font-medium text-ink tabular-nums">{formatCents(quote.shippingPriceCents, quote.currency)}</dd></div>
-            <div className="flex justify-between gap-4 border-t border-line pt-3 text-base"><dt className="font-semibold text-ink">{checkoutCopy.totalLine}</dt>
-              <dd className="font-semibold text-ink tabular-nums">{formatCents(quote.totalCents, quote.currency)}</dd></div>
-          </dl>
-          <p className="mt-3 text-xs text-muted">{checkoutCopy.pricedFor(quote.postalCode, quote.state)} {checkoutCopy.priceExpires}
-            {catalog.taxAtCheckout && <> {checkoutCopy.taxAtCheckout}</>}</p>
-          <Button variant="primary" size="lg" className="mt-4 w-full" onClick={() => void checkout()}>
-            {busy === "checkout" ? checkoutCopy.redirecting : checkoutCopy.checkout}
-          </Button>
-          <p className="mt-3 text-xs text-muted">{checkoutCopy.finalSale} By continuing you agree to the{" "}
-            <Link href="/terms" className="underline underline-offset-2">terms</Link> and the{" "}
-            <Link href="/refunds" className="underline underline-offset-2">refunds and reprints policy</Link>.</p>
-        </div>}
-      </fieldset>}
-      {error && <Alert tone="error" role="alert">{error}</Alert>}
+        {image && transform && <figure className="order-first space-y-2 md:order-none md:sticky md:top-4 md:self-start">
+          <figcaption className="text-sm font-medium text-ink">{checkoutCopy.proofTitle} · {transform.trimIn.width} × {transform.trimIn.height} in</figcaption>
+          <ProofPreview image={image} transform={transform} />
+          <p className="text-xs/5 text-muted">{checkoutCopy.proofHelp}</p>
+          {transform.effectiveDpi < 150 && <p className="text-xs/5 text-muted">{checkoutCopy.lowResolution}</p>}
+        </figure>}
+      </div>}
     </div>
+
+    {labelsReviewed && <div aria-hidden={!showBar} className={cx("fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-4 py-3 shadow-lg backdrop-blur transition-transform md:hidden",
+      showBar ? "translate-y-0" : "pointer-events-none translate-y-full")}>
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-sm text-ink">{checkoutCopy.stickyTotal} <span className="font-semibold tabular-nums">{totalText ?? "—"}</span></p>
+        <Button variant="primary" tabIndex={showBar ? 0 : -1} disabled={busy} onClick={() => ready ? void checkout() : goToMissing()}>{checkoutCopy.stickyCheckout}</Button>
+      </div>
+    </div>}
   </section>;
 }

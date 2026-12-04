@@ -28,7 +28,7 @@ export async function GET() {
     states: Object.entries(usStates).map(([code, name]) => ({ code, name })),
     sizes: Object.entries(sizes).map(([key, size]) => ({ key, label: size.label })),
     products: Object.entries(products as Record<string, Product>).map(([key, product]) => ({
-      key, label: product.label, description: product.description, bleedIn: product.bleedIn, safeIn: product.safeIn,
+      key, label: product.label, plural: product.plural, description: product.description, bleedIn: product.bleedIn, safeIn: product.safeIn,
       option: product.option ? { label: product.option.label, values: Object.entries(product.option.values).map(([value, label]) => ({ value, label })) } : null,
     })),
   }, { headers: { "Cache-Control": "no-store" } });
