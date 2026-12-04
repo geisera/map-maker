@@ -1,5 +1,6 @@
 import { copy } from "@/content/copy";
-import { isJpeg, maxAssetBytes } from "./draft";
+import sharp from "sharp";
+import { isJpeg, maxIllustrationBytes } from "./draft";
 import { jpegSize } from "./proof";
 import { moderate } from "./project-intake";
 import { completeGeneration, failGeneration, generationRunning, recordRights } from "./storage";
@@ -18,6 +19,20 @@ export type GenerationJob = {
 
 class JobFailure extends Error {}
 
+// Illustration sizes, best first. Every print is 2:3, so the map is generated at 3:2 (or 2:3 for a
+// portrait sketch) and nothing is cropped. gpt-image-2 takes any WIDTHxHEIGHT in multiples of 16 with
+// the long edge under 3840 px and a total pixel budget; 3504 × 2336 (8.2 MP) is the largest 3:2 size
+// within those limits, about 146 dpi at 16 × 24 in. If the model refuses it, the job falls back to
+// 1536 × 1024 rather than failing.
+export const illustrationSizes = [{ long: 3504, short: 2336 }, { long: 1536, short: 1024 }] as const;
+const outputCompression = 92;
+
+// Moderation only needs to see the picture, not every pixel: a 1536 px copy is sent.
+async function moderationCopy(jpeg: Uint8Array) {
+  const small = await sharp(jpeg).resize(1536, 1536, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+  return small.toString("base64");
+}
+
 export async function runGeneration(job: GenerationJob) {
   const cancelled = new AbortController();
   const watch = setInterval(() => {
@@ -29,28 +44,38 @@ export async function runGeneration(job: GenerationJob) {
     stopIfCancelled();
     await recordRights(job.session, job.projectId);
 
-    const request = new FormData();
-    request.set("image", new Blob([Buffer.from(job.input)], { type: "image/jpeg" }), "sketch.jpg");
-    request.set("model", process.env.OPENAI_IMAGE_MODEL || "gpt-image-2");
     const source = jpegSize(job.input);
-    const landscape = source && source.width > source.height;
-    const width = landscape ? 1536 : 1024;
-    const height = landscape ? 1024 : 1536;
-    request.set("size", `${width}x${height}`);
-    request.set("quality", "high");
-    request.set("output_format", "jpeg");
-    request.set("prompt", job.prompt);
-    const response = await fetch(`${process.env.OPENAI_BASE_URL || "https://api.openai.com/v1"}/images/edits`, {
-      method: "POST", headers: { Authorization: `Bearer ${job.apiKey}` }, body: request,
-      signal: AbortSignal.any([cancelled.signal, AbortSignal.timeout(imageTimeoutMs)]),
-    });
-    if (!response.ok) throw new JobFailure(`Image service declined the request (HTTP ${response.status}). Check image model access and quota.`);
+    const landscape = !!source && source.width > source.height;
+    const started = Date.now();
+    let response: Response | null = null, width = 0, height = 0;
+    for (const [index, size] of illustrationSizes.entries()) {
+      width = landscape ? size.long : size.short;
+      height = landscape ? size.short : size.long;
+      const request = new FormData();
+      request.set("image", new Blob([Buffer.from(job.input)], { type: "image/jpeg" }), "sketch.jpg");
+      request.set("model", process.env.OPENAI_IMAGE_MODEL || "gpt-image-2");
+      request.set("size", `${width}x${height}`);
+      request.set("quality", "high");
+      request.set("output_format", "jpeg");
+      request.set("output_compression", String(outputCompression));
+      request.set("prompt", job.prompt);
+      response = await fetch(`${process.env.OPENAI_BASE_URL || "https://api.openai.com/v1"}/images/edits`, {
+        method: "POST", headers: { Authorization: `Bearer ${job.apiKey}` }, body: request,
+        signal: AbortSignal.any([cancelled.signal, AbortSignal.timeout(Math.max(1000, imageTimeoutMs - (Date.now() - started)))]),
+      });
+      // A size the model refuses comes back as 400; try the next size. Anything else is final.
+      if (response.status !== 400 || index === illustrationSizes.length - 1) break;
+      const reason = await response.text().catch(() => "");
+      console.warn(`[generation] ${width}x${height} refused, trying a smaller size: ${reason.slice(0, 300)}`);
+      stopIfCancelled();
+    }
+    if (!response?.ok) throw new JobFailure(`Image service declined the request (HTTP ${response?.status}). Check image model access and quota.`);
     const data = (await response.json()).data?.[0]?.b64_json;
     if (typeof data !== "string") throw new JobFailure(copy.generationFailed);
     stopIfCancelled();
-    if (!await moderate(job.apiKey, data, "")) throw new JobFailure(copy.rejected);
     const output = new Uint8Array(Buffer.from(data, "base64"));
-    if (!isJpeg(output) || output.length > maxAssetBytes) throw new JobFailure(copy.generationFailed);
+    if (!isJpeg(output) || output.length > maxIllustrationBytes) throw new JobFailure(copy.generationFailed);
+    if (!await moderate(job.apiKey, await moderationCopy(output), "")) throw new JobFailure(copy.rejected);
     stopIfCancelled();
     const dimensions = jpegSize(output);
     if (!dimensions || dimensions.width !== width || dimensions.height !== height) {

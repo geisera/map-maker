@@ -10,10 +10,16 @@
 import { createHash } from "node:crypto";
 import http from "node:http";
 import { readFileSync } from "node:fs";
+import sharp from "sharp";
 import { ports, serviceRoleKey } from "./env.mjs";
 
 const illustration = readFileSync(new URL("../fixtures/illustration.jpg", import.meta.url));
-const defaults = { imageDelayMs: 1500, failImages: 0, failPatches: 0, failUploads: 0, unavailableSkus: [], quoteSurchargeCents: 0, failOrders: 0, refuseCancel: false, slowSaveMs: 0 };
+const defaults = { imageDelayMs: 1500, failImages: 0, failPatches: 0, failUploads: 0, unavailableSkus: [], quoteSurchargeCents: 0, failOrders: 0, refuseCancel: false, slowSaveMs: 0,
+  // Image sizes the stand-in refuses with HTTP 400, as a model would if a size were over its limits.
+  refuseImageLongEdgeOver: 0 };
+// The requested size of each image edit, for tests to check.
+const imageSizes = [];
+const illustrationAt = new Map();
 let control = { ...defaults };
 let log = [];
 const objects = new Map();
@@ -188,20 +194,28 @@ function send(response, status, payload, type = "application/json") {
   response.end(Buffer.isBuffer(payload) || typeof payload === "string" ? payload : JSON.stringify(payload));
 }
 
-async function openai(path, request, response) {
+async function openai(path, request, body, response) {
   log.push(`openai ${path}`);
   if (path === "/moderations") return send(response, 200, { results: [{ flagged: false }] });
   if (path !== "/images/edits") return send(response, 404, {});
+  const form = await new Response(body, { headers: { "content-type": request.headers["content-type"] } }).formData();
+  const size = String(form.get("size") ?? "1024x1536");
+  imageSizes.push({ size, compression: form.get("output_compression") });
+  const [width, height] = size.split("x").map(Number);
+  if (control.refuseImageLongEdgeOver && Math.max(width, height) > control.refuseImageLongEdgeOver)
+    return send(response, 400, { error: { message: `Invalid size '${size}'.`, param: "size" } });
   let closed = false;
   response.on("close", () => { if (!response.writableEnded) closed = true; });
   await new Promise(resolve => setTimeout(resolve, control.imageDelayMs));
   if (closed) { log.push("openai /images/edits aborted"); return; }
   if (control.failImages > 0) { control.failImages--; return send(response, 500, { error: { message: "test failure" } }); }
-  send(response, 200, { data: [{ b64_json: illustration.toString("base64") }] });
+  // The fixture illustration, at the size asked for (as the model returns it).
+  if (!illustrationAt.has(size)) illustrationAt.set(size, await sharp(illustration).resize(width, height, { fit: "fill" }).jpeg({ quality: 90 }).toBuffer());
+  send(response, 200, { data: [{ b64_json: illustrationAt.get(size).toString("base64") }] });
 }
 
 // Objects are kept as "bucket/key". Buckets enforce their size limits as Supabase does.
-const bucketLimits = { "map-assets": 4_000_000, "map-prints": 52_428_800 };
+const bucketLimits = { "map-assets": 20_000_000, "map-prints": 52_428_800 };
 function storage(path, method, body, response, headers = {}) {
   if (method === "POST") {
     if (control.failUploads > 0) { control.failUploads--; return send(response, 503, { error: "test failure" }); }
@@ -260,12 +274,12 @@ http.createServer(async (request, response) => {
     if (url.pathname === "/__control") {
       const next = JSON.parse(body.toString() || "{}");
       // A bare reset (no settings) also forgets stand-in Prodigi orders and sent emails.
-      if (!Object.keys(next).length) { prodigiOrders.clear(); emails.length = 0; refunds.clear(); }
+      if (!Object.keys(next).length) { prodigiOrders.clear(); emails.length = 0; refunds.clear(); imageSizes.length = 0; }
       control = { ...defaults, ...next };
       log = [];
       return send(response, 200, control);
     }
-    if (url.pathname.startsWith("/openai/v1/")) return await openai(url.pathname.slice(10), request, response);
+    if (url.pathname.startsWith("/openai/v1/")) return await openai(url.pathname.slice(10), request, body, response);
     if (url.pathname.startsWith("/prodigi/v4.0/")) {
       if (request.headers["x-api-key"] !== "e2e-prodigi") return send(response, 401, { outcome: "NotAuthenticated" });
       return prodigi(url.pathname.slice(13), body, response);
@@ -324,6 +338,7 @@ http.createServer(async (request, response) => {
       return send(response, 200, { id: email.id });
     }
     if (url.pathname === "/__resend/emails") return send(response, 200, emails);
+    if (url.pathname === "/__openai/sizes") return send(response, 200, imageSizes);
     // Signed download links work without the service key, as Supabase's do.
     if (url.pathname.startsWith("/storage/v1/object/sign/") && request.method === "GET") {
       const object = decodeURIComponent(url.pathname.slice(24));
