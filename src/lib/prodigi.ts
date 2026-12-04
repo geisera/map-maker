@@ -1,4 +1,4 @@
-import { currency, destinationCountry, sizes, type ShippingMethod, type SizeKey } from "../config/catalog.ts";
+import { currency, destinationCountry, shippingMethods, sizes, type ShippingMethod, type SizeKey } from "../config/catalog.ts";
 import type { Charge } from "./charges.ts";
 import type { CommerceConfig } from "./commerce.ts";
 import { toCents } from "./pricing.ts";
@@ -113,9 +113,10 @@ export async function verifyProduct(config: CommerceConfig, sku: string, size: S
   return checkProduct(await productDetails(config, sku, fresh), sku, size, chosen);
 }
 
-export function quoteRequest(sku: string, attributes: Record<string, string>, copies: number, shippingMethod: ShippingMethod) {
+// Without a shipping method, Prodigi quotes every method it offers for the item.
+export function quoteRequest(sku: string, attributes: Record<string, string>, copies: number, shippingMethod?: ShippingMethod) {
   return {
-    shippingMethod,
+    ...(shippingMethod ? { shippingMethod } : {}),
     destinationCountryCode: destinationCountry,
     currencyCode: currency,
     items: [{ sku, copies, attributes, assets: [{ printArea: "default" }] }],
@@ -148,6 +149,19 @@ export async function quote(config: CommerceConfig, sku: string, attributes: Rec
   if (!response.ok) throw new SupplierUnavailable(`Quote returned HTTP ${response.status}.`);
   const body = await response.json();
   return { ...readQuote(body, shippingMethod), raw: { request, area, response: body } };
+}
+
+// Prices every delivery method in one request. A method Prodigi does not offer for the item is null.
+export async function quoteMethods(config: CommerceConfig, sku: string, attributes: Record<string, string>, copies: number) {
+  const request = quoteRequest(sku, attributes, copies);
+  const response = await call(config, "/quotes", { method: "POST", body: JSON.stringify(request) });
+  if (response.status === 400 || response.status === 422) throw new ProductUnavailable(`${sku} cannot be quoted.`);
+  if (!response.ok) throw new SupplierUnavailable(`Quote returned HTTP ${response.status}.`);
+  const body = await response.json();
+  return Object.fromEntries((Object.keys(shippingMethods) as ShippingMethod[]).map(method => {
+    try { return [method, readQuote(body, method)]; }
+    catch (error) { if (error instanceof ProductUnavailable) return [method, null]; throw error; }
+  })) as Record<ShippingMethod, ReturnType<typeof readQuote> | null>;
 }
 
 // ---- Orders (Phase 5) ----

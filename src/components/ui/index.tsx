@@ -146,3 +146,64 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
     </button>)}
   </nav>;
 }
+
+// ---- Radio cards (template: 10-cards) ----
+// A native radio group drawn as cards: arrow keys, focus and the checked state come from the inputs.
+export function RadioCards<T extends string>({ name, legend, options, value, onChange, columns = "sm:grid-cols-3", className }: {
+  name: string; legend: ReactNode; value: T; onChange: (value: T) => void; columns?: string; className?: string;
+  options: { value: T; title: ReactNode; description?: ReactNode; detail?: ReactNode; label: string; disabled?: boolean }[];
+}) {
+  return <fieldset className={className}>
+    <legend className="text-sm/6 font-medium text-ink">{legend}</legend>
+    <div className={cx("mt-2 grid grid-cols-1 gap-3", columns)}>
+      {options.map(option => <label key={option.value} aria-label={option.label}
+        className="group relative flex rounded-lg bg-surface p-4 ring-1 ring-line has-checked:ring-2 has-checked:ring-primary has-checked:bg-primary/5 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:opacity-50">
+        <input type="radio" name={name} value={option.value} checked={value === option.value} disabled={option.disabled}
+          onChange={() => onChange(option.value)} className="absolute inset-0 cursor-pointer appearance-none focus:outline-none disabled:cursor-not-allowed" />
+        <span className="flex-1">
+          <span className="block text-sm font-medium text-ink">{option.title}</span>
+          {option.description && <span className="mt-1 block text-sm text-muted">{option.description}</span>}
+          {option.detail && <span className="mt-3 block text-sm font-medium text-ink tabular-nums">{option.detail}</span>}
+        </span>
+        <CheckCircleIcon aria-hidden="true" className="invisible size-5 shrink-0 text-primary group-has-checked:visible" />
+      </label>)}
+    </div>
+  </fieldset>;
+}
+
+// ---- Small option cards (template: 11-small-cards) ----
+export function OptionCards<T extends string>({ name, legend, options, value, onChange }: {
+  name: string; legend: ReactNode; value: T; onChange: (value: T) => void;
+  options: { value: T; title: ReactNode; detail?: ReactNode; label: string; disabled?: boolean }[];
+}) {
+  return <fieldset>
+    <legend className="text-sm/6 font-medium text-ink">{legend}</legend>
+    <div className="mt-2 grid grid-cols-3 gap-3">
+      {options.map(option => <label key={option.value} aria-label={option.label}
+        className="group relative flex flex-col items-center justify-center rounded-md bg-surface p-3 text-center ring-1 ring-line has-checked:bg-primary has-checked:ring-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent has-disabled:opacity-40">
+        <input type="radio" name={name} value={option.value} checked={value === option.value} disabled={option.disabled}
+          onChange={() => onChange(option.value)} className="absolute inset-0 cursor-pointer appearance-none focus:outline-none disabled:cursor-not-allowed" />
+        <span className="text-sm font-medium text-ink group-has-checked:text-on-primary">{option.title}</span>
+        {option.detail && <span className="mt-0.5 text-xs text-muted tabular-nums group-has-checked:text-on-primary/90">{option.detail}</span>}
+      </label>)}
+    </div>
+  </fieldset>;
+}
+
+// ---- Quantity stepper (template: 09-input-with-add-on, shared borders) ----
+export function Stepper({ id, label, value, min, max, onChange, hint }: {
+  id: string; label: ReactNode; value: number; min: number; max: number; onChange: (value: number) => void; hint?: ReactNode;
+}) {
+  const step = "flex w-10 items-center justify-center bg-surface text-ink outline-1 -outline-offset-1 outline-line hover:bg-well focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40";
+  return <div>
+    <label htmlFor={id} className="block text-sm/6 font-medium text-ink">{label}</label>
+    <div className="mt-2 flex w-36">
+      <button type="button" aria-label="One fewer" disabled={value <= min} onClick={() => onChange(value - 1)} className={cx(step, "rounded-l-md text-lg")}>−</button>
+      <input id={id} type="number" inputMode="numeric" min={min} max={max} value={value}
+        onChange={event => onChange(Math.min(max, Math.max(min, Number(event.target.value) || min)))}
+        className="block w-full min-w-0 bg-field px-2 py-1.5 text-center text-base text-ink tabular-nums outline-1 -outline-offset-1 outline-line [appearance:textfield] focus:outline-2 focus:-outline-offset-2 focus:outline-primary sm:text-sm/6 [&::-webkit-inner-spin-button]:appearance-none" />
+      <button type="button" aria-label="One more" disabled={value >= max} onClick={() => onChange(value + 1)} className={cx(step, "rounded-r-md text-lg")}>+</button>
+    </div>
+    {hint && <p className="mt-2 text-sm text-muted">{hint}</p>}
+  </div>;
+}

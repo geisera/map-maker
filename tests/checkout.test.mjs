@@ -177,3 +177,22 @@ test("a small rise in Prodigi's cost is absorbed; a larger one is not", () => {
   assert.ok(!costRiseAllowed(10000, 10201));
   assert.ok(costRiseAllowed(3470, 3000));
 });
+
+test("a ZIP code gives its state, and territories, military and malformed codes give none", async () => {
+  const { stateForZip } = await import("../src/lib/zip.ts");
+  const cases = { "17101": "PA", "10001": "NY", "00501": "NY", "02108": "MA", "05501": "MA", "05401": "VT", "20001": "DC",
+    "20166": "VA", "20500": "DC", "56901": "DC", "73301": "TX", "88510": "TX", "73102": "OK", "90210": "CA", "96813": "HI",
+    "99501": "AK", "83702": "ID", "89501": "NV", "39201": "MS", "39813": "GA", "34102": "FL", "17101-1234": "PA" };
+  for (const [zip, state] of Object.entries(cases)) assert.equal(stateForZip(zip), state, zip);
+  for (const zip of ["00901", "09012", "96910", "34001", "1710", "abcde", ""]) assert.equal(stateForZip(zip), null, zip);
+});
+
+test("a quote request without a delivery speed asks Prodigi for every speed", async () => {
+  const { quoteRequest } = await import("../src/lib/prodigi.ts");
+  const { transitDays, products, sizes, skuFor } = await import("../src/config/catalog.ts");
+  assert.equal("shippingMethod" in quoteRequest("GLOBAL-FAP-12X18", {}, 1), false);
+  assert.equal(quoteRequest("GLOBAL-FAP-12X18", {}, 1, "Express").shippingMethod, "Express");
+  // Every SKU on sale has transit days for every speed.
+  for (const product of Object.keys(products)) for (const size of Object.keys(sizes))
+    assert.deepEqual(Object.keys(transitDays[skuFor(product, size)]).sort(), ["Budget", "Express", "Standard"]);
+});

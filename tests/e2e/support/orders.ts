@@ -15,14 +15,12 @@ export async function checkout(page: Page) {
   await illustrate(page);
   await expect(finishedMap(page)).toBeVisible({ timeout: 20_000 });
   await page.getByRole("checkbox", { name: "I checked the place names" }).check();
-  await order(page).getByRole("combobox", { name: "Print", exact: true }).selectOption("poster");
-  await order(page).getByLabel("Size").selectOption("12x18");
-  await order(page).getByRole("checkbox", { name: "I approve this proof for printing." }).check();
-  await order(page).getByLabel("Delivery ZIP code").fill("17101");
-  await order(page).getByLabel("State").selectOption("PA");
-  await order(page).getByLabel("Delivery", { exact: true }).selectOption("Standard");
-  await order(page).getByRole("button", { name: "Get price" }).click();
-  await order(page).getByRole("button", { name: "Continue to payment" }).click();
+  await order(page).getByRole("radio", { name: "Fine art poster" }).check();
+  await order(page).getByRole("radio", { name: "12 × 18 in" }).check();
+  await order(page).getByRole("radio", { name: "Standard" }).check();
+  await order(page).getByLabel("Where should we ship it? (ZIP)").fill("17101");
+  await order(page).getByRole("checkbox", { name: "Looks good, print it exactly as shown." }).check();
+  await order(page).getByRole("button", { name: /^Continue to checkout — \$/ }).click();
   await page.waitForURL(/__stripe\/pay\//);
   return JSON.parse(sql("select row_to_json(o) from public.map_orders o order by created_at desc limit 1")) as Row;
 }
