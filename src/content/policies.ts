@@ -40,7 +40,7 @@ export function policies(contact = contactLine()): Record<"terms" | "privacy" | 
         ] },
         { heading: "Print orders", paragraphs: [
           "Prints are made to order by our print partner and shipped to addresses in the United States only. Before you order, you approve a proof that shows how the illustration will be cropped and where the edge and safe area fall. Prices are in US dollars. Sales tax, where it applies, is added at checkout. Payment is taken by Stripe when you place the order.",
-          "Colours on paper or canvas can look different from your screen, and framed and canvas prints lose a small margin at the edges as shown on the proof.",
+          "Colours on paper or canvas can look different from your screen, and canvas prints lose a small margin at the edges as shown on the proof.",
           "If our print partner cannot make or ship your order, we will tell you and refund you in full.",
         ] },
         { heading: "All sales are final", paragraphs: [

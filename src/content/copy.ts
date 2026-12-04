@@ -37,7 +37,7 @@ export const storefront = {
  faqTitle: "Before you start", faq: [
  ["What makes a good sketch?", "Photograph the whole page in even light. Dark lines and clear lettering help preserve your geography."],
  ["Will every label be exact?", "Check names against your sketch after illustration. Small or crowded lettering can change."],
- ["Can I order a print?", "Yes. Under a finished map, choose a poster, framed print or canvas, approve the proof and check out. Prints ship within the United States, and all sales are final."],
+ ["Can I order a print?", "Yes. Under a finished map, choose a poster or canvas, approve the proof and check out. Prints ship within the United States, and all sales are final."],
  ["Where does my sketch go?", "When you illustrate, your sketch and directions are sent to OpenAI to make the illustration. Drafts are deleted 30 days after they last change. See the privacy policy for details."]],
 };
 

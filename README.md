@@ -20,7 +20,7 @@ Requirements: build first with `npm run build`; a Postgres server at `E2E_ADMIN_
 
 ## Print checkout (test mode)
 
-When `COMMERCE_MODE=test` and `PRODIGI_API_KEY` and a Stripe test key (`sk_test_…`) are set, an **Order a print** section appears under a finished map. Its products are fine art posters, framed prints and stretched canvas, in 12 × 18, 16 × 24 and 24 × 36 in, shipped to the US and priced in USD. Before ordering, the customer has to check the place names. They then pick a print and approve a proof that shows the trimmed edge and the safe area, enter a delivery ZIP code and state, choose copies and delivery, get a price, and continue to hosted Stripe Checkout.
+When `COMMERCE_MODE=test` and `PRODIGI_API_KEY` and a Stripe test key (`sk_test_…`) are set, an **Order a print** section appears under a finished map. Its products are fine art posters and stretched canvas, in 12 × 18, 16 × 24 and 24 × 36 in, shipped to the US and priced in USD. Before ordering, the customer has to check the place names. They then pick a print and approve a proof that shows the trimmed edge and the safe area, enter a delivery ZIP code and state, choose copies and delivery, get a price, and continue to hosted Stripe Checkout.
 
 If the section does not appear, open `/api/catalog`: when checkout is off, `disabledReason` names the setting at fault (`mode_off`, `mode_invalid`, `keys_missing`, `stripe_key_mode`, `pricing_unconfirmed`, `app_url_missing`, `stand_in_invalid`), describing keys only by their prefix. The same reason is logged as `[commerce] checkout disabled (…)`. Settings are trimmed of spaces and surrounding quotes. Environment variable changes on Vercel apply only after a redeploy.
 
