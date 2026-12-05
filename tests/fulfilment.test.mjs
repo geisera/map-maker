@@ -167,7 +167,7 @@ test("the packing slip wraps text to its columns and goes with the Prodigi order
 
 test("tracking links go to each carrier's standard tracking page, keeping Prodigi's link for other carriers", () => {
   const usps = "https://tools.usps.com/go/TrackConfirmAction?qtc_tLabels1=9205590415242401148237";
-  assert.equal(trackingLink("USPS", "9205 5904 1524 2401 1482 37", usps), "https://tools.usps.com/go/TrackConfirmAction?tLabels=9205590415242401148237");
+  assert.equal(trackingLink("USPS", "9205 5904 1524 2401 1482 37", usps), "https://tools.usps.com/tracking/9205590415242401148237");
   assert.equal(trackingLink("UPS", "1Z999AA10123456784", null), "https://www.ups.com/track?tracknum=1Z999AA10123456784");
   assert.equal(trackingLink("FedEx", "123456789012", null), "https://www.fedex.com/fedextrack/?trknbr=123456789012");
   assert.equal(trackingLink("Direct Link", "DL123456", "https://tracking.example/DL123456"), "https://tracking.example/DL123456");
