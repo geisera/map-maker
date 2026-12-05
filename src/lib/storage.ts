@@ -483,7 +483,7 @@ export async function signedPrintUrl(key: string, expiresInSeconds: number) {
 
 export type OrderEvent = { id: number; kind: string; detail: Record<string, unknown>; created_at: string };
 export type AdminOrderSummary = Pick<FulfilmentOrder, "id" | "merchant_reference" | "status" | "fulfilment_status" | "total_cents"
-  | "currency" | "refunded_cents" | "disputed_at" | "created_at" | "fulfilment_updated_at" | "prodigi_order_id" | "tax_cents"> & {
+  | "currency" | "refunded_cents" | "disputed_at" | "created_at" | "fulfilment_updated_at" | "prodigi_order_id" | "tax_cents" | "stripe_session_id"> & {
   customer: Pick<Customer, "name" | "email"> | null;
   map_fulfilment_queue: Pick<QueueEntry, "attempts" | "last_error" | "next_attempt_at" | "done_at"> | null;
 };
@@ -493,7 +493,7 @@ export async function adminOrders(filter: "attention" | "active" | "all", limit 
   const where = filter === "attention" ? `&or=(fulfilment_status.in.(${attentionStatuses}),disputed_at.not.is.null)`
     : filter === "active" ? "&status=eq.paid&fulfilment_status=in.(queued,submitted,in_production)" : "";
   return rest<AdminOrderSummary[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,total_cents,currency,`
-    + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,`
+    + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,stripe_session_id,`
     + `map_fulfilment_queue(attempts,last_error,next_attempt_at,done_at)&status=neq.pending_payment${where}`
     + `&order=created_at.desc&limit=${limit}`);
 }
@@ -502,10 +502,30 @@ export async function adminOrders(filter: "attention" | "active" | "all", limit 
 // the characters an order number can hold.
 export async function searchAdminOrders(search: string, limit = 50) {
   return rest<AdminOrderSummary[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,total_cents,currency,`
-    + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,`
+    + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,stripe_session_id,`
     + `map_fulfilment_queue(attempts,last_error,next_attempt_at,done_at)&merchant_reference=ilike.*${encodeURIComponent(search)}*`
     + `&order=created_at.desc&limit=${limit}`);
 }
+
+// Deletes an order that is not a real sale (unpaid, or paid in Stripe test mode), with its queue entry,
+// events, email records, print file and packing slip. A real paid order is refused ("paid").
+export async function deleteOrder(orderId: string) {
+  const outcome = await rest<{ result: "deleted" | "paid" | "not_found"; reference?: string; printKey?: string | null }>("rpc/delete_map_order", {
+    method: "POST", body: JSON.stringify({ p_order: orderId }),
+  });
+  if (outcome.result === "deleted") {
+    const keys = [outcome.printKey, packingSlipKey(orderId)].filter((key): key is string => Boolean(key));
+    const response = await call(`/storage/v1/object/${printBucket}`, {
+      method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: keys }),
+    }).catch(() => null);
+    if (!response?.ok) console.error(`[admin] removing the print files of deleted order ${orderId} returned HTTP ${response?.status ?? "no answer"}`);
+  }
+  return outcome;
+}
+
+// Whether the admin may delete an order: not a real sale.
+export const deletableOrder = (order: { status: string; stripe_session_id?: string | null }) =>
+  order.status !== "paid" || Boolean(order.stripe_session_id?.startsWith("cs_test_"));
 
 export async function orderEvents(orderId: string) {
   return rest<OrderEvent[]>(`map_order_events?order_id=${eq(orderId)}&select=id,kind,detail,created_at&order=created_at.asc`);

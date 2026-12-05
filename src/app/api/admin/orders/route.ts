@@ -1,6 +1,9 @@
 import { connection } from "next/server";
 import { adminFailure, requireAdmin } from "@/lib/admin-session";
-import { adminOrders, searchAdminOrders } from "@/lib/storage";
+import { adminOrders, deletableOrder, searchAdminOrders, type AdminOrderSummary } from "@/lib/storage";
+
+// Each row says whether the admin may delete it (not a real sale); the checkout session stays on the server.
+const rows = (orders: AdminOrderSummary[]) => orders.map(({ stripe_session_id, ...order }) => ({ ...order, deletable: deletableOrder({ status: order.status, stripe_session_id }) }));
 import { orderSearch } from "@/lib/order-search";
 
 export async function GET(request: Request) {
@@ -12,11 +15,11 @@ export async function GET(request: Request) {
     if (params.has("search")) {
       const search = orderSearch(params.get("search") ?? "");
       if (!search) return Response.json({ error: "Order numbers look like MMA-1A2B3C4D5E6F. Search with all or part of one." }, { status: 400 });
-      return Response.json({ orders: await searchAdminOrders(search) }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ orders: rows(await searchAdminOrders(search)) }, { headers: { "Cache-Control": "no-store" } });
     }
     const filter = params.get("filter");
     const orders = await adminOrders(filter === "active" || filter === "all" ? filter : "attention");
-    return Response.json({ orders }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ orders: rows(orders) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return adminFailure(error);
   }

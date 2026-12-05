@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
+import { MagnifyingGlassIcon, TrashIcon } from "@heroicons/react/20/solid";
 import { Alert, Badge, Button, Input, Segmented } from "@/components/ui";
 import { exactReference, orderSearch } from "@/lib/order-search";
 import { money, statusLabels, statusTone, when } from "./format";
@@ -13,6 +13,8 @@ type Row = {
   id: string; merchant_reference: string; status: string; fulfilment_status: string; total_cents: number; currency: string;
   refunded_cents: number; disputed_at: string | null; tax_cents: number; created_at: string; customer: { name: string; email: string | null } | null;
   map_fulfilment_queue: { attempts: number; last_error: string | null } | null;
+  // Not a real sale (unpaid, or paid in Stripe test mode), so it can be deleted.
+  deletable: boolean;
 };
 
 export function AdminOrders() {
@@ -24,6 +26,20 @@ export function AdminOrders() {
   const [search, setSearch] = useState<string | null>(null);
   const [orders, setOrders] = useState<Row[] | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  async function remove(order: Row) {
+    const kind = order.status === "paid" ? "test-mode order" : "unpaid order";
+    if (!window.confirm(`Delete ${kind} ${order.merchant_reference}? Its history, emails record and print files go with it. This can't be undone.`)) return;
+    setDeleting(order.id); setError(""); setNotice("");
+    const response = await fetch(`/api/admin/orders/${order.id}`, { method: "DELETE" }).catch(() => null);
+    const body = response ? await response.json().catch(() => ({})) : {};
+    setDeleting(null);
+    if (!response?.ok) { setError(body.error ?? "The order could not be deleted."); return; }
+    setOrders(current => current?.filter(row => row.id !== order.id) ?? null);
+    setNotice(`Deleted ${order.merchant_reference}.`);
+  }
 
   useEffect(() => {
     let current = true;
@@ -77,6 +93,7 @@ export function AdminOrders() {
     </div>
     <div className="mt-6">
       {error && <Alert tone="error" role="alert">{error}</Alert>}
+      {notice && <Alert tone="success" role="status" className="mb-4">{notice}</Alert>}
       {!orders && !error && <p role="status" className="text-muted">Loading orders…</p>}
       {orders && orders.length === 0 && <p className="text-muted">{search !== null ? `No order number contains ${shown}.` : filter === "attention" ? "Nothing needs attention." : "No orders."}</p>}
       {orders && orders.length > 0 && <div className="overflow-x-auto rounded-lg bg-surface shadow-xs ring-1 ring-line">
@@ -87,6 +104,7 @@ export function AdminOrders() {
             <th scope="col" className="px-4 py-3 font-medium">Status</th>
             <th scope="col" className="px-4 py-3 font-medium">Total</th>
             <th scope="col" className="px-4 py-3 font-medium">Placed</th>
+            <th scope="col" className="px-4 py-3 font-medium"><span className="sr-only">Actions</span></th>
           </tr></thead>
           <tbody className="divide-y divide-line">
             {orders.map(order => <tr key={order.id} className="align-top">
@@ -105,6 +123,10 @@ export function AdminOrders() {
               </td>
               <td className="px-4 py-3 tabular-nums text-ink">{money(order.total_cents + order.tax_cents, order.currency)}</td>
               <td className="px-4 py-3 whitespace-nowrap text-muted">{when(order.created_at)}</td>
+              <td className="px-4 py-3 text-right">
+                {order.deletable && <Button variant="soft" disabled={deleting !== null} onClick={() => void remove(order)} aria-label={`Delete ${order.merchant_reference}`}>
+                  <TrashIcon aria-hidden="true" className="-ml-0.5 size-4" /> {deleting === order.id ? "Deleting…" : "Delete"}</Button>}
+              </td>
             </tr>)}
           </tbody>
         </table>

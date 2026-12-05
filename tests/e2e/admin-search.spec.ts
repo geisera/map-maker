@@ -95,3 +95,37 @@ test("the admin tool bar is on every admin page and marks the one shown", async 
   await expect(page.getByLabel("Admin password")).toBeVisible();
   await expect(toolbar).toHaveCount(0);
 });
+
+test("unpaid and test-mode orders can be deleted from the table; real sales can't", async ({ page }) => {
+  // MMA-ABC123000001 is paid live, …0002 unpaid, MMA-FED987000003 paid in test mode.
+  sql(`update public.map_orders set stripe_session_id = 'cs_live_real' where id = '${ids.a}';
+    update public.map_orders set stripe_session_id = 'cs_test_e2e' where id = '${ids.c}';
+    insert into public.map_order_events (order_id, kind, detail) values ('${ids.c}', 'paid', '{}')`);
+  await signIn(page);
+  const search = page.getByRole("search").getByLabel("Order number");
+  await search.fill("ABC123");
+  await page.getByRole("search").getByRole("button", { name: "Find" }).click();
+  await expect(page.getByRole("button", { name: "Delete MMA-ABC123000002" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete MMA-ABC123000001" })).toHaveCount(0);
+
+  page.once("dialog", dialog => { expect(dialog.message()).toContain("Delete unpaid order MMA-ABC123000002?"); void dialog.dismiss(); });
+  await page.getByRole("button", { name: "Delete MMA-ABC123000002" }).click();
+  expect(sql(`select count(*) from public.map_orders where id = '${ids.b}'`)).toBe("1");
+  page.once("dialog", dialog => void dialog.accept());
+  await page.getByRole("button", { name: "Delete MMA-ABC123000002" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Deleted MMA-ABC123000002." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "MMA-ABC123000002" })).toHaveCount(0);
+  expect(sql(`select count(*) from public.map_orders where id = '${ids.b}'`)).toBe("0");
+
+  await search.fill("FED987");
+  await page.getByRole("search").getByRole("button", { name: "Find" }).click();
+  page.once("dialog", dialog => { expect(dialog.message()).toContain("Delete test-mode order MMA-FED987000003?"); void dialog.accept(); });
+  await page.getByRole("button", { name: "Delete MMA-FED987000003" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Deleted MMA-FED987000003." })).toBeVisible();
+  expect(sql(`select count(*) from public.map_order_events where order_id = '${ids.c}'`)).toBe("0");
+
+  // The server refuses a real sale even if asked directly.
+  const refused = await page.request.delete(`/api/admin/orders/${ids.a}`, { headers: { origin: new URL(page.url()).origin } });
+  expect(refused.status()).toBe(409);
+  expect(sql(`select count(*) from public.map_orders where id = '${ids.a}'`)).toBe("1");
+});
