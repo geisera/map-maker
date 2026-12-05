@@ -175,3 +175,27 @@ test("the print preview shows an order's map enlarged to each print size", async
   await expect(square).toHaveAttribute("src", /x=0\.0\d\d&y=0\.0\d\d&inches=2/);
   sql("delete from public.map_admin_logins");
 });
+
+test("the print file on an order opens the full-size image, for the admin only", async ({ page, context }) => {
+  sql("delete from public.map_admin_logins");
+  const row = await checkout(page);
+  expect((await pay(page, row)).status()).toBe(204);
+  await expect.poll(() => field(row.id, "print_asset_key"), { timeout: 30_000 }).toBe(`${row.id}.jpg`);
+  // Without an admin session the link is refused.
+  expect((await page.request.get(`/api/admin/orders/${row.id}/print-file`, { maxRedirects: 0 })).status()).toBe(401);
+
+  await signIn(page);
+  await page.goto(`/admin/orders/${row.id}`);
+  const link = page.getByRole("link", { name: new RegExp(`^${row.id}\\.jpg`) });
+  await expect(link).toHaveAttribute("target", "_blank");
+  const [view] = await Promise.all([context.waitForEvent("page"), link.click()]);
+  await view.waitForLoadState();
+  // It lands on a short-lived storage link that shows the 5400 × 3600 px print file.
+  expect(view.url()).toMatch(/\/storage\/v1\/object\/sign\/map-prints\//);
+  await expect.poll(() => view.evaluate(() => {
+    const image = document.querySelector("img");
+    return image?.complete ? `${image.naturalWidth}x${image.naturalHeight}` : "";
+  })).toBe("5400x3600");
+  await view.close();
+  sql("delete from public.map_admin_logins");
+});
