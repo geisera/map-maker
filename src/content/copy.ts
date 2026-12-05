@@ -55,7 +55,7 @@ export const storefront = {
   photo: "A smiling woman in a cream sweater holds up a framed print of The Emberfall Isles map in a sunny living room",
   note: "Poster shown in the customer's own frame. Frames are not included.",
  },
- styles: "Explore the map styles", names: ["Loremaster’s Ink","Nautical Parchment","Vibrant Watercolor"],
+ names: ["Loremaster’s Ink","Nautical Parchment","Vibrant Watercolor"],
  descriptions: ["Fine contours and warm paper.","Coastal lines and antique chart tones.","Soft terrain and richer colour."],
  galleryTitle: "Map gallery", galleryIntro: "Explore one original map in three illustrative palette studies.",
  faqTitle: "Before you start", faq: [

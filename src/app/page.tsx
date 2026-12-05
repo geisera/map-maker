@@ -5,7 +5,6 @@ import wallPhoto from "../../public/showcase/customer-emberfall-poster.webp";
 import sketchPhoto from "../../public/showcase/emberfall-sketch.webp";
 import illustrationPhoto from "../../public/showcase/emberfall-illustration.webp";
 import { MapStudy } from "@/components/MapStudy";
-import { StyleGallery } from "@/components/StyleGallery";
 import { Faq } from "@/components/site/Faq";
 import Link from "next/link";
 import { ButtonLink } from "@/components/ui";
@@ -29,8 +28,9 @@ function IllustrateButton({ label = c.illustrate }: { label?: string }) {
 
 export default function Home() {
   return <main>
-    {/* Hero (template: 04-split-screen / 01-with-image-tiles hero) */}
-    <section className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-2 lg:px-8">
+    {/* Hero (template: 04-split-screen / 01-with-image-tiles hero). Its bottom padding matches the other
+        sections', so the gap down to the steps is the same as the gaps between the sections below. */}
+    <section className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 sm:pt-24 sm:pb-20 lg:grid-cols-2 lg:px-8">
       <div>
         <p className="text-sm font-semibold tracking-wide text-accent uppercase">{c.brand}</p>
         <h1 className="mt-3 font-serif text-5xl font-semibold tracking-tight text-pretty text-ink sm:text-6xl">{c.title}</h1>
@@ -44,14 +44,6 @@ export default function Home() {
         </div>
       </div>
       <MapStudy />
-    </section>
-
-    <section aria-labelledby="styles" className="band-fade">
-      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-        <h2 id="styles" className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{c.styles}</h2>
-        <div className="mt-10"><StyleGallery /></div>
-        <div className="mt-10"><IllustrateButton /></div>
-      </div>
     </section>
 
     {/* Steps (template: feature list with icons) */}

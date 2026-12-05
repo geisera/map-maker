@@ -33,13 +33,13 @@ test("the homepage sections come in order and every call to action is the same b
   await page.goto("/");
   const main = page.getByRole("main");
   const headings = await main.getByRole("heading", { level: 2 }).allTextContents();
-  expect(headings).toEqual(["Explore the map styles", "From sketch to map", "A world you made, hanging where you can see it.",
+  expect(headings).toEqual(["From sketch to map", "A world you made, hanging where you can see it.",
     "Before you start", "Your hand-drawn world, illustrated."]);
   await expect(main.getByText("From your notebook to your wall")).toBeVisible();
 
   const buttons = main.getByRole("link", { name: /^Illustrate my sketch/ });
-  await expect(buttons).toHaveCount(4);
-  expect(await buttons.allTextContents()).toEqual(["Illustrate my sketch →", "Illustrate my sketch →", "Illustrate my sketch for print →", "Illustrate my sketch →"]);
+  await expect(buttons).toHaveCount(3);
+  expect(await buttons.allTextContents()).toEqual(["Illustrate my sketch →", "Illustrate my sketch for print →", "Illustrate my sketch →"]);
   const looks = await buttons.evaluateAll(links => links.map(link => {
     const style = getComputedStyle(link);
     return [link.getAttribute("href"), link.className, style.backgroundColor, style.color, style.borderRadius, style.height, style.fontSize].join("|");
