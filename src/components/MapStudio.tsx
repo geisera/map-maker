@@ -39,6 +39,9 @@ export function MapStudio() {
   const [framed, setFramed] = useState(false);
   const [compare, setCompare] = useState(false);
   const [comparison, setComparison] = useState(50);
+  const [preparedPreview, setPreparedPreview] = useState("");
+  const [zoom, setZoom] = useState(100);
+  const artwork = useRef<HTMLDivElement>(null);
   const width = photo ? (turns % 2 ? photo.height : photo.width) : 2;
   const height = photo ? (turns % 2 ? photo.width : photo.height) : 3;
   const crop = useMemo(() => {
@@ -228,6 +231,7 @@ export function MapStudio() {
     ctx.translate(width * (.5 - crop.left / 100), height * (.5 - crop.top / 100));
     ctx.rotate(turns * Math.PI / 2);
     ctx.drawImage(photo, -photo.width / 2, -photo.height / 2);
+    setPreparedPreview(sheet.toDataURL("image/jpeg", 0.85));
   }, [photo, crop, turns, landscape]);
 
   async function upload(file?: File) {
@@ -260,6 +264,15 @@ export function MapStudio() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function sampleSketch() {
+    try {
+      const response = await fetch("/showcase/emberfall-sketch.webp");
+      if (!response.ok) throw new Error("Sample unavailable");
+      const blob = await response.blob();
+      await upload(new File([blob], "The Emberfall Isles.webp", { type: "image/webp" }));
+    } catch { setError("Could not load the example sketch. Please try again."); }
   }
 
   async function illustrate(mode: "sketch" | "edit") {
@@ -329,7 +342,7 @@ export function MapStudio() {
 
     <ol aria-label="Creation progress" className="mt-6 grid grid-cols-4 gap-2 border-y border-line py-3">{["Upload", "Frame", "Style", "Create"].map((label, i) => <li key={label} aria-current={currentStep === i + 1 ? "step" : undefined} className={cx("text-sm font-medium sm:text-base", currentStep === i + 1 ? "text-primary" : "text-muted")}><span className="mr-1 tabular-nums">0{i + 1}</span>{label}</li>)}</ol>
     <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(18rem,3fr)]">
-      <fieldset disabled={locked} className="min-w-0 space-y-4 disabled:opacity-90 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-4">
+      <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1"><fieldset disabled={locked} className="min-w-0 space-y-4 disabled:opacity-90">
         <legend className="sr-only">Sketch and style</legend>
         <input hidden ref={picker} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
         <input hidden ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
@@ -340,6 +353,7 @@ export function MapStudio() {
               <ArrowUpTrayIcon aria-hidden="true" className="-ml-0.5 size-5" />{photo ? "Replace sketch" : "Upload sketch"}
             </Button>
             <Button onClick={() => camera.current?.click()}><CameraIcon aria-hidden="true" className="-ml-0.5 size-5" /> Take a photo</Button>
+            {!photo && <Button onClick={() => void sampleSketch()}>Try an example sketch</Button>}
           </div>
           {name && <p className="mt-3 flex items-center gap-2 text-sm text-muted"><PhotoIcon aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{name}</span></p>}
           {photo && <div className="mt-5 space-y-4 border-t border-line pt-5">
@@ -361,11 +375,17 @@ export function MapStudio() {
 
         {photo && framed && (!finished || !selected) && <><Panel title={step(3, "Artistic style")}>
           <div className="space-y-5">
-            <Field id="map-style" label="Map style">
-              <Select id="map-style" value={style} onChange={e => setStyle(e.target.value as MapStyle)}>
-                <option value="loremaster-ink">Loremaster&apos;s Ink</option><option value="nautical-parchment">Nautical Parchment</option><option value="vibrant-watercolor">Vibrant Watercolor</option>
-              </Select>
-            </Field>
+            <div role="group" aria-label="Map style" className="grid gap-3">
+              {([
+                ["loremaster-ink", "Loremaster’s Ink", "Traditional ink on aged parchment"],
+                ["nautical-parchment", "Nautical Parchment", "Antique maritime chart"],
+                ["vibrant-watercolor", "Vibrant Watercolor", "Luminous painted terrain"],
+              ] as const).map(([id, label, description]) => <button key={id} type="button" aria-pressed={style === id} onClick={() => setStyle(id)}
+                className={cx("overflow-hidden rounded-lg border text-left bg-surface", style === id ? "border-primary ring-2 ring-primary" : "border-line hover:border-primary")}>
+                <Image src={`/showcase/${id}.webp`} alt="" width={1200} height={800} className="aspect-[3/2] w-full object-cover" />
+                <span className="block p-3"><span className="block font-semibold">{label}{style === id ? " · Selected" : ""}</span><span className="block text-sm text-muted">{description}</span></span>
+              </button>)}
+            </div>
             <details className="border-t border-line pt-4"><summary className="cursor-pointer font-medium text-ink">Personalize your map</summary><div className="mt-4 space-y-4">
             <Field id="map-title" label="Map title (optional)">
               <Input id="map-title" value={personalization.title} maxLength={personalizationLimits.title}
@@ -392,9 +412,40 @@ export function MapStudio() {
           </div>
         </Panel></>}
       </fieldset>
+        {selected && finished && !showOriginal && !job && <Panel title={selected.personalization.title || "Your finished map"} description={`${copy.draft.note} ${copy.draft.downloadNote}`}
+          action={<a className={buttonClass("primary", "md", "shrink-0 whitespace-nowrap")} href={downloadUrl(selected.assetId, `v${selectedIndex + 1}`)} download>
+            <ArrowDownTrayIcon aria-hidden="true" className="-ml-0.5 size-5" /> Download map</a>}>
+          <div className="grid gap-6">
+            <div className="space-y-5">
+              <Field id="version" label="Illustration version">
+                <Select id="version" disabled={locked} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); }}>
+                  {versions.map((version, index) => <option key={version.id} value={index}>
+                    Version {index + 1} · {version.style.replaceAll("-", " ")}
+                  </option>)}
+                </Select>
+              </Field>
+              <Checkbox id="labels-reviewed" checked={selected.labelsReviewed} onChange={e => void markReviewed(e.target.checked)}
+                label="I checked the place names against my sketch." description="Small or crowded lettering can change during illustration." />
+            </div>
+            <form onSubmit={event => { event.preventDefault(); if (editDirections.trim()) void illustrate("edit"); }}>
+              <fieldset disabled={locked || !rights} className="space-y-3">
+                <legend className="text-sm/6 font-semibold text-ink">Refine your map</legend>
+                <Field id="edit-directions" label="What should change?">
+                  <Textarea id="edit-directions" rows={3} maxLength={800} value={editDirections}
+                    onChange={event => setEditDirections(event.target.value)} placeholder="Rename Westhaven to Greywatch." />
+                </Field>
+                <Button type="submit" disabled={!editDirections.trim()}>Apply changes</Button>
+              </fieldset>
+            </form>
+          </div>
+        </Panel>}
+
+        {selected && finished && !showOriginal && projectId && !job && <OrderPrint key={selected.id} projectId={projectId} versionId={selected.id}
+          imageUrl={assetUrl(selected.assetId)} labelsReviewed={selected.labelsReviewed}/>}
+      </aside>
 
       <section aria-label="Map preview" className="min-w-0 space-y-6 max-lg:order-first lg:col-start-1 lg:row-start-1" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void upload(e.dataTransfer.files[0]); }}>
-        <div className="rounded-xl bg-well p-4 ring-1 ring-line sm:p-6">
+        <div ref={artwork} className="rounded-xl bg-well p-4 ring-1 ring-line sm:p-6 fullscreen:overflow-auto">
           {photo && <div className="mb-4 flex justify-center">
             <Segmented label="Compare images" value={view} onChange={showView} options={[
               { value: "original", label: "Original photo" },
@@ -413,10 +464,10 @@ export function MapStudio() {
             </button>}
             {photo && !finished && !showOriginal && <PortraitCropper ratio={ratio} photo={photo} turns={turns} width={width} height={height} crop={crop} disabled={locked} onChange={next => { setCrop(next); setFramed(false); }}/>}
             <canvas ref={canvas} hidden aria-label="Prepared sketch"/>
-            {selected && finished && !showOriginal && !job && !compare && <Image src={assetUrl(selected.assetId)} alt="Finished illustrated map" unoptimized width={1024} height={1536}
-              className="h-auto max-h-[75vh] w-auto max-w-full rounded-md shadow-lg ring-1 ring-line" />}
-            {selected && finished && !showOriginal && !job && <div className="flex flex-wrap justify-center gap-2"><Button onClick={() => setCompare(value => !value)}>{compare ? "Finished map" : "Compare with sketch"}</Button><Button onClick={() => { setFinished(false); setFramed(true); setCompare(false); }}>Create another version</Button></div>}
-            {compare && selected && sourceUrl && finished && !showOriginal && !job && <div className="w-full space-y-3"><div className="relative overflow-hidden rounded-md"><Image src={assetUrl(selected.assetId)} alt="Finished map" unoptimized width={1024} height={1536} className="h-auto w-full"/><Image src={sourceUrl} alt="Original sketch (uncropped)" unoptimized width={photo?.width || 1} height={photo?.height || 1} className="absolute inset-0 h-full w-full object-contain bg-well" style={{clipPath: `inset(0 ${100-comparison}% 0 0)`}}/><div aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-white" style={{left: `${comparison}%`}}/></div><label className="block text-sm text-muted">Original sketch / finished map<input aria-label="Before and after comparison" className="block w-full" type="range" min={0} max={100} value={comparison} onChange={e => setComparison(Number(e.target.value))}/></label></div>}
+            {selected && finished && !showOriginal && !job && !compare && <div className="w-full overflow-auto"><div className="mx-auto w-full" style={{width: `${zoom}%`}}><Image src={assetUrl(selected.assetId)} alt="Finished illustrated map" unoptimized width={1024} height={1536}
+              className="h-auto max-h-[75vh] w-auto max-w-full rounded-md shadow-lg ring-1 ring-line mx-auto" /></div></div>}
+            {selected && finished && !showOriginal && !job && <div className="flex flex-wrap justify-center gap-2"><Button onClick={() => { setZoom(100); setCompare(value => !value); }}>{compare ? "Finished map" : "Compare with sketch"}</Button><Button onClick={() => { setFinished(false); setFramed(true); setCompare(false); setZoom(100); }}>Create another version</Button><Button onClick={() => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); else void artwork.current?.requestFullscreen?.().catch(() => {}); }}>Fullscreen</Button>{!compare && <label className="flex items-center gap-2 text-sm">Zoom <input type="range" aria-label="Artwork zoom" min={100} max={250} value={zoom} onChange={e => setZoom(Number(e.target.value))}/></label>}</div>}
+            {compare && selected && sourceUrl && finished && !showOriginal && !job && <div className="w-full space-y-3"><div className="relative overflow-hidden rounded-md"><Image src={assetUrl(selected.assetId)} alt="Finished map" unoptimized width={1024} height={1536} className="h-auto w-full" style={{aspectRatio: "auto", objectFit: "contain"}}/><Image src={preparedPreview || sourceUrl} alt="Prepared sketch" unoptimized width={photo?.width || 1} height={photo?.height || 1} className="absolute inset-0 h-full w-full object-contain bg-well" style={{clipPath: `inset(0 ${100-comparison}% 0 0)`}}/><div aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-white" style={{left: `${comparison}%`}}/></div><label className="block text-sm text-muted">Current prepared sketch / finished map<input aria-label="Before and after comparison" className="block w-full" type="range" min={0} max={100} value={comparison} onChange={e => setComparison(Number(e.target.value))}/></label></div>}
             {restoring && <p role="status" className="py-16 text-sm text-muted">{copy.draft.restoring}</p>}
             {busy && <p role="status" className="text-sm text-muted">Preparing your map…</p>}
             {job && <IllustrationProgress mode={job.mode} startedAt={job.startedAt} cancelling={job.cancelling} onCancel={() => void cancel()} />}
@@ -427,36 +478,7 @@ export function MapStudio() {
         {error && <Alert tone="error" role="alert">{error}</Alert>}
         {photo && !projectId && !busy && !restoring && <Alert tone="error" role="alert">{copy.draft.unsaved}</Alert>}
 
-        {selected && finished && !showOriginal && <Panel title="Finished map" description={`${copy.draft.note} ${copy.draft.downloadNote}`}
-          action={<a className={buttonClass("primary", "md", "shrink-0 whitespace-nowrap")} href={downloadUrl(selected.assetId, `v${selectedIndex + 1}`)} download>
-            <ArrowDownTrayIcon aria-hidden="true" className="-ml-0.5 size-5" /> Download preview</a>}>
-          <div className="grid gap-6 md:grid-cols-2">
-            <div className="space-y-5">
-              <Field id="version" label="Illustration version">
-                <Select id="version" disabled={locked} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); }}>
-                  {versions.map((version, index) => <option key={version.id} value={index}>
-                    Version {index + 1} · {version.style.replaceAll("-", " ")}
-                  </option>)}
-                </Select>
-              </Field>
-              <Checkbox id="labels-reviewed" checked={selected.labelsReviewed} onChange={e => void markReviewed(e.target.checked)}
-                label="I checked the place names against my sketch." description="Small or crowded lettering can change during illustration." />
-            </div>
-            <form onSubmit={event => { event.preventDefault(); if (editDirections.trim()) void illustrate("edit"); }}>
-              <fieldset disabled={locked || !rights} className="space-y-3">
-                <legend className="text-sm/6 font-semibold text-ink">Edit this map</legend>
-                <Field id="edit-directions" label="What should change?">
-                  <Textarea id="edit-directions" rows={3} maxLength={800} value={editDirections}
-                    onChange={event => setEditDirections(event.target.value)} placeholder="Rename Westhaven to Greywatch." />
-                </Field>
-                <Button type="submit" disabled={!editDirections.trim()}>Apply edit</Button>
-              </fieldset>
-            </form>
-          </div>
-        </Panel>}
 
-        {selected && finished && !showOriginal && projectId && !job && <OrderPrint key={selected.id} projectId={projectId} versionId={selected.id}
-          imageUrl={assetUrl(selected.assetId)} labelsReviewed={selected.labelsReviewed}/>}
       </section>
     </div>
   </main>;
