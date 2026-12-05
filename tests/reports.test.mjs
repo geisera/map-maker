@@ -59,3 +59,11 @@ test("Prodigi dashboard links use the order number and skip sandbox orders", asy
   assert.equal(prodigiDashboardUrl(null, false), null);
   assert.equal(prodigiDashboardUrl("ord_../x", false), null);
 });
+
+test("the site address comes from PUBLIC_APP_URL, else the live domain", async () => {
+  const { siteUrl, publicPages } = await import("../src/lib/site-url.ts");
+  assert.equal(siteUrl({ PUBLIC_APP_URL: "https://preview.example.com/" }), "https://preview.example.com");
+  assert.equal(siteUrl({}), "https://worldbuildermaps.com");
+  assert.equal(siteUrl({ PUBLIC_APP_URL: "not a url" }), "https://worldbuildermaps.com");
+  assert.ok(publicPages.every(page => !/^\/(admin|account|order|api)/.test(page.path)));
+});
