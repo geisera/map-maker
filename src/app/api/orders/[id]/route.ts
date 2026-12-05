@@ -38,6 +38,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/orders/[id]"
       totalCents: detail.total_cents, copies: quote.copies, shippingMethod: quote.shipping_method,
       product: products[proof.product as ProductKey]?.label ?? proof.product, size: sizes[proof.size as SizeKey]?.label ?? proof.size,
       fulfilment: detail.fulfilment_status, taxCents: detail.tax_cents ?? 0, refundedCents: detail.refunded_cents ?? 0,
+      discountCents: detail.discount_cents ?? 0, discountCode: detail.discount_cents ? detail.promotion_code ?? null : null,
       fullFile: fullFileAvailable(detail),
       shipments: detail.shipments.map(item => ({
         carrier: item.carrier, service: item.service, trackingNumber: item.trackingNumber, trackingUrl: trackingLink(item.carrier, item.trackingNumber, item.trackingUrl), dispatchedAt: item.dispatchedAt,

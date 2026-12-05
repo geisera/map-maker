@@ -1,7 +1,7 @@
-import Stripe from "stripe";
 import { destinationCountry, products, sizes, shippingMethods, type ProductKey, type ShippingMethod, type SizeKey } from "@/config/catalog";
 import type { CommerceConfig } from "./commerce";
 import { orderUrl } from "./order-link";
+import { stripeClient } from "./stripe-client";
 
 // Hosted Stripe Checkout. Prices come only from the stored quote; Stripe collects a US shipping address.
 // Delayed payment methods are excluded so that a completed session means the payment succeeded.
@@ -16,13 +16,14 @@ export type CheckoutOrder = {
   id: string; merchantReference: string; currency: string; totalCents: number;
   copies: number; unitPriceCents: number; shippingPriceCents: number; shippingMethod: ShippingMethod;
   product: ProductKey; size: SizeKey; optionLabel: string | null; expiresAt: string;
+  // A discount code checked before checkout (discounts.ts): its Stripe promotion code. It discounts the
+  // prints only; Stripe never applies a discount to shipping.
+  promotionCodeId?: string | null;
 };
 
+
 export async function createCheckoutSession(config: CommerceConfig, order: CheckoutOrder, appUrl: string) {
-  const stripe = new Stripe(config.stripeKey, {
-    maxNetworkRetries: 2, timeout: 20000,
-    ...(config.stripeHost ?? {}),
-  });
+  const stripe = stripeClient(config);
   const name = `${products[order.product].label}, ${sizes[order.size].label}`;
   // Stripe sessions last at least 30 minutes; never let one outlive its quote by more than that.
   const expiresAt = Math.max(Math.floor(Date.parse(order.expiresAt) / 1000), Math.floor(Date.now() / 1000) + 31 * 60);
@@ -52,15 +53,16 @@ export async function createCheckoutSession(config: CommerceConfig, order: Check
     }],
     excluded_payment_method_types: ["us_bank_account", "customer_balance", "pay_by_bank"],
     ...(automaticTax() ? { automatic_tax: { enabled: true } } : {}),
+    ...(order.promotionCodeId ? { discounts: [{ promotion_code: order.promotionCodeId }] } : {}),
     expires_at: expiresAt,
     success_url: orderUrl(appUrl, order.id),
     cancel_url: `${appUrl}/create?checkout=cancelled`,
-  }, { idempotencyKey: `checkout-${order.id}` });
+  }, { idempotencyKey: order.promotionCodeId ? `checkout-${order.id}-${order.promotionCodeId}` : `checkout-${order.id}` });
 }
 
 // Refunds the rest of an order's payment. The idempotency key makes a repeated request return the same refund.
 export async function refundOrder(config: CommerceConfig, stripeSessionId: string, order: { id: string; merchantReference: string }) {
-  const stripe = new Stripe(config.stripeKey, { maxNetworkRetries: 2, timeout: 20000, ...(config.stripeHost ?? {}) });
+  const stripe = stripeClient(config);
   const session = await stripe.checkout.sessions.retrieve(stripeSessionId);
   const paymentIntent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
   if (!paymentIntent) throw new Error("The payment for this order was not found in Stripe.");

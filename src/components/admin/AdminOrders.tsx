@@ -189,7 +189,8 @@ function TotalsStrip({ totals, range, exportUrl }: { totals: OrderTotals; range:
   const m = (cents: number) => money(cents, totals.currency);
   const items: [string, string][] = [
     ["Orders", totals.orders === totals.paid ? String(totals.orders) : `${totals.paid} paid · ${totals.orders - totals.paid} unpaid`],
-    ["Sales (excl. tax)", m(totals.salesCents)], ["Sales tax", m(totals.taxCents)], ["Refunds", m(totals.refundedCents)],
+    ["Sales (excl. tax)", m(totals.salesCents)], ["Sales tax", m(totals.taxCents)],
+    ...(totals.discountCents > 0 ? [["Discounts", m(totals.discountCents)] as [string, string]] : []), ["Refunds", m(totals.refundedCents)],
     ["Quoted print + shipping", m(totals.quotedCostCents)], ["Est. margin", m(totals.marginCents)],
   ];
   return <section aria-label="Totals" className="mt-6 rounded-lg bg-surface p-4 shadow-xs ring-1 ring-line">

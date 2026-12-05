@@ -10,6 +10,7 @@ const links = [
   { href: "/admin", label: "Orders", current: (path: string) => path === "/admin" || path.startsWith("/admin/orders") },
   { href: "/admin/inbox", label: "Inbox", current: (path: string) => path.startsWith("/admin/inbox") },
   { href: "/admin/customers", label: "Customers", current: (path: string) => path.startsWith("/admin/customers") },
+  { href: "/admin/discounts", label: "Discount codes", current: (path: string) => path.startsWith("/admin/discounts") },
   { href: "/admin/catalogue", label: "Print catalogue", current: (path: string) => path.startsWith("/admin/catalogue") },
 ];
 

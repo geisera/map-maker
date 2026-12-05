@@ -17,7 +17,8 @@ const dots: Record<Tone, string> = { neutral: "bg-line", success: "bg-success", 
 type Detail = {
   order: {
     id: string; merchant_reference: string; status: string; fulfilment_status: string; total_cents: number; currency: string;
-    refunded_cents: number; disputed_at: string | null; created_at: string; tax_cents: number; prodigi_order_id: string | null; print_asset_key: string | null;
+    refunded_cents: number; disputed_at: string | null; created_at: string; tax_cents: number;
+    discount_cents?: number; promotion_code?: string | null; prodigi_order_id: string | null; print_asset_key: string | null;
     customer: { name: string; email: string | null; phone: string | null; address: { line1: string; line2: string | null; city: string; state: string; postalCode: string; country: string } } | null;
     shipments: { id: string; carrier: string | null; service: string | null; trackingNumber: string | null; trackingUrl: string | null; dispatchedAt: string | null }[];
   };
@@ -106,7 +107,8 @@ export function AdminOrder() {
         <dl className="mt-4 grid grid-cols-3 gap-x-4 gap-y-2 text-sm">
           <dt className="text-muted">Print</dt><dd className="col-span-2 text-ink">{quote.copies} × {proof.product} {proof.size} · {proof.sku} {Object.values(proof.attributes).join(", ")}</dd>
           <dt className="text-muted">Delivery</dt><dd className="col-span-2 text-ink">{quote.shippingMethod}</dd>
-          <dt className="text-muted">Paid</dt><dd className="col-span-2 tabular-nums text-ink">{money(paidCents, order.currency)}{order.tax_cents > 0 && <span className="text-muted"> ({money(order.total_cents, order.currency)} + {money(order.tax_cents, order.currency)} sales tax)</span>}</dd>
+          <dt className="text-muted">Paid</dt><dd className="col-span-2 tabular-nums text-ink">{money(paidCents, order.currency)}{order.tax_cents > 0 && <span className="text-muted"> ({money(order.total_cents, order.currency)} + {money(order.tax_cents, order.currency)} sales tax)</span>}
+            {!!order.discount_cents && <span className="block text-muted">After {money(order.discount_cents, order.currency)} off with {order.promotion_code ?? "a discount code"}</span>}</dd>
           <dt className="text-muted">Prodigi cost</dt><dd className="col-span-2 tabular-nums text-ink">{money(quote.unitCostCents * quote.copies + quote.shippingCostCents, order.currency)} at quote</dd>
           <dt className="text-muted">Placed</dt><dd className="col-span-2 text-ink">{when(order.created_at)}</dd>
           <dt className="text-muted">Prodigi</dt><dd className="col-span-2 text-ink">{detail.prodigiUrl

@@ -42,9 +42,11 @@ export async function POST(request: Request) {
       return new Response("Payment details do not match", { status: 409 });
 
     // The order total is pre-tax; Stripe Tax's amount is recorded separately.
+    // A discount code's amount comes off the prints; the amount paid and the discount add up to the quote.
     const tax = session.total_details?.amount_tax ?? 0;
+    const discount = session.total_details?.amount_discount ?? 0;
     await confirmMapPayment(order, reference, session.id, session.amount_total - tax, session.currency.toUpperCase(),
-      customer.address.country, customer, tax);
+      customer.address.country, customer, tax, discount);
     // As in Shopify, the payment email is the customer's account: its maps and orders appear when they sign in.
     after(async () => {
       if (customer.email) await ensureCustomer(customer.email).then(id => linkOrderProject(order, id))

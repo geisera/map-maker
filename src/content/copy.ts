@@ -87,6 +87,12 @@ export const progressCopy = {
 
 export const checkoutCopy = {
   heading: "Order a print",
+  discount: {
+    label: "Discount code",
+    apply: "Apply", checking: "Checking…", remove: "Remove",
+    applied: (code: string, description: string) => `${code}: ${description}. It will be applied at checkout.`,
+    note: "Discounts apply to the prints, not shipping.",
+  },
   testMode: "Test mode: no real payment is taken and no print is made.",
   reviewFirst: "Ordering opens once you've checked them.",
   product: "Format",

@@ -333,10 +333,12 @@ export async function ownedOrder(session: string, id: string) {
 }
 
 // Records the Stripe session once. Returns false when another request recorded a different session first.
-export async function attachCheckoutSession(orderId: string, sessionId: string) {
+// The discount code applied to the session, if any, is recorded with it.
+export async function attachCheckoutSession(orderId: string, sessionId: string, promotion: { code: string; id: string } | null = null) {
   const rows = await rest<{ id: string }[]>(`map_orders?id=${eq(orderId)}&stripe_session_id=is.null&select=id`, {
     method: "PATCH", headers: { Prefer: "return=representation" },
-    body: JSON.stringify({ stripe_session_id: sessionId, updated_at: new Date().toISOString() }),
+    body: JSON.stringify({ stripe_session_id: sessionId, promotion_code: promotion?.code ?? null, stripe_promotion_code: promotion?.id ?? null,
+      updated_at: new Date().toISOString() }),
   });
   if (rows[0]) return true;
   const current = await rest<{ stripe_session_id: string | null }[]>(`map_orders?id=${eq(orderId)}&select=stripe_session_id`);
@@ -358,12 +360,13 @@ export type Customer = {
 };
 
 // total is the pre-tax amount (it must match the quote); tax is what Stripe Tax added.
+// total is the pre-tax amount paid; discount what a discount code took off (the two add up to the quote).
 export async function confirmMapPayment(order: string, reference: string, session: string, total: number, currency: string,
-  country: string, customer: Customer, tax: number) {
+  country: string, customer: Customer, tax: number, discount = 0) {
   return rest<boolean>("rpc/confirm_map_payment", {
     method: "POST",
     body: JSON.stringify({ p_order: order, p_reference: reference, p_session: session, p_total: total, p_currency: currency,
-      p_country: country, p_customer: customer, p_tax: tax }),
+      p_country: country, p_customer: customer, p_tax: tax, p_discount: discount }),
   });
 }
 
@@ -375,6 +378,7 @@ export type FulfilmentOrder = OrderRow & {
   customer: Customer | null; fulfilment_status: FulfilmentStatus; prodigi_order_id: string | null;
   print_asset_key: string | null; shipments: Shipment[]; fulfilment_updated_at: string | null;
   refunded_cents: number; disputed_at: string | null; tax_cents: number;
+  discount_cents?: number; promotion_code?: string | null;
   map_quotes: QuoteRow & { destination_postal_code: string | null; destination_state: string | null };
   map_proofs: ProofRow & { map_versions: { style: string; personalization: unknown; map_assets: { object_key: string; sha256: string } | null } | null };
 };
@@ -517,13 +521,14 @@ export async function adminOrders(query: OrderQuery) {
 export type OrderRecord = {
   id: string; merchant_reference: string; status: string; fulfilment_status: string; currency: string;
   total_cents: number; tax_cents: number; refunded_cents: number; created_at: string; paid_at: string | null;
+  discount_cents?: number; promotion_code?: string | null;
   customer: { name?: string; email?: string | null } | null; stripe_session_id: string | null;
   map_quotes: { copies: number; unit_cost_cents: number; shipping_cost_cents: number; shipping_method: string } | null;
   map_proofs: { product: string; size: string } | null;
 };
 export async function adminOrderRecords(query: OrderQuery) {
   return rest<OrderRecord[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,currency,total_cents,tax_cents,`
-    + `refunded_cents,created_at,paid_at,customer,stripe_session_id,`
+    + `refunded_cents,discount_cents,promotion_code,created_at,paid_at,customer,stripe_session_id,`
     + `map_quotes!map_orders_quote_id_fkey(copies,unit_cost_cents,shipping_cost_cents,shipping_method),map_proofs!map_orders_proof_id_fkey(product,size)`
     + `${orderWhere(query)}&order=created_at.${query.sort ?? "desc"}&limit=10000`);
 }
@@ -719,11 +724,22 @@ export async function customerAsset(customerId: string, email: string, id: strin
   throw new NotFound();
 }
 
+export async function purgeDiscountChecks(before: Date) {
+  await rest(`map_discount_checks?created_at=lt.${encodeURIComponent(before.toISOString())}`, { method: "DELETE" });
+}
+
 export async function purgeSignInCodes(before: Date) {
   await rest(`map_sign_in_codes?created_at=lt.${encodeURIComponent(before.toISOString())}`, { method: "DELETE" });
 }
 
 // ---- Contact form ----
+
+// Discount code checks from one visitor (clientKey) since a time, recording this one.
+export async function countDiscountCheck(clientHash: string, since: Date) {
+  const rows = await rest<{ id: number }[]>(`map_discount_checks?client_hash=${eq(clientHash)}&created_at=gte.${encodeURIComponent(since.toISOString())}&select=id`);
+  await rest("map_discount_checks", { method: "POST", body: JSON.stringify({ client_hash: clientHash }) });
+  return rows.length;
+}
 
 export async function recentFeedbackCount(clientHash: string, since: Date) {
   const rows = await rest<{ id: string }[]>(`map_feedback?client_hash=${eq(clientHash)}&created_at=gte.${encodeURIComponent(since.toISOString())}&select=id`);

@@ -29,12 +29,14 @@ const quotedCost = (order: OrderRecord) => order.map_quotes ? order.map_quotes.c
 export function orderTotals(orders: OrderRecord[]) {
   const paid = orders.filter(order => order.status === "paid");
   const sum = (pick: (order: OrderRecord) => number) => paid.reduce((total, order) => total + pick(order), 0);
+  // total_cents is what was paid before tax: a discount code's amount is already taken off.
   const sales = sum(order => order.total_cents), tax = sum(order => order.tax_cents), refunds = sum(order => order.refunded_cents ?? 0);
+  const discounts = sum(order => order.discount_cents ?? 0);
   const costs = sum(quotedCost);
   const currencies = [...new Set(paid.map(order => order.currency))];
   return {
     orders: orders.length, paid: paid.length, currency: currencies[0] ?? "USD", mixedCurrencies: currencies.length > 1,
-    salesCents: sales, taxCents: tax, refundedCents: refunds, quotedCostCents: costs, marginCents: sales - costs - refunds,
+    salesCents: sales, taxCents: tax, refundedCents: refunds, discountCents: discounts, quotedCostCents: costs, marginCents: sales - costs - refunds,
   };
 }
 export type OrderTotals = ReturnType<typeof orderTotals>;
@@ -52,14 +54,14 @@ const cell = (value: string | number) => {
 // The orders as CSV, one row each, times in New York, amounts in the order's currency.
 export function ordersCsv(orders: OrderRecord[]) {
   const header = ["Order", "Placed (ET)", "Paid (ET)", "Payment", "Fulfilment", "Customer", "Email", "Product", "Size", "Copies", "Shipping",
-    "Sales (excl. tax)", "Sales tax", "Total charged", "Refunded", "Quoted print and shipping cost", "Estimated margin", "Currency", "Test mode"];
+    "Discount code", "Discount", "Sales (excl. tax)", "Sales tax", "Total charged", "Refunded", "Quoted print and shipping cost", "Estimated margin", "Currency", "Test mode"];
   const rows = orders.map(order => {
     const paid = order.status === "paid";
     const cost = quotedCost(order);
     return [order.merchant_reference, easternTime(order.created_at), easternTime(order.paid_at), order.status, order.fulfilment_status,
       order.customer?.name ?? "", order.customer?.email ?? "", order.map_proofs?.product ?? "", order.map_proofs?.size ?? "",
       order.map_quotes?.copies ?? "", order.map_quotes?.shipping_method ?? "",
-      dollars(order.total_cents), dollars(order.tax_cents), dollars(order.total_cents + order.tax_cents), dollars(order.refunded_cents ?? 0),
+      order.promotion_code ?? "", dollars(order.discount_cents ?? 0), dollars(order.total_cents), dollars(order.tax_cents), dollars(order.total_cents + order.tax_cents), dollars(order.refunded_cents ?? 0),
       dollars(cost), paid ? dollars(order.total_cents - cost - (order.refunded_cents ?? 0)) : "", order.currency,
       order.stripe_session_id?.startsWith("cs_test_") ? "yes" : "no"];
   });

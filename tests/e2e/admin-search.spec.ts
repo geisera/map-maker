@@ -160,7 +160,7 @@ test("a date range on the date paid narrows the list, totals it and exports it",
     update public.map_orders set paid_at = now() - interval '1 day', created_at = now() - interval '1 day', tax_cents = 100, refunded_cents = 500,
       stripe_session_id = 'cs_test_e2e' where id = '${ids.c}'`);
   await signIn(page);
-  await page.getByRole("search").getByLabel("Order number").fill("000");
+  await page.getByRole("search").getByLabel("Order number").fill("0000"); // The three fixtures; random order numbers from other tests rarely contain it.
   await page.getByRole("search").getByRole("button", { name: "Find" }).click();
   const totals = page.getByRole("region", { name: "Totals" });
   const stat = (label: string) => totals.getByRole("definition").filter({ has: page.locator(`xpath=preceding-sibling::dt[normalize-space()="${label}"]`) });

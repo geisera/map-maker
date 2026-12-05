@@ -26,6 +26,9 @@ let control = { ...defaults };
 let log = [];
 const objects = new Map();
 const sessions = new Map();
+// Stripe coupons and promotion codes (discount codes), by id.
+const coupons = new Map();
+const promotionCodes = new Map();
 const prodigiOrders = new Map();
 const refunds = new Map();
 const emails = [];
@@ -226,9 +229,18 @@ function stripeCreateSession(request, body, response) {
   const quantity = Number(form.get("line_items[0][quantity]"));
   const shipping = Number(form.get("shipping_options[0][shipping_rate_data][fixed_amount][amount]"));
   const id = `cs_test_${sessions.size + 1}${Date.now()}`;
+  // A promotion code comes off the line items (never shipping), as Stripe applies it.
+  const promotion = promotionCodes.get(form.get("discounts[0][promotion_code]") ?? "");
+  if (form.get("discounts[0][promotion_code]") && (!promotion || !promotion.active || (promotion.expires_at && promotion.expires_at * 1000 <= Date.now())
+    || (promotion.max_redemptions != null && promotion.times_redeemed >= promotion.max_redemptions)))
+    return send(response, 400, { error: { type: "invalid_request_error", message: "This promotion code cannot be redeemed." } });
+  const coupon = promotion ? coupons.get(promotion.promotion.coupon) : null;
+  const items = unit * quantity;
+  const discount = !coupon ? 0 : coupon.percent_off != null ? Math.round(items * coupon.percent_off / 100) : Math.min(items, coupon.amount_off);
   const session = {
     id, object: "checkout.session", mode: form.get("mode"), currency: form.get("currency"),
-    amount_total: unit * quantity + shipping, client_reference_id: form.get("client_reference_id"),
+    amount_total: items - discount + shipping, client_reference_id: form.get("client_reference_id"),
+    total_details: { amount_tax: 0, amount_shipping: shipping, amount_discount: discount }, promotion_code_id: promotion?.id ?? null,
     url: `http://127.0.0.1:${ports.services}/__stripe/pay/${id}`, status: "open", payment_status: "unpaid",
     params: Object.fromEntries(form),
   };
@@ -250,12 +262,55 @@ function stripePay(id, body, response) {
     ...(() => {
       const base = session.total_details?.amount_tax ? session.amount_total - session.total_details.amount_tax : session.amount_total;
       const tax = session.params["automatic_tax[enabled]"] === "true" ? Math.round(base * 0.06) : 0;
-      return { amount_total: base + tax, total_details: { amount_tax: tax, amount_shipping: 0, amount_discount: 0 } };
+      return { amount_total: base + tax, total_details: { amount_tax: tax, amount_shipping: 0, amount_discount: session.total_details?.amount_discount ?? 0 } };
     })(),
     collected_information: { shipping_details: { name: "Ada Lovelace", address: {
       line1: "1 Market St", line2: null, city: "Harrisburg", state: "PA", postal_code: "17101", country: "US" } } },
   });
+  const redeemed = promotionCodes.get(session.promotion_code_id ?? "");
+  if (redeemed) redeemed.times_redeemed += 1;
   send(response, 200, session);
+}
+
+// Coupons and promotion codes, as the stripe SDK sends them (form-encoded bodies; list filters in the query).
+function stripeDiscounts(url, request, body, response) {
+  const form = new URLSearchParams(body.toString());
+  const expanded = promotion => ({ ...promotion, promotion: { type: "coupon", coupon: coupons.get(promotion.promotion.coupon) ?? null } });
+  if (url.pathname === "/v1/coupons" && request.method === "POST") {
+    const id = `cpn_${coupons.size + 1}${Date.now()}`;
+    const coupon = { id, object: "coupon", name: form.get("name"), duration: form.get("duration"), valid: true, applies_to: null,
+      percent_off: form.get("percent_off") ? Number(form.get("percent_off")) : null,
+      amount_off: form.get("amount_off") ? Number(form.get("amount_off")) : null, currency: form.get("currency"), metadata: {} };
+    coupons.set(id, coupon);
+    return send(response, 200, coupon);
+  }
+  if (url.pathname === "/v1/promotion_codes" && request.method === "POST") {
+    const code = form.get("code");
+    if ([...promotionCodes.values()].some(item => item.active && item.code.toUpperCase() === code.toUpperCase()))
+      return send(response, 400, { error: { type: "invalid_request_error", message: "An active promotion code with that code already exists." } });
+    const id = `promo_${promotionCodes.size + 1}${Date.now()}`;
+    const promotion = { id, object: "promotion_code", code, active: true, created: Math.floor(Date.now() / 1000), customer: null, customer_account: null,
+      expires_at: form.get("expires_at") ? Number(form.get("expires_at")) : null, livemode: false,
+      max_redemptions: form.get("max_redemptions") ? Number(form.get("max_redemptions")) : null, metadata: {},
+      promotion: { type: "coupon", coupon: form.get("promotion[coupon]") }, restrictions: {}, times_redeemed: 0 };
+    promotionCodes.set(id, promotion);
+    return send(response, 200, promotion);
+  }
+  if (url.pathname === "/v1/promotion_codes" && request.method === "GET") {
+    const code = url.searchParams.get("code"), active = url.searchParams.get("active");
+    const data = [...promotionCodes.values()].reverse()
+      .filter(item => (!code || item.code.toUpperCase() === code.toUpperCase()) && (active === null || String(item.active) === active))
+      .slice(0, Number(url.searchParams.get("limit") ?? 10)).map(expanded);
+    return send(response, 200, { object: "list", data, has_more: false, url: "/v1/promotion_codes" });
+  }
+  const one = /^\/v1\/promotion_codes\/([^/]+)$/.exec(url.pathname);
+  if (one && request.method === "POST") {
+    const promotion = promotionCodes.get(decodeURIComponent(one[1]));
+    if (!promotion) return send(response, 404, { error: { type: "invalid_request_error", message: "No such promotion code" } });
+    if (form.get("active") === "false") promotion.active = false;
+    return send(response, 200, expanded(promotion));
+  }
+  return send(response, 404, { error: { type: "invalid_request_error", message: "No such route" } });
 }
 
 const readBody = request => new Promise(resolve => {
@@ -349,7 +404,7 @@ http.createServer(async (request, response) => {
     if (url.pathname === "/__control") {
       const next = JSON.parse(body.toString() || "{}");
       // A bare reset (no settings) also forgets stand-in Prodigi orders and sent emails.
-      if (!Object.keys(next).length) { prodigiOrders.clear(); emails.length = 0; refunds.clear(); imageSizes.length = 0; inboxThreads.clear(); inboxDrafts.clear(); inboxKeys.clear(); }
+      if (!Object.keys(next).length) { prodigiOrders.clear(); emails.length = 0; refunds.clear(); imageSizes.length = 0; inboxThreads.clear(); inboxDrafts.clear(); inboxKeys.clear(); coupons.clear(); promotionCodes.clear(); }
       control = { ...defaults, ...next };
       log = [];
       return send(response, 200, control);
@@ -373,6 +428,8 @@ http.createServer(async (request, response) => {
     if (url.pathname === "/__prodigi/orders") return send(response, 200, [...prodigiOrders.values()]);
     if (url.pathname.startsWith("/v1/") && request.headers.authorization !== "Bearer sk_test_e2e")
       return send(response, 401, { error: { type: "invalid_request_error" } });
+    if (url.pathname.startsWith("/v1/coupons") || url.pathname.startsWith("/v1/promotion_codes")) return stripeDiscounts(url, request, body, response);
+    if (url.pathname === "/__stripe/promotion_codes") return send(response, 200, [...promotionCodes.values()]);
     if (url.pathname === "/v1/refunds" && request.method === "POST") {
       const key = request.headers["idempotency-key"];
       if (key && refunds.has(key)) return send(response, 200, refunds.get(key));

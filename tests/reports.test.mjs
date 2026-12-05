@@ -45,10 +45,10 @@ const order = (fields) => ({ id: "x", merchant_reference: "MMA-0123456789AB", st
 test("totals add up paid orders, and the CSV has one safe row per order", () => {
   const orders = [order({}), order({ refunded_cents: 4395, merchant_reference: "MMA-111111111111" }), order({ status: "pending_payment", paid_at: null })];
   assert.deepEqual(orderTotals(orders), { orders: 3, paid: 2, currency: "USD", mixedCurrencies: false, salesCents: 8262, taxCents: 528,
-    refundedCents: 4395, quotedCostCents: 5062, marginCents: 8262 - 5062 - 4395 });
+    refundedCents: 4395, discountCents: 0, quotedCostCents: 5062, marginCents: 8262 - 5062 - 4395 });
   const csv = ordersCsv([order({ customer: { name: "=HYPERLINK(\"x\")", email: "a,b@example.com" } })]).split("\r\n");
   assert.equal(csv[0].split(",")[0], "Order");
-  assert.match(csv[1], /^MMA-0123456789AB,2026-12-03 17:32,2026-12-03 17:33,paid,shipped,"'=HYPERLINK\(""x""\)","a,b@example.com",poster,16x24,1,Standard,41.31,2.64,43.95,0.00,25.31,16.00,USD,no$/);
+  assert.match(csv[1], /^MMA-0123456789AB,2026-12-03 17:32,2026-12-03 17:33,paid,shipped,"'=HYPERLINK\(""x""\)","a,b@example.com",poster,16x24,1,Standard,,0.00,41.31,2.64,43.95,0.00,25.31,16.00,USD,no$/);
 });
 
 test("Prodigi dashboard links use the order number and skip sandbox orders", async () => {
@@ -66,4 +66,29 @@ test("the site address comes from PUBLIC_APP_URL, else the live domain", async (
   assert.equal(siteUrl({}), "https://worldbuildermaps.com");
   assert.equal(siteUrl({ PUBLIC_APP_URL: "not a url" }), "https://worldbuildermaps.com");
   assert.ok(publicPages.every(page => !/^\/(admin|account|order|api)/.test(page.path)));
+test("discount codes: codes, descriptions, expiry and the admin's form", async () => {
+  const { normalizeCode, describeDiscount, parseNewCode, endOfEasternDay, unusableReason } = await import("../src/lib/discounts.ts");
+  assert.equal(normalizeCode(" launch20 "), "LAUNCH20");
+  assert.equal(normalizeCode("no"), null);
+  assert.equal(normalizeCode("HAS SPACE"), null);
+  assert.equal(describeDiscount({ percentOff: 20, amountOffCents: null, currency: null }), "20% off your prints");
+  assert.equal(describeDiscount({ percentOff: null, amountOffCents: 500, currency: "usd" }), "$5.00 off your prints");
+  // The last day runs to 23:59:59 in New York, in winter (EST) and summer (EDT).
+  assert.equal(endOfEasternDay("2026-12-31").toISOString(), "2027-01-01T04:59:59.000Z");
+  assert.equal(endOfEasternDay("2026-07-04").toISOString(), "2026-07-05T03:59:59.000Z");
+  const now = Date.parse("2026-12-05T12:00:00Z");
+  assert.deepEqual(parseNewCode({ code: "launch20", percentOff: "20", oneTime: true }, now), { code: "LAUNCH20", percentOff: 20, expiresAt: null, oneTime: true });
+  assert.deepEqual(parseNewCode({ code: "FIVE", amountOff: "5", expiresOn: "2026-12-31" }, now),
+    { code: "FIVE", amountOffCents: 500, expiresAt: new Date("2027-01-01T04:59:59.000Z"), oneTime: false });
+  assert.ok("error" in parseNewCode({ code: "BOTH", percentOff: "10", amountOff: "5" }, now));
+  assert.ok("error" in parseNewCode({ code: "NONE" }, now));
+  assert.ok("error" in parseNewCode({ code: "BIG", percentOff: "150" }, now));
+  assert.ok("error" in parseNewCode({ code: "OLD", percentOff: "10", expiresOn: "2026-12-04" }, now));
+  // A code can't be used once expired, used up or switched off.
+  const promotion = (change = {}) => ({ id: "promo_1", code: "X", active: true, created: 0, customer: null, expires_at: null, max_redemptions: null,
+    times_redeemed: 0, restrictions: {}, promotion: { type: "coupon", coupon: { valid: true, percent_off: 10, amount_off: null, currency: null, applies_to: null } }, ...change });
+  assert.equal(unusableReason(promotion(), "USD", now), null);
+  assert.equal(unusableReason(promotion({ expires_at: now / 1000 - 1 }), "USD", now), "expired");
+  assert.equal(unusableReason(promotion({ max_redemptions: 1, times_redeemed: 1 }), "USD", now), "used");
+  assert.equal(unusableReason(promotion({ active: false }), "USD", now), "inactive");
 });
