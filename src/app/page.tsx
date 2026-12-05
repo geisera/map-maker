@@ -5,11 +5,18 @@ import wallPhoto from "../../public/showcase/customer-emberfall-poster.webp";
 import { MapStudy } from "@/components/MapStudy";
 import { StyleGallery } from "@/components/StyleGallery";
 import { Faq } from "@/components/site/Faq";
+import Link from "next/link";
 import { ButtonLink } from "@/components/ui";
 import { storefront as c } from "@/content/copy";
 
 export const metadata = { title: c.title, description: c.intro };
 const stepIcons = [ArrowUpTrayIcon, SwatchIcon, CheckBadgeIcon];
+
+// The homepage's one call to action, used everywhere on it: the same button, verb and destination
+// (the studio's upload step).
+function IllustrateButton({ label = c.illustrate }: { label?: string }) {
+  return <ButtonLink href="/create" variant="primary" size="lg" className="whitespace-nowrap">{label} <span aria-hidden="true">→</span></ButtonLink>;
+}
 
 export default function Home() {
   return <main>
@@ -19,16 +26,27 @@ export default function Home() {
         <p className="text-sm font-semibold tracking-wide text-accent uppercase">{c.brand}</p>
         <h1 className="mt-3 font-serif text-5xl font-semibold tracking-tight text-pretty text-ink sm:text-6xl">{c.title}</h1>
         <p className="mt-6 max-w-xl text-lg/8 text-pretty text-muted">{c.intro}</p>
-        <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-4">
-          <ButtonLink href="/create" variant="primary" size="lg">{c.create}</ButtonLink>
-          <ButtonLink href="/gallery" variant="secondary" size="lg">{c.gallery} <span aria-hidden="true">→</span></ButtonLink>
+        <div className="mt-10">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+            <IllustrateButton />
+            <Link href="/gallery" className="text-sm/6 font-semibold text-ink underline-offset-4 hover:text-accent hover:underline">{c.gallery} <span aria-hidden="true">→</span></Link>
+          </div>
+          <p className="mt-3 text-sm text-muted">{c.illustrateNote}</p>
         </div>
       </div>
       <MapStudy />
     </section>
 
+    <section aria-labelledby="styles" className="border-y border-line bg-surface">
+      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <h2 id="styles" className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{c.styles}</h2>
+        <div className="mt-10"><StyleGallery /></div>
+        <div className="mt-10"><IllustrateButton /></div>
+      </div>
+    </section>
+
     {/* Steps (template: feature list with icons) */}
-    <section aria-labelledby="how" className="border-y border-line bg-surface">
+    <section aria-labelledby="how">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
         <h2 id="how" className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{c.how}</h2>
         <ol className="mt-10 grid gap-8 sm:grid-cols-3">
@@ -44,11 +62,6 @@ export default function Home() {
           })}
         </ol>
       </div>
-    </section>
-
-    <section aria-labelledby="styles" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-      <h2 id="styles" className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{c.styles}</h2>
-      <div className="mt-10"><StyleGallery /></div>
     </section>
 
     {/* On the wall (template: 03-two-column split with image): the finished print, in a customer's home */}
@@ -68,7 +81,7 @@ export default function Home() {
               <CheckIcon aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary" />{point}
             </li>)}
           </ul>
-          <div className="mt-10"><ButtonLink href="/create" variant="primary" size="lg">{c.wall.cta}</ButtonLink></div>
+          <div className="mt-10"><IllustrateButton label={c.wall.cta} /></div>
         </div>
       </div>
     </section>
@@ -78,11 +91,11 @@ export default function Home() {
       <div className="mt-10"><Faq items={c.faq} /></div>
     </section>
 
-    {/* Call to action (template: simple centered CTA) */}
-    <section className="bg-primary">
+    {/* Call to action (template: simple centered CTA), on a light band so its button matches the others exactly */}
+    <section className="border-t border-line bg-surface">
       <div className="mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 py-14 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-        <h2 className="font-serif text-3xl font-semibold tracking-tight text-on-primary">{c.title}</h2>
-        <ButtonLink href="/create" size="lg" className="bg-surface text-primary ring-0 hover:bg-paper">{c.create}</ButtonLink>
+        <h2 className="font-serif text-3xl font-semibold tracking-tight text-ink">{c.title}</h2>
+        <IllustrateButton />
       </div>
     </section>
 
