@@ -4,12 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { copy } from "@/content/copy";
 import { SaveToAccount } from "@/components/account/SaveToAccount";
 import Image from "next/image";
+import Link from "next/link";
 import { ArrowDownTrayIcon, ArrowPathIcon, ArrowUpTrayIcon, CameraIcon, PhotoIcon, PlusIcon, SparklesIcon } from "@heroicons/react/20/solid";
 import { Alert, Button, Checkbox, Field, Input, Panel, Segmented, Select, Textarea, buttonClass, cx } from "@/components/ui";
 import type { MapStyle } from "@/types/map";
 import { personalizationLimits, type Draft, type DraftSettings, type DraftVersion, type Personalization } from "@/lib/draft";
 import {
-  assetUrl, cancelIllustration, createDraft, downloadUrl, encodeJpeg, fetchDraft, fetchGeneration, fetchSource,
+  assetUrl, cancelIllustration, createDraft, downloadUrl, encodeJpeg, fetchDraft, fetchGeneration, fetchSource, mapAllowance,
   draftWriter, type DraftWriter, prepareSource, requestIllustration, reviewLabels, saveDraft, saveDraftOnExit,
 } from "@/lib/draft-client";
 
@@ -241,7 +242,9 @@ export function MapStudio() {
   async function upload(file?: File) {
     if (!file || busy || restoring || job) return;
     if (photo && !window.confirm("Replace this sketch and start a new draft?")) return;
-    setError(""); setNotice("");
+    setError(""); setNotice(""); setLimitError("");
+    const allowance = await mapAllowance();
+    if (!allowance.allowed) { setLimitError(allowance.error ?? ""); window.scrollTo({ top: 0 }); return; }
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 12 * 1024 * 1024) {
       setError("Choose a PNG, JPG or WebP file up to 12 MB."); return;
     }
@@ -265,8 +268,9 @@ export function MapStudio() {
       // The new map is now this browser's latest draft, so a reload should restore it.
       if (new URLSearchParams(window.location.search).has("new")) window.history.replaceState(window.history.state, "", "/create");
       setSaveState("saved");
-    } catch {
-      // The persistent notice below explains that this sketch is unsaved.
+    } catch (failure) {
+      // The persistent notice below explains that this sketch is unsaved; the map limit says why.
+      if ((failure as { status?: number }).status === 409) setLimitError((failure as Error).message);
     } finally {
       setBusy(false);
     }
@@ -335,6 +339,16 @@ export function MapStudio() {
   // the step's section and moves focus to it once it is on the page.
   // The email this map is saved to (signed in, or saved by email), or null; set by SaveToAccount.
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [limitError, setLimitError] = useState("");
+  // New map: refused with an explanation when the account already keeps the most maps it can;
+  // otherwise confirmed first when this map is saved only to this browser.
+  async function startNewMap() {
+    setLimitError("");
+    const allowance = await mapAllowance();
+    if (!allowance.allowed) { setLimitError(allowance.error ?? ""); return; }
+    if (!accountEmail && !window.confirm(copy.draft.newMapConfirm)) return;
+    window.location.assign("/create?new");
+  }
   const jumpTo = useRef<string | null>(null);
   const scrollToPending = () => {
     const element = jumpTo.current ? document.getElementById(jumpTo.current) : null;
@@ -364,13 +378,15 @@ export function MapStudio() {
       {projectId && <div className="flex flex-col items-start gap-2 sm:items-end">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <p role="status" className={cx("text-sm", saveState === "failed" ? "text-danger" : "text-muted")}>{saveText}</p>
-          <a href="/create?new" className={buttonClass("secondary", "md")} onClick={event => { if (!accountEmail && !window.confirm(copy.draft.newMapConfirm)) event.preventDefault(); }}>
+          <a href="/create?new" className={buttonClass("secondary", "md")} onClick={event => { event.preventDefault(); void startNewMap(); }}>
             <PlusIcon aria-hidden="true" className="-ml-0.5 size-5" />{copy.draft.newMap}</a>
         </div>
         <SaveToAccount projectId={projectId} onSaved={setAccountEmail} />
       </div>}
     </div>
 
+    {limitError && <Alert tone="error" role="alert" className="mt-6">{limitError}{" "}
+      <Link href="/account" className="font-medium underline underline-offset-2">Your maps</Link></Alert>}
     <StudioSteps current={currentStep} complete={Boolean(selected)} onGo={goToStep} />
     <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(18rem,3fr)]">
       <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1"><fieldset disabled={locked} className="min-w-0 space-y-4 disabled:opacity-90">

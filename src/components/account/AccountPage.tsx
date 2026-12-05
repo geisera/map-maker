@@ -7,6 +7,7 @@ import { PlusIcon, TrashIcon } from "@heroicons/react/20/solid";
 import { Alert, Badge, Button, buttonClass } from "@/components/ui";
 import { SignInForm } from "./SignInForm";
 import { formatCents } from "@/lib/pricing";
+import { maxActiveMaps } from "@/config/limits";
 
 type Map = { id: string; title: string; updatedAt: string; imageId: string; illustrated: boolean; ordered: boolean };
 type Order = { id: string; reference: string; placedAt: string; fulfilment: string; totalCents: number; currency: string; description: string; url: string; downloadUrl: string | null };
@@ -65,6 +66,7 @@ export function AccountPage() {
     setAccount(current => current && { ...current, maps: current.maps.filter(item => item.id !== map.id) });
   }
 
+  const activeMaps = account?.maps.filter(map => !map.ordered).length ?? 0;
   return <main className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
     <h1 className="font-serif text-4xl font-semibold tracking-tight text-ink">Your maps</h1>
     <div className="mt-8 space-y-6">
@@ -89,8 +91,13 @@ export function AccountPage() {
         <section aria-labelledby="saved-maps">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="saved-maps" className="text-xl font-semibold text-ink">Saved maps</h2>
-            <Link href="/create?new" className={buttonClass("primary", "md")}><PlusIcon aria-hidden="true" className="-ml-0.5 size-5" /> Start a new map</Link>
+            {activeMaps < maxActiveMaps
+              ? <Link href="/create?new" className={buttonClass("primary", "md")}><PlusIcon aria-hidden="true" className="-ml-0.5 size-5" /> Start a new map</Link>
+              : <span className={buttonClass("primary", "md", "pointer-events-none opacity-50")} aria-disabled="true"><PlusIcon aria-hidden="true" className="-ml-0.5 size-5" /> Start a new map</span>}
           </div>
+          <p className="mt-1 text-sm text-muted">
+            {activeMaps} of {maxActiveMaps} maps. {activeMaps >= maxActiveMaps ? "Delete one to start another. " : ""}Maps you&apos;ve ordered a print of don&apos;t count.
+          </p>
           {account.maps.length === 0
             ? <p className="mt-3 text-muted">No saved maps yet. Maps you make while signed in are saved here. <Link href="/create?new" className="text-accent underline underline-offset-2">Start a map</Link></p>
             : <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

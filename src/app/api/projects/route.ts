@@ -2,7 +2,7 @@ import { normalizeStyle, treatments } from "@/config/styles";
 import { copy } from "@/content/copy";
 import { isJpeg, maxAssetBytes, parseSettings, parseTitle } from "@/lib/draft";
 import { ensureSession, readSession } from "@/lib/session";
-import { readAccount, readSaver } from "@/lib/account-session";
+import { mapAllowance } from "@/lib/map-limit";
 import { createDraft, draftFailure, latestDraft, linkProject } from "@/lib/storage";
 
 const noStore = { "Cache-Control": "no-store" };
@@ -33,11 +33,13 @@ export async function POST(request: Request) {
   const bytes = new Uint8Array(await source.arrayBuffer());
   if (!isJpeg(bytes)) return Response.json({ error: copy.invalid }, { status: 400 });
   try {
+    // A signed-in customer's new draft is saved to their account straight away, as is one made in a
+    // browser that saved a map by email; such an account keeps at most maxActiveMaps maps at once.
+    const allowance = await mapAllowance();
+    if (!allowance.allowed) return Response.json({ error: allowance.error, code: "map_limit" }, { status: 409, headers: noStore });
     const session = await ensureSession();
     const draft = await createDraft(session, parseTitle(form?.get("title")), style, parsed, bytes);
-    // A signed-in customer's new draft is saved to their account straight away, as is one made in a
-    // browser that saved a map by email.
-    const account = await readAccount().catch(() => null) ?? await readSaver().catch(() => null);
+    const account = allowance.account;
     if (account) await linkProject(draft.id, account.id).catch(() => undefined);
     return Response.json({ draft }, { status: 201, headers: noStore });
   } catch (error) {

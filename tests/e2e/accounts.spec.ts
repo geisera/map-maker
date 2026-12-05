@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { servicesUrl } from "./support/env.mjs";
 import { openStudio, resetServices, sql, uploadSketch } from "./support/helpers";
@@ -263,4 +264,39 @@ test("leaving the studio with an unsaved map offers to save it once; saving by e
   await page.getByRole("link", { name: "New map" }).click();
   await expect(page).toHaveURL(/\/create\?new$/);
   expect(asked).toBe(false);
+});
+
+test("an account keeps at most five maps at once, and deleting one makes room", async ({ page }) => {
+  const email = unique("limit");
+  await signIn(page, email);
+  const origin = new URL(page.url()).origin;
+  const jpeg = readFileSync("tests/e2e/fixtures/illustration.jpg");
+  const create = () => page.request.post("/api/projects", { headers: { origin }, multipart: {
+    source: { name: "source.jpg", mimeType: "image/jpeg", buffer: jpeg }, title: "Limit test", style: "loremaster-ink",
+    settings: JSON.stringify({ turns: 0, framing: "portrait-crop", crop: { top: 0, right: 0, bottom: 0, left: 0 }, directions: "", personalization: { title: "", subtitle: "" } }),
+  } });
+  for (let i = 0; i < 4; i++) expect((await create()).status()).toBe(201);
+  await page.goto("/create?new");
+  await uploadSketch(page);
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(page.getByText(`Saved to your account (${email})`)).toBeVisible();
+
+  // The sixth is refused, from New map and from the API, and nothing is cleared.
+  await page.getByRole("link", { name: "New map" }).click();
+  await expect(page.locator("main [role=alert]").filter({ hasText: "You already have 5 maps saved to" })).toBeVisible();
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(page.getByText("sketch.png")).toBeVisible();
+  const refused = await create();
+  expect(refused.status()).toBe(409);
+  expect((await refused.json()).code).toBe("map_limit");
+  await page.goto("/account");
+  await expect(page.getByText("5 of 5 maps. Delete one to start another.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start a new map" })).toHaveCount(0);
+
+  // Deleting one makes room again.
+  page.once("dialog", dialog => void dialog.accept());
+  await page.getByRole("button", { name: "Delete Limit test" }).first().click();
+  await expect(page.getByText("4 of 5 maps.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start a new map" })).toBeVisible();
+  expect((await create()).status()).toBe(201);
 });

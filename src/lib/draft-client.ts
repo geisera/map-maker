@@ -38,6 +38,12 @@ export function prepareSource(photo: ImageBitmap) {
   return encodeJpeg(canvas);
 }
 
+// Whether a new map may be started: an account keeps at most a few maps at once (see maxActiveMaps).
+export async function mapAllowance(): Promise<{ allowed: boolean; error?: string }> {
+  try { return await send<{ allowed: boolean; error?: string }>("/api/projects/allowance"); }
+  catch { return { allowed: true }; }
+}
+
 export async function fetchDraft() {
   return (await send<{ draft: Draft | null }>("/api/projects")).draft;
 }

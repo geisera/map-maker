@@ -599,6 +599,13 @@ export async function linkDrafts(session: string, customerId: string) {
   return rest<number>("rpc/link_map_drafts", { method: "POST", body: JSON.stringify({ p_session: session, p_customer: customerId }) });
 }
 
+// Maps saved to the account that count toward maxActiveMaps: those with a sketch and no print order.
+export async function activeMapCount(customerId: string) {
+  const rows = await rest<{ id: string; map_orders: { id: string }[] }[]>(`map_projects?owner_user=${eq(customerId)}&source_asset_id=not.is.null`
+    + "&select=id,map_orders!map_orders_project_id_fkey(id)&map_orders.limit=1&limit=1000");
+  return rows.filter(row => !row.map_orders?.length).length;
+}
+
 export async function linkProject(projectId: string, customerId: string) {
   await rest(`map_projects?id=${eq(projectId)}&owner_user=is.null`, { method: "PATCH", body: JSON.stringify({ owner_user: customerId }) });
 }
