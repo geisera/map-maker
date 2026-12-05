@@ -26,6 +26,8 @@ type Detail = {
   emails: { kind: string; status: string; created_at: string }[];
   quote: { copies: number; shippingMethod: string; unitCostCents: number; shippingCostCents: number; unitPriceCents: number; totalCents: number };
   proof: { product: string; size: string; sku: string; attributes: Record<string, string> };
+  prodigiUrl: string | null;
+  testMode: boolean;
 };
 type Action = "release" | "accept_price" | "refresh" | "cancel_refund";
 
@@ -107,7 +109,9 @@ export function AdminOrder() {
           <dt className="text-muted">Paid</dt><dd className="col-span-2 tabular-nums text-ink">{money(paidCents, order.currency)}{order.tax_cents > 0 && <span className="text-muted"> ({money(order.total_cents, order.currency)} + {money(order.tax_cents, order.currency)} sales tax)</span>}</dd>
           <dt className="text-muted">Prodigi cost</dt><dd className="col-span-2 tabular-nums text-ink">{money(quote.unitCostCents * quote.copies + quote.shippingCostCents, order.currency)} at quote</dd>
           <dt className="text-muted">Placed</dt><dd className="col-span-2 text-ink">{when(order.created_at)}</dd>
-          <dt className="text-muted">Prodigi</dt><dd className="col-span-2 text-ink">{order.prodigi_order_id ?? "Not sent"}</dd>
+          <dt className="text-muted">Prodigi</dt><dd className="col-span-2 text-ink">{detail.prodigiUrl
+            ? <a href={detail.prodigiUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline-offset-2 hover:underline">{order.prodigi_order_id}<span className="sr-only"> (opens the Prodigi dashboard in a new tab)</span> ↗</a>
+            : order.prodigi_order_id ? <>{order.prodigi_order_id}{detail.testMode && <span className="text-muted"> (Prodigi sandbox)</span>}</> : "Not sent"}</dd>
           <dt className="text-muted">Print file</dt><dd className="col-span-2 text-ink break-all">{order.print_asset_key ?? "Not made"}</dd>
         </dl>
       </section>

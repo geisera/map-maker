@@ -50,3 +50,12 @@ test("totals add up paid orders, and the CSV has one safe row per order", () => 
   assert.equal(csv[0].split(",")[0], "Order");
   assert.match(csv[1], /^MMA-0123456789AB,2026-12-03 17:32,2026-12-03 17:33,paid,shipped,"'=HYPERLINK\(""x""\)","a,b@example.com",poster,16x24,1,Standard,41.31,2.64,43.95,0.00,25.31,16.00,USD,no$/);
 });
+
+test("Prodigi dashboard links use the order number and skip sandbox orders", async () => {
+  const { prodigiDashboardUrl } = await import("../src/lib/prodigi-dashboard.ts");
+  assert.equal(prodigiDashboardUrl("ord_14933815", false), "https://dashboard.prodigi.com/orders/14933815/detail");
+  assert.equal(prodigiDashboardUrl("14933815", false), "https://dashboard.prodigi.com/orders/14933815/detail");
+  assert.equal(prodigiDashboardUrl("ord_14933815", true), null);
+  assert.equal(prodigiDashboardUrl(null, false), null);
+  assert.equal(prodigiDashboardUrl("ord_../x", false), null);
+});
