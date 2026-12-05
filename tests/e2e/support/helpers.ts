@@ -15,6 +15,8 @@ export const sql = (query: string) => execFileSync("psql", [databaseUrl, "-qAt",
 
 export async function resetServices(page: Page) {
   await steer(page);
+  // Every test runs from the same address, so the daily illustration limits start empty each time.
+  sql("delete from public.map_illustration_usage");
 }
 
 export async function openStudio(page: Page) {

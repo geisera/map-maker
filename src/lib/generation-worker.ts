@@ -4,6 +4,7 @@ import { isJpeg, maxIllustrationBytes } from "./draft";
 import { jpegSize } from "./proof";
 import { moderate } from "./project-intake";
 import { completeGeneration, failGeneration, generationRunning, recordRights } from "./storage";
+import { releaseIllustration } from "./illustration-limit";
 
 // Runs one illustration job after the request that started it has responded.
 // The job is polled while it runs; cancelling it aborts the image request and nothing is stored.
@@ -15,6 +16,8 @@ const imageTimeoutMs = 230000;
 export type GenerationJob = {
   id: string; projectId: string; session: string; apiKey: string;
   input: Uint8Array; prompt: string; reviewText: string;
+  // The day's illustration slot this job holds (see illustration-limit.ts).
+  reservation?: string;
 };
 
 class JobFailure extends Error {}
@@ -39,6 +42,9 @@ export async function runGeneration(job: GenerationJob) {
     generationRunning(job.id).then(running => { if (!running) cancelled.abort(); }).catch(() => undefined);
   }, pollMs);
   const stopIfCancelled = () => { if (cancelled.signal.aborted) throw cancelled.signal.reason; };
+  // Whether the image service may have charged: from sending the image request, unless it answered
+  // with an error. A job that ends before that hands its daily slot back.
+  let charged = false;
   try {
     if (!await moderate(job.apiKey, Buffer.from(job.input).toString("base64"), job.reviewText)) throw new JobFailure(copy.rejected);
     stopIfCancelled();
@@ -59,11 +65,13 @@ export async function runGeneration(job: GenerationJob) {
       request.set("output_format", "jpeg");
       request.set("output_compression", String(outputCompression));
       request.set("prompt", job.prompt);
+      charged = true;
       response = await fetch(`${process.env.OPENAI_BASE_URL || "https://api.openai.com/v1"}/images/edits`, {
         method: "POST", headers: { Authorization: `Bearer ${job.apiKey}` }, body: request,
         signal: AbortSignal.any([cancelled.signal, AbortSignal.timeout(Math.max(1000, imageTimeoutMs - (Date.now() - started)))]),
       });
       // A size the model refuses comes back as 400; try the next size. Anything else is final.
+      if (!response.ok) charged = false;
       if (response.status !== 400 || index === illustrationSizes.length - 1) break;
       const reason = await response.text().catch(() => "");
       console.warn(`[generation] ${width}x${height} refused, trying a smaller size: ${reason.slice(0, 300)}`);
@@ -83,6 +91,7 @@ export async function runGeneration(job: GenerationJob) {
     }
     await completeGeneration(job.id, job.projectId, output);
   } catch (error) {
+    if (!charged && job.reservation) await releaseIllustration(job.reservation).catch(() => undefined);
     if (cancelled.signal.aborted) return;
     await failGeneration(job.id, error instanceof JobFailure ? error.message : copy.generationFailed).catch(() => undefined);
   } finally {

@@ -6,6 +6,7 @@ import { illustrationPrompt, reviewText } from "@/lib/prompt";
 import { readSession } from "@/lib/session";
 import { draftFailure, NotFound, ownedDraft, startGeneration, versionAsset } from "@/lib/storage";
 import { runGeneration } from "@/lib/generation-worker";
+import { limitMessage, releaseIllustration, reserveIllustration } from "@/lib/illustration-limit";
 
 // The job runs in after(), so the whole route keeps the platform's longest duration.
 export const maxDuration = 300;
@@ -51,12 +52,23 @@ export async function POST(request: Request) {
     if (!isJpeg(input)) return Response.json({error: copy.invalid}, {status: 400});
 
     const prompt = illustrationPrompt(mode, mapStyle, directions, personalization);
-    const id = await startGeneration(session, projectId, {
-      mode, style: mapStyle, directions, personalization, prompt,
-      parentVersionId: mode === "edit" ? versionId as string : null,
-      input: mode === "sketch" ? input : null,
-    });
-    after(() => runGeneration({id, projectId, session, apiKey: key, input, prompt, reviewText: reviewText(mode, directions, personalization)}));
+    // One of today's illustrations is reserved before anything is sent to the image service.
+    const slot = await reserveIllustration(request);
+    if (!slot.allowed || !slot.id)
+      return Response.json({error: limitMessage(slot), code: "illustration_limit", limit: slot}, {status: 429, headers: {"Cache-Control": "no-store"}});
+    const reservation = slot.id;
+    let id: string;
+    try {
+      id = await startGeneration(session, projectId, {
+        mode, style: mapStyle, directions, personalization, prompt,
+        parentVersionId: mode === "edit" ? versionId as string : null,
+        input: mode === "sketch" ? input : null,
+      });
+    } catch (error) {
+      await releaseIllustration(reservation).catch(() => undefined);
+      throw error;
+    }
+    after(() => runGeneration({id, projectId, session, apiKey: key, input, prompt, reviewText: reviewText(mode, directions, personalization), reservation}));
     return Response.json({generation: {id, status: "running", mode, error: null, version: null}}, {status: 202, headers: {"Cache-Control": "no-store"}});
   } catch (error) {
     return draftFailure(error);

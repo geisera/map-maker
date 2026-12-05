@@ -7,6 +7,8 @@ import { checkoutCopy } from "@/content/copy";
 import { formatCents } from "@/lib/pricing";
 import { carrierLabel } from "@/lib/shipping";
 import { Alert, Badge, ButtonLink, buttonClass } from "@/components/ui";
+import Link from "next/link";
+import { illustrationsPerVisitorPerDay } from "@/config/limits";
 
 type Fulfilment = keyof typeof checkoutCopy.fulfilment | "not_started";
 type Shipment = { carrier: string | null; service: string | null; trackingNumber: string | null; trackingUrl: string | null; dispatchedAt: string | null };
@@ -60,6 +62,8 @@ export function OrderStatus() {
       {!order && !error && <p role="status" className="text-muted">{checkoutCopy.orderLoading}</p>}
       {order && <>
         <Alert tone={tone}>{message}</Alert>
+        {paid && <p className="text-sm text-muted">As thanks, your daily illustrations have started again: you can make {illustrationsPerVisitorPerDay} more
+          today. <Link href="/create" className="font-medium text-accent underline underline-offset-2">Back to the studio</Link></p>}
         <section className="overflow-hidden rounded-lg bg-surface shadow-xs ring-1 ring-line">
           <div className="flex items-center justify-between px-4 py-5 sm:px-6">
             <h2 className="text-base/7 font-semibold text-ink">Order details</h2>

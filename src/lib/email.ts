@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { inboxAddress } from "./inbox.ts";
+import { illustrationsPerVisitorPerDay } from "../config/limits.ts";
 import { orderUrl } from "./order-link.ts";
 import { formatCents } from "./pricing.ts";
 import { carrierLabel, trackingLink } from "./shipping.ts";
@@ -28,7 +29,8 @@ export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string 
   if (kind === "confirmed") {
     subject = `Your print order ${order.reference} is confirmed`;
     lines.push(`Thank you for your order. We have received your payment of ${formatCents(order.totalCents, order.currency)} for ${order.description}.`,
-      "We will email you again when it ships.");
+      "We will email you again when it ships.",
+      `As thanks, your daily illustrations have started again: you can make ${illustrationsPerVisitorPerDay} more in the studio today.`);
   } else if (kind === "shipped") {
     subject = `Your print order ${order.reference} has shipped`;
     lines.push(`${order.description} is on its way.`);

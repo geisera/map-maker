@@ -44,6 +44,7 @@ export function AdminOrders() {
       <div className="flex items-center gap-4">
         <Link href="/admin/inbox" className="inline-flex items-center gap-1.5 text-sm font-medium text-accent underline underline-offset-2">Inbox
           {unread !== null && unread > 0 && <Badge tone="warn"><span className="sr-only">Unread: </span>{unread}{unreadMore ? "+" : ""}</Badge>}</Link>
+        <Link href="/admin/customers" className="text-sm font-medium text-accent underline underline-offset-2">Customers</Link>
         <Link href="/admin/catalogue" className="text-sm font-medium text-accent underline underline-offset-2">Print catalogue</Link>
         <a href="/api/admin/packing-slip" target="_blank" rel="noopener" className="text-sm font-medium text-accent underline underline-offset-2">Sample packing slip</a>
         <Button variant="secondary" onClick={signOut}>Sign out</Button>

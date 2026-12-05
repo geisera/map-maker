@@ -33,7 +33,7 @@ async function call(path: string, init: RequestInit & { timeout?: number } = {})
   return response;
 }
 
-async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await call(`/rest/v1/${path}`, {
     ...init, headers: { "Content-Type": "application/json", ...init.headers },
   });
@@ -584,6 +584,17 @@ export async function storeSignInCode(email: string, clientHash: string, codeHas
 
 export async function redeemSignInCode(email: string, codeHash: string) {
   return rest<string | null>("rpc/redeem_map_sign_in_code", { method: "POST", body: JSON.stringify({ p_email: email, p_code_hash: codeHash }) });
+}
+
+export async function customerByEmail(email: string) {
+  const rows = await rest<{ id: string; email: string; created_at: string }[]>(`map_customers?email=${eq(email)}&select=id,email,created_at`);
+  return rows[0] ?? null;
+}
+
+// Accounts given an illustration allowance in the admin.
+export async function customersWithAllowances() {
+  return rest<{ id: string; email: string; illustrations_per_day: number | null; illustrations_unlimited: boolean }[]>(
+    "map_customers?or=(illustrations_per_day.not.is.null,illustrations_unlimited.is.true)&select=id,email,illustrations_per_day,illustrations_unlimited&order=email&limit=200");
 }
 
 export async function customerById(id: string) {

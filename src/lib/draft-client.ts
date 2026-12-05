@@ -6,8 +6,8 @@ import { maxAssetBytes } from "./draft";
 async function send<T>(input: string, init?: RequestInit): Promise<T> {
   const response = await fetch(input, { cache: "no-store", ...init });
   if (!response.ok) {
-    const message = (await response.json().catch(() => ({}))).error;
-    throw Object.assign(new Error(message || "The request did not finish."), { status: response.status });
+    const body = await response.json().catch(() => ({}));
+    throw Object.assign(new Error(body.error || "The request did not finish."), { status: response.status, body });
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }
@@ -42,6 +42,14 @@ export function prepareSource(photo: ImageBitmap) {
 export async function mapAllowance(): Promise<{ allowed: boolean; error?: string }> {
   try { return await send<{ allowed: boolean; error?: string }>("/api/projects/allowance"); }
   catch { return { allowed: true }; }
+}
+
+// Today's illustrations for this visitor (see illustrationsPerVisitorPerDay), or null if unknown.
+// limit and remaining are null for an account with no limit (set in the admin).
+export type IllustrationAllowance = { used: number; limit: number | null; remaining: number | null; unlimited?: boolean; resetsAt: string };
+export async function illustrationAllowance(): Promise<IllustrationAllowance | null> {
+  try { return await send<IllustrationAllowance>("/api/illustrations/allowance"); }
+  catch { return null; }
 }
 
 export async function fetchDraft() {
