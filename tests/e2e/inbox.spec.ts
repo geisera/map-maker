@@ -83,3 +83,31 @@ test("a sending-only API key is explained, and new inbox mail alerts the operato
   expect(alert.text).toContain("Subject: Where is my map?");
   expect(alert.text).toContain("/admin/inbox");
 });
+
+test("a customer's address on an order opens a new email to them, sent once from the inbox", async ({ page }) => {
+  await signIn(page);
+  // The order page links the customer's email here with the address and order in the subject.
+  await page.goto(`/admin/inbox?${new URLSearchParams({ to: "ada@example.com", subject: "Your Worldbuilder Maps order MMA-0123456789AB" })}`);
+  const compose = page.getByRole("region", { name: "New email" });
+  await expect(compose.getByLabel("To")).toHaveValue("ada@example.com");
+  await expect(compose.getByLabel("Subject")).toHaveValue("Your Worldbuilder Maps order MMA-0123456789AB");
+  await expect(compose.getByLabel("Message")).toBeFocused();
+  await compose.getByLabel("Message").fill("Your print shipped today.");
+  await compose.getByRole("button", { name: "Send email" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Email sent to ada@example.com." })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/inbox$/);
+  await expect(page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: /Your Worldbuilder Maps order MMA-0123456789AB/ })).toBeVisible();
+  const sent = (await state(page)).filter(thread => thread.folder === "sent");
+  expect(sent).toHaveLength(1);
+  expect(sent[0].emails[0]).toMatchObject({ direction: "outbound", to: ["ada@example.com"], text: "Your print shipped today." });
+  expect(sent[0].emails[0].idempotencyKey).toMatch(/^admin-new-send\//);
+
+  // New email starts blank; a bad address is refused by the server too.
+  await page.getByRole("button", { name: "New email" }).click();
+  await expect(compose.getByLabel("To")).toHaveValue("");
+  const refused = await page.request.post("/api/admin/inbox/send", { headers: { Origin: new URL(page.url()).origin },
+    data: { to: "ada@example.com, eve@example.com", subject: "Hi", text: "Hello" } });
+  expect(refused.status()).toBe(400);
+  await compose.getByRole("button", { name: "Discard" }).click();
+  await expect(compose).toHaveCount(0);
+});

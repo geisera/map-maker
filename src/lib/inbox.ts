@@ -79,6 +79,22 @@ export async function replyToEmail(threadId: string, emailId: string, text: stri
     { method: "POST", body: JSON.stringify({ text }), idempotencyKey: `admin-reply/${requestId}` }, env);
 }
 
+// Starts a new conversation from the inbox address: a draft, then sending it (Resend has no direct "new
+// email" call for inboxes). Both steps carry an idempotency key from requestId, so a retried click
+// reuses the same draft and sends it once.
+export async function sendNewEmail(message: { to: string; subject: string; text: string }, requestId: string, env?: Record<string, string | undefined>) {
+  const draft = await call<{ id: string }>("/drafts", {
+    method: "POST", body: JSON.stringify({ to: [message.to], subject: message.subject, text: message.text }), idempotencyKey: `admin-new-draft/${requestId}`,
+  }, env);
+  return call<{ id: string }>(`/drafts/${encodeURIComponent(draft.id)}/send`, { method: "POST", body: "{}", idempotencyKey: `admin-new-send/${requestId}` }, env);
+}
+
+// One plain email address, as typed in the admin's To field.
+export function singleAddress(value: unknown) {
+  const address = typeof value === "string" ? value.trim() : "";
+  return address.length <= 254 && /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(address) ? address : null;
+}
+
 // Emails are shown as plain text only: their HTML is never rendered in the admin.
 export function plainText(message: Pick<InboxMessage, "text" | "html">) {
   if (message.text?.trim()) return message.text;

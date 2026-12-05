@@ -31,12 +31,41 @@ const refunds = new Map();
 const emails = [];
 // The Resend inbox stand-in: threads by id, each with its emails, folder and read state.
 const inboxThreads = new Map();
+// Unsent drafts by id, and the idempotency keys already answered (key → response body).
+const inboxDrafts = new Map();
+const inboxKeys = new Map();
 
 function inbox(url, request, body, response) {
   if (request.headers.authorization !== "Bearer re_e2e") return send(response, 401, { message: "Invalid API key" });
   if (control.inboxRestricted) return send(response, 401, { name: "restricted_api_key", message: "This API key is restricted to only send emails" });
   const [, , , address, kind, threadId, sub, emailId, action] = url.pathname.split("/");
-  if (decodeURIComponent(address) !== "orders@example.test" || kind !== "threads") return send(response, 404, { name: "not_found" });
+  if (decodeURIComponent(address) !== "orders@example.test") return send(response, 404, { name: "not_found" });
+  if (kind === "drafts" && request.method === "POST") {
+    const key = request.headers["idempotency-key"];
+    if (key && inboxKeys.has(key)) return send(response, 200, inboxKeys.get(key));
+    const draftId = threadId;
+    if (!draftId) {
+      const input = JSON.parse(body.toString());
+      const draft = { id: `drf_${inboxDrafts.size + 1}`, to: input.to ?? [], subject: input.subject ?? "", text: input.text ?? null, sent: false };
+      inboxDrafts.set(draft.id, draft);
+      const result = { object: "inbox_draft", id: draft.id };
+      if (key) inboxKeys.set(key, result);
+      return send(response, 201, result);
+    }
+    const draft = inboxDrafts.get(draftId);
+    if (!draft || sub !== "send") return send(response, 404, { name: "not_found" });
+    if (draft.sent) return send(response, 409, { name: "conflict", message: "Draft already sent" });
+    if (!draft.to.length || !draft.subject || !draft.text) return send(response, 422, { name: "validation_error", message: "Missing to, subject or body" });
+    draft.sent = true;
+    const id = `thr_${inboxThreads.size + 1}`;
+    inboxThreads.set(id, { id, folder: "sent", read: true, subject: draft.subject, emails: [{
+      id: `${id}_1`, direction: "outbound", from: "Worldbuilder Maps <orders@example.test>", to: draft.to, cc: [], bcc: [], reply_to: [],
+      subject: draft.subject, message_id: null, html: null, text: draft.text, attachments: [], read: true, received_at: new Date().toISOString(), idempotencyKey: key }] });
+    const result = { id: `${id}_1` };
+    if (key) inboxKeys.set(key, result);
+    return send(response, 200, result);
+  }
+  if (kind !== "threads") return send(response, 404, { name: "not_found" });
   const summary = thread => {
     const last = thread.emails[thread.emails.length - 1], first = thread.emails[0];
     return { id: thread.id, subject: thread.subject, from: first.from, to: first.to, cc: [], bcc: [], labels: [], email_count: thread.emails.length,
@@ -320,7 +349,7 @@ http.createServer(async (request, response) => {
     if (url.pathname === "/__control") {
       const next = JSON.parse(body.toString() || "{}");
       // A bare reset (no settings) also forgets stand-in Prodigi orders and sent emails.
-      if (!Object.keys(next).length) { prodigiOrders.clear(); emails.length = 0; refunds.clear(); imageSizes.length = 0; inboxThreads.clear(); }
+      if (!Object.keys(next).length) { prodigiOrders.clear(); emails.length = 0; refunds.clear(); imageSizes.length = 0; inboxThreads.clear(); inboxDrafts.clear(); inboxKeys.clear(); }
       control = { ...defaults, ...next };
       log = [];
       return send(response, 200, control);

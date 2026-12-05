@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeftIcon, PaperClipIcon } from "@heroicons/react/20/solid";
-import { Alert, Badge, Button, Field, Segmented, Textarea, cx } from "@/components/ui";
+import { ArrowLeftIcon, PaperClipIcon, PencilSquareIcon } from "@heroicons/react/20/solid";
+import { Alert, Badge, Button, Field, Input, Segmented, Textarea, cx } from "@/components/ui";
 import { when } from "./format";
 
 // The shop's email inbox: customer replies to order emails and contact-form messages. Threads on the
 // left, the open thread on the right (one at a time on phones). Emails are shown as plain text.
+// ?to=…&subject=… (from a customer's email on an order) opens a new email to them, ready to write.
 
 type Folder = "inbox" | "archive" | "sent" | "spam" | "trash";
 type Thread = { id: string; subject: string | null; from: string | null; to: string[]; email_count: number; has_attachment: boolean; read: boolean; received_at: string; folder: Folder };
@@ -28,8 +30,15 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 
 const name = (address: string | null) => (address ?? "").replace(/\s*<[^>]+>\s*$/, "").replace(/^"|"$/g, "") || address || "Unknown sender";
 
+type Draft = { to: string; subject: string; text: string };
+
 export function AdminInbox() {
+  const router = useRouter();
+  const search = useSearchParams();
   const [folder, setFolder] = useState<Folder>("inbox");
+  const [compose, setCompose] = useState<Draft | null>(() => search.get("to") || search.get("compose") !== null
+    ? { to: search.get("to") ?? "", subject: search.get("subject") ?? "", text: "" } : null);
+  const composeId = useRef<string | null>(null);
   const [list, setList] = useState<{ address: string; threads: Thread[]; more: boolean } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [emails, setEmails] = useState<Email[] | null>(null);
@@ -57,7 +66,29 @@ export function AdminInbox() {
 
   const open = list?.threads.find(thread => thread.id === openId) ?? null;
 
+  function newEmail(draft: Draft | null) {
+    setCompose(draft); composeId.current = null; setNotice(""); setError("");
+    if (draft) setOpenId(null);
+    // The address and subject from an order link are used once; a reload doesn't reopen them.
+    if (search.size) router.replace("/admin/inbox", { scroll: false });
+  }
+
+  async function sendNew() {
+    if (!compose) return;
+    setBusy(true); setError("");
+    try {
+      composeId.current ??= crypto.randomUUID();
+      await api("/api/admin/inbox/send", { method: "POST", body: JSON.stringify({ ...compose, requestId: composeId.current }) });
+      const to = compose.to.trim();
+      newEmail(null);
+      setNotice(`Email sent to ${to}.`);
+      if (folder === "sent") await load("sent"); else setFolder("sent");
+    } catch (err) { setError(err instanceof Error ? err.message : "The email was not sent."); }
+    setBusy(false);
+  }
+
   async function show(thread: Thread) {
+    setCompose(null); composeId.current = null;
     setOpenId(thread.id); setEmails(null); setReply(""); setNotice(""); requestId.current = null;
     try {
       const body = await api<{ emails: Email[] }>(`/api/admin/inbox/threads/${thread.id}`);
@@ -104,13 +135,16 @@ export function AdminInbox() {
         <h1 id="inbox-title" className="font-serif text-3xl font-semibold tracking-tight text-ink">Inbox</h1>
         {list && <p className="mt-1 text-sm text-muted">{list.address}</p>}
       </div>
-      <Segmented label="Folders" options={folders} value={folder} onChange={value => { setFolder(value); setOpenId(null); setNotice(""); }} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented label="Folders" options={folders} value={folder} onChange={value => { setFolder(value); setOpenId(null); setNotice(""); }} />
+        <Button variant="primary" onClick={() => newEmail({ to: "", subject: "", text: "" })}><PencilSquareIcon aria-hidden="true" className="size-4" /> New email</Button>
+      </div>
     </div>
     {error && <Alert tone="error" role="alert">{error}</Alert>}
     {notice && <Alert tone="success" role="status">{notice}</Alert>}
 
     <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-      <nav aria-label="Conversations" className={cx("overflow-hidden rounded-lg bg-surface shadow-xs ring-1 ring-line", open && "hidden lg:block")}>
+      <nav aria-label="Conversations" className={cx("overflow-hidden rounded-lg bg-surface shadow-xs ring-1 ring-line", (open || compose) && "hidden lg:block")}>
         {!list && !error && <p role="status" className="p-4 text-sm text-muted">Loading…</p>}
         {list && !list.threads.length && <p className="p-4 text-sm text-muted">Nothing here.</p>}
         <ul className="divide-y divide-line">
@@ -134,7 +168,29 @@ export function AdminInbox() {
         </ul>
       </nav>
 
-      <article aria-label="Conversation" className={cx("min-w-0 rounded-lg bg-surface p-5 shadow-xs ring-1 ring-line", !open && "hidden lg:block")}>
+      {compose && <section aria-labelledby="compose-title" className="min-w-0 rounded-lg bg-surface p-5 shadow-xs ring-1 ring-line">
+        <button type="button" onClick={() => newEmail(null)} className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-accent lg:hidden">
+          <ArrowLeftIcon aria-hidden="true" className="size-4" /> Conversations</button>
+        <h2 id="compose-title" className="text-lg font-semibold text-ink">New email</h2>
+        <p className="mt-1 text-sm text-muted">From {list?.address ?? "the inbox"}. Replies come back here.</p>
+        <form className="mt-5 space-y-4" onSubmit={event => { event.preventDefault(); void sendNew(); }}>
+          <Field id="compose-to" label="To">
+            <Input id="compose-to" type="email" autoComplete="off" value={compose.to} onChange={event => setCompose({ ...compose, to: event.target.value })} required />
+          </Field>
+          <Field id="compose-subject" label="Subject">
+            <Input id="compose-subject" maxLength={200} value={compose.subject} onChange={event => setCompose({ ...compose, subject: event.target.value })} required />
+          </Field>
+          <Field id="compose-text" label="Message">
+            <Textarea id="compose-text" rows={10} autoFocus={!!compose.to} value={compose.text} onChange={event => setCompose({ ...compose, text: event.target.value })} required />
+          </Field>
+          <div className="flex flex-wrap gap-3">
+            <Button type="submit" variant="primary" disabled={busy || !compose.to.trim() || !compose.subject.trim() || !compose.text.trim()}>{busy ? "Sending…" : "Send email"}</Button>
+            <Button disabled={busy} onClick={() => newEmail(null)}>Discard</Button>
+          </div>
+        </form>
+      </section>}
+
+      <article aria-label="Conversation" className={cx("min-w-0 rounded-lg bg-surface p-5 shadow-xs ring-1 ring-line", (!open || compose) && "hidden", !open && !compose && "lg:block")}>
         {!open && <p className="text-sm text-muted">Choose a conversation.</p>}
         {open && <>
           <div className="flex flex-wrap items-start justify-between gap-3">
