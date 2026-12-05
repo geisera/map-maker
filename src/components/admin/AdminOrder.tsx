@@ -112,7 +112,10 @@ export function AdminOrder() {
           <dt className="text-muted">Prodigi</dt><dd className="col-span-2 text-ink">{detail.prodigiUrl
             ? <a href={detail.prodigiUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline-offset-2 hover:underline">{order.prodigi_order_id}<span className="sr-only"> (opens the Prodigi dashboard in a new tab)</span> ↗</a>
             : order.prodigi_order_id ? <>{order.prodigi_order_id}{detail.testMode && <span className="text-muted"> (Prodigi sandbox)</span>}</> : "Not sent"}</dd>
-          <dt className="text-muted">Print file</dt><dd className="col-span-2 text-ink break-all">{order.print_asset_key ?? "Not made"}</dd>
+          <dt className="text-muted">Print file</dt><dd className="col-span-2 text-ink break-all">{order.print_asset_key
+            ? <a href={`/api/admin/orders/${order.id}/print-file`} target="_blank" rel="noopener noreferrer"
+                className="font-medium text-accent underline-offset-2 hover:underline">{order.print_asset_key}<span className="sr-only"> (opens the print file in a new tab)</span> ↗</a>
+            : "Not made"}</dd>
         </dl>
       </section>
       <section aria-labelledby="customer" className="rounded-lg bg-surface p-5 shadow-xs ring-1 ring-line">
