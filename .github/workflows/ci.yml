@@ -27,6 +27,8 @@ jobs:
   e2e:
     name: End-to-end (375 px and 1280 px)
     runs-on: ubuntu-24.04
+    # A passing run takes about 15 minutes; anything far longer is stuck.
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:16

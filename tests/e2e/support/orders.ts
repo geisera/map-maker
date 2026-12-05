@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import Stripe from "stripe";
 import { servicesUrl } from "./env.mjs";
-import { finishedMap, illustrate, openStudio, sql, uploadSketch } from "./helpers";
+import { finishedMap, illustrate, openStudio, sql, toOrder, uploadSketch } from "./helpers";
 
 // Placing and paying test orders, shared by the fulfilment and admin suites.
 
@@ -14,6 +14,7 @@ export async function checkout(page: Page) {
   await uploadSketch(page);
   await illustrate(page);
   await expect(finishedMap(page)).toBeVisible({ timeout: 20_000 });
+  await toOrder(page);
   await page.getByRole("checkbox", { name: "I checked the place names" }).check();
   await order(page).getByRole("radio", { name: "Fine art poster" }).check();
   await order(page).getByRole("radio", { name: "12 × 18 in" }).check();

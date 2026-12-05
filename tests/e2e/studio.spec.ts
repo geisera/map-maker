@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 import { servicesUrl } from "./support/env.mjs";
-import { alerts, finishedMap, illustrate, openStudio, resetServices, saved, serviceLog, sketch, steer, uploadSketch } from "./support/helpers";
+import { alerts, finishedMap, illustrate, openStudio, personalize, resetServices, saved, serviceLog, sketch, steer, toOrder, toStep, uploadSketch } from "./support/helpers";
 
 // Drafts, autosave and illustration jobs at phone and desktop widths, against a local database,
 // PostgREST and stand-ins for Supabase Storage and OpenAI (see tests/e2e/support).
@@ -13,27 +13,29 @@ test("restores the draft after a reload without horizontal scrolling", async ({ 
   await uploadSketch(page);
   await page.getByRole("button", { name: "Top left crop handle" }).press("ArrowRight");
   const frame = await page.locator(".crop-frame").getAttribute("style");
+  await personalize(page);
   await page.getByLabel("Map style").selectOption("nautical-parchment");
   await page.getByLabel("Map title (optional)").fill("The Reedwater Reach");
   await page.getByLabel("Subtitle or dedication (optional)").fill("Drawn for Ada");
-  await page.getByLabel("Illustration directions (optional)").fill("Use blue only for water.");
+  await page.getByLabel("Special instructions (optional)").fill("Use blue only for water.");
   await expect(page.getByText(saved)).toBeVisible();
   await page.waitForTimeout(1200);
 
   await page.reload();
   await expect(page.getByText(saved)).toBeVisible();
+  // A map without an illustration opens at the crop.
   await expect(page.getByLabel("Sketch to crop")).toBeVisible();
+  await expect(page.locator(".crop-frame")).toHaveAttribute("style", frame!);
+  await personalize(page);
   await expect(page.getByLabel("Map style")).toHaveValue("nautical-parchment");
   await expect(page.getByLabel("Map title (optional)")).toHaveValue("The Reedwater Reach");
   await expect(page.getByLabel("Subtitle or dedication (optional)")).toHaveValue("Drawn for Ada");
-  await expect(page.getByLabel("Illustration directions (optional)")).toHaveValue("Use blue only for water.");
-  await expect(page.locator(".crop-frame")).toHaveAttribute("style", frame!);
-  await expect(page.getByLabel("Sketch to crop")).toBeVisible();
+  await expect(page.getByLabel("Special instructions (optional)")).toHaveValue("Use blue only for water.");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("each corner resizes the portrait frame and dragging inside moves it", async ({ page }) => {
+test("each corner resizes the frame and dragging inside moves it", async ({ page }) => {
   await openStudio(page);
   await uploadSketch(page);
   const frame = page.locator(".crop-frame");
@@ -48,7 +50,8 @@ test("each corner resizes the portrait frame and dragging inside moves it", asyn
     await page.mouse.move(x + (name.endsWith("right") ? -5 : 5), y + (name.startsWith("Bottom") ? -8 : 8));
     await page.mouse.up();
     const after = (await frame.boundingBox())!;
-    expect(after.width / after.height).toBeCloseTo(2 / 3, 2);
+    // The sketch is wider than tall, so the frame keeps 3:2.
+    expect(after.width / after.height).toBeCloseTo(3 / 2, 2);
     if (name === "Move") {
       expect(after.x).toBeGreaterThan(before.x);
       expect(after.width).toBeCloseTo(before.width, 1);
@@ -69,27 +72,31 @@ test("rotating preserves the selection and saves the rotated orientation", async
   await page.getByRole("button", { name: "Rotate 90°" }).click();
   const rotated = await edges();
   [bottom, left, top, right].forEach((n, i) => expect(rotated[i]).toBeCloseTo(n, 4));
-  await expect(page.getByLabel("Crop orientation")).toHaveValue("landscape");
+  // The landscape sketch turned a quarter is portrait.
+  await expect(page.getByLabel("Crop orientation")).toHaveValue("portrait");
   const prepared = page.locator("canvas[aria-label='Prepared sketch']");
-  expect(await prepared.evaluate(el => (el as HTMLCanvasElement).width / (el as HTMLCanvasElement).height)).toBe(1.5);
+  expect(await prepared.evaluate(el => (el as HTMLCanvasElement).width / (el as HTMLCanvasElement).height)).toBe(2 / 3);
   await page.waitForTimeout(1200);
   await page.reload();
-  await expect(page.getByLabel("Crop orientation")).toHaveValue("landscape");
-  await page.getByLabel("Crop orientation").selectOption("portrait");
-  await expect.poll(() => prepared.evaluate(el => (el as HTMLCanvasElement).width / (el as HTMLCanvasElement).height)).toBe(2 / 3);
+  await expect(page.getByLabel("Crop orientation")).toHaveValue("portrait");
+  await page.getByLabel("Crop orientation").selectOption("landscape");
+  await expect.poll(() => prepared.evaluate(el => (el as HTMLCanvasElement).width / (el as HTMLCanvasElement).height)).toBe(1.5);
 });
 
 test("keeps a change made just before the page reloads", async ({ page }) => {
   await openStudio(page);
   await uploadSketch(page);
+  await personalize(page);
   await page.getByLabel("Map title (optional)").fill("Typed then reloaded");
   await page.reload(); // Before the 600 ms autosave runs.
+  await personalize(page);
   await expect(page.getByLabel("Map title (optional)")).toHaveValue("Typed then reloaded");
 });
 
 test("keeps a change made while an earlier save is still in flight when the page reloads", async ({ page }) => {
   await openStudio(page);
   await uploadSketch(page);
+  await personalize(page);
   await steer(page, { slowSaveMs: 4000 });
   await page.getByLabel("Map title (optional)").fill("First change");
   // The first save reaches the database, but its response is held back.
@@ -97,6 +104,7 @@ test("keeps a change made while an earlier save is still in flight when the page
   await page.getByLabel("Map title (optional)").fill("Second change");
   await page.reload();
   await steer(page);
+  await personalize(page);
   await expect(page.getByLabel("Map title (optional)")).toHaveValue("Second change");
   await expect(page.getByText("This draft changed in another tab")).toHaveCount(0);
 });
@@ -104,21 +112,29 @@ test("keeps a change made while an earlier save is still in flight when the page
 test("keeps a change made just before leaving the studio by a link", async ({ page }) => {
   await openStudio(page);
   await uploadSketch(page);
+  await personalize(page);
   await page.getByLabel("Map title (optional)").fill("Typed then left");
-  await page.getByRole("navigation", { name: "Help and policies" }).getByRole("link", { name: "Terms" }).click(); // Before the autosave runs.
+  const terms = page.getByRole("navigation", { name: "Help and policies" }).getByRole("link", { name: "Terms" });
+  // The first time, leaving offers to save the map by email; closing it and clicking again leaves.
+  await terms.click();
+  await page.getByRole("dialog", { name: "Save your map before you go?" }).getByRole("button", { name: "Close" }).click();
+  await terms.click();
   await page.waitForURL("**/terms");
   await openStudio(page);
+  await personalize(page);
   await expect(page.getByLabel("Map title (optional)")).toHaveValue("Typed then left");
 });
 
 test("retries a save that failed", async ({ page }) => {
   await openStudio(page);
   await uploadSketch(page);
+  await personalize(page);
   await steer(page, { failPatches: 1 });
   await page.getByLabel("Map title (optional)").fill("Saved on retry");
   await expect(page.getByText("Recent changes could not be saved. Retrying…")).toBeVisible();
   await expect(page.getByText(saved)).toBeVisible();
   await page.reload();
+  await personalize(page);
   await expect(page.getByLabel("Map title (optional)")).toHaveValue("Saved on retry");
 });
 
@@ -127,8 +143,12 @@ test("a sketch that could not be saved can be uploaded again", async ({ page }) 
   await steer(page, { failUploads: 1 });
   await page.locator('input[type=file]:not([capture])').setInputFiles(sketch);
   await expect(alerts(page).filter({ hasText: "could not be saved" })).toBeVisible();
+  await toStep(page, "Create");
   await page.getByRole("checkbox", { name: "I own or have the rights" }).check();
-  await expect(page.getByRole("button", { name: "Illustrate sketch" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Create my map" })).toBeDisabled();
+  // Uploading again replaces the unsaved sketch, after confirming.
+  page.once("dialog", dialog => void dialog.accept());
+  await toStep(page, "Upload");
   await uploadSketch(page);
   await expect(alerts(page).filter({ hasText: "could not be saved" })).toHaveCount(0);
 });
@@ -140,15 +160,18 @@ test("a second tab stops saving after the first tab changes the draft", async ({
   await openStudio(other);
   await expect(other.getByLabel("Sketch to crop")).toBeVisible();
 
+  await personalize(page);
   await page.getByLabel("Map title (optional)").fill("From the first tab");
   await page.waitForTimeout(1200);
   await expect(page.getByText(saved)).toBeVisible();
-  await other.getByLabel("Illustration directions (optional)").fill("From the second tab");
+  await personalize(other);
+  await other.getByLabel("Special instructions (optional)").fill("From the second tab");
   await expect(alerts(other)).toHaveText("This draft changed in another tab. Reload to continue.");
 
   await other.reload();
+  await personalize(other);
   await expect(other.getByLabel("Map title (optional)")).toHaveValue("From the first tab");
-  await expect(other.getByLabel("Illustration directions (optional)")).toHaveValue("");
+  await expect(other.getByLabel("Special instructions (optional)")).toHaveValue("");
 });
 
 test("an illustration that failed can be tried again", async ({ page }) => {
@@ -157,7 +180,7 @@ test("an illustration that failed can be tried again", async ({ page }) => {
   await steer(page, { failImages: 1 });
   await illustrate(page);
   await expect(alerts(page)).toContainText("Image service declined the request (HTTP 500)", { timeout: 15_000 });
-  await page.getByRole("button", { name: "Illustrate sketch" }).click();
+  await page.getByRole("button", { name: "Create my map" }).click();
   await expect(finishedMap(page)).toBeVisible({ timeout: 15_000 });
   await expect(alerts(page)).toHaveCount(0);
 });
@@ -178,17 +201,21 @@ test("a running illustration resumes after a reload, and an edit can be cancelle
   await expect(page.getByRole("button", { name: "Cancel illustration" })).toHaveCount(0);
 
   await page.getByLabel("What should change?").fill("Rename Westhaven to Greywatch.");
-  await page.getByRole("button", { name: "Apply edit" }).click();
+  await page.getByRole("button", { name: "Apply changes" }).click();
   await page.getByRole("button", { name: "Cancel illustration" }).click();
   await expect(page.getByText("Illustration cancelled.")).toBeVisible();
   await expect.poll(() => serviceLog(page), { timeout: 10_000 }).toContain("openai /images/edits aborted");
 
+  // The place-names check is in the Order step; a reload opens the finished map at Create.
+  await toOrder(page);
   await page.getByRole("checkbox", { name: "I checked the place names" }).check();
   await page.waitForTimeout(500);
   await page.reload();
   await expect(finishedMap(page)).toBeVisible();
   await expect(page.getByLabel("Illustration version").locator("option")).toHaveCount(1);
+  await toOrder(page);
   await expect(page.getByRole("checkbox", { name: "I checked the place names" })).toBeChecked();
+  await toStep(page, "Create");
   const download = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download preview" }).click()]);
   expect(download[0].suggestedFilename()).toBe("sketch-v1-illustrated.jpg");
   await expect(page.getByText("The download is a screen-size preview with a small watermark.")).toBeVisible();
@@ -226,9 +253,13 @@ test("illustrations are generated at the largest size, and at the standard size 
   await resetServices(page);
   await steer(page, { refuseImageLongEdgeOver: 1536 });
   await openStudio(page);
+  // The studio reopens the finished map; uploading again replaces it, after confirming.
+  page.once("dialog", dialog => void dialog.accept());
   await uploadSketch(page);
+  await expect(finishedMap(page)).toHaveCount(0);
   await illustrate(page);
   await expect(finishedMap(page)).toBeVisible({ timeout: 60_000 });
+  await expect.poll(async () => (await sizes()).length).toBe(2);
   const fallback = (await sizes()).map(item => item.size);
   expect(fallback).toEqual([first.size, width > height ? "1536x1024" : "1024x1536"]);
 });

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { servicesUrl } from "./support/env.mjs";
-import { openStudio, resetServices, sql, uploadSketch } from "./support/helpers";
+import { openStudio, personalize, resetServices, sql, uploadSketch } from "./support/helpers";
 import { checkout, field, pay } from "./support/orders";
 
 // Customer accounts in the Shopify pattern: no sign-up, an emailed one-time code, orders linked by email.
@@ -178,21 +178,25 @@ test("moving between the studio and Your maps with Back keeps the studio working
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   const email = unique("travel");
+  // Titles unique to this run: the e2e database keeps maps from earlier runs.
+  const phoneMap = `Phone map ${email}`, laptopMap = `Laptop map ${email}`;
   // A map saved from a phone.
   const phone = await browser.newContext();
   const other = await phone.newPage();
   await openStudio(other);
   await uploadSketch(other);
-  await other.getByLabel("Map title (optional)").fill("Phone map");
-  await expect.poll(() => sql("select count(*) from public.map_projects where settings->'personalization'->>'title' = 'Phone map'")).toBe("1");
+  await personalize(other);
+  await other.getByLabel("Map title (optional)").fill(phoneMap);
+  await expect.poll(() => sql(`select count(*) from public.map_projects where settings->'personalization'->>'title' = '${phoneMap}'`)).toBe("1");
   const customer = sql(`select public.ensure_map_customer('${email}')`);
-  sql(`update public.map_projects set owner_user = '${customer}' where settings->'personalization'->>'title' = 'Phone map'`);
+  sql(`update public.map_projects set owner_user = '${customer}' where settings->'personalization'->>'title' = '${phoneMap}'`);
   await phone.close();
 
   // This tab has its own map open in the studio, then goes to Your maps and signs in.
   await openStudio(page);
   await uploadSketch(page);
-  await page.getByLabel("Map title (optional)").fill("Laptop map");
+  await personalize(page);
+  await page.getByLabel("Map title (optional)").fill(laptopMap);
   await page.goto("/account");
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
@@ -200,15 +204,16 @@ test("moving between the studio and Your maps with Back keeps the studio working
   await page.getByLabel("6-digit code").fill(await latestCode(page, email));
 
   // Open the phone's map: the studio shows it (the studio this tab had open is shown again, with its images intact).
-  await page.getByRole("listitem").filter({ hasText: "Phone map" }).getByRole("button", { name: "Open in studio" }).click();
+  await page.getByRole("listitem").filter({ hasText: phoneMap }).getByRole("button", { name: "Open in studio" }).click();
   await page.waitForURL("**/create");
-  await expect(page.getByLabel("Map title (optional)")).toHaveValue("Phone map");
+  await personalize(page);
+  await expect(page.getByLabel("Map title (optional)")).toHaveValue(phoneMap);
   await page.goBack();
   await page.waitForURL("**/account");
-  await expect(page.getByRole("listitem").filter({ hasText: "Laptop map" }).getByRole("button", { name: "Open in studio" })).toBeEnabled();
+  await expect(page.getByRole("listitem").filter({ hasText: laptopMap }).getByRole("button", { name: "Open in studio" })).toBeEnabled();
   await page.goBack();
   await page.waitForURL("**/create");
-  await expect(page.getByLabel("Map title (optional)")).toBeVisible();
+  await expect(page.getByLabel("Sketch to crop")).toBeVisible();
   await expect(page.getByText("This page couldn’t load")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
