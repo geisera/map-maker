@@ -193,6 +193,8 @@ test("a quote request without a delivery speed asks Prodigi for every speed", as
   assert.equal("shippingMethod" in quoteRequest("GLOBAL-FAP-12X18", {}, 1), false);
   assert.equal(quoteRequest("GLOBAL-FAP-12X18", {}, 1, "Express").shippingMethod, "Express");
   // Every SKU on sale has transit days for every speed.
-  for (const product of Object.keys(products)) for (const size of Object.keys(sizes))
+  for (const product of Object.keys(products)) for (const size of Object.keys(sizes)) {
     assert.deepEqual(Object.keys(transitDays[skuFor(product, size)]).sort(), ["Budget", "Express", "Standard"]);
+    assert.deepEqual(transitDays[skuFor(product, size)].Standard, [4, 6]);
+  }
 });
