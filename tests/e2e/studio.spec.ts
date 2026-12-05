@@ -262,8 +262,11 @@ test("the step menu chooses which controls show, and opens each step once it is 
   await expect(example).toHaveAccessibleName(/^Nautical Parchment example/);
   await expect(example).toHaveAttribute("src", /nautical-parchment/);
   await expect(step("Order")).toBeDisabled();
+  await expect(steps.getByRole("button", { name: "Crop, completed" })).toBeVisible();
+  // Moving on from Style checks it, even before the rights box is ticked.
   await page.getByRole("button", { name: "Next: Create" }).click();
   await expect(steps).toContainText("Step 4 of 5 · Create");
+  await expect(steps.getByRole("button", { name: "Style, completed" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create my map" })).toBeVisible();
   await expect(page.getByLabel("Map style")).toBeHidden();
 
