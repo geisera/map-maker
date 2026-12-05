@@ -255,3 +255,30 @@ test("the progress bar shows the current step and links back to steps already re
   await progress.getByRole("link", { name: "Style, current step" }).click();
   await expect(page.locator("#studio-style")).toBeFocused();
 });
+
+test("New map starts a blank map after confirming, and the new map is restored after a reload", async ({ page }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  const newMap = page.getByRole("link", { name: "New map" });
+
+  page.once("dialog", dialog => void dialog.dismiss());
+  await newMap.click();
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(page.getByText("sketch.png")).toBeVisible();
+
+  page.once("dialog", dialog => { expect(dialog.message()).toContain("Start a new map?"); void dialog.accept(); });
+  await newMap.click();
+  await expect(page).toHaveURL(/\/create\?new$/);
+  await expect(page.getByRole("button", { name: "Upload sketch" })).toBeVisible();
+  await expect(page.getByText("sketch.png")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Creation progress" })).toContainText("Step 1 of 4");
+  await expect(newMap).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Upload sketch" })).toBeVisible();
+  await expect(page.getByText("sketch.png")).toHaveCount(0);
+
+  await uploadSketch(page);
+  await expect(page).toHaveURL(/\/create$/);
+  await page.reload();
+  await expect(page.getByText("sketch.png")).toBeVisible();
+});

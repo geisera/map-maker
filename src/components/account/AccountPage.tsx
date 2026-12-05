@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { TrashIcon } from "@heroicons/react/20/solid";
-import { Alert, Badge, Button } from "@/components/ui";
+import { PlusIcon, TrashIcon } from "@heroicons/react/20/solid";
+import { Alert, Badge, Button, buttonClass } from "@/components/ui";
 import { SignInForm } from "./SignInForm";
 import { formatCents } from "@/lib/pricing";
 
@@ -87,9 +87,12 @@ export function AccountPage() {
         </div>
 
         <section aria-labelledby="saved-maps">
-          <h2 id="saved-maps" className="text-xl font-semibold text-ink">Saved maps</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="saved-maps" className="text-xl font-semibold text-ink">Saved maps</h2>
+            <Link href="/create?new" className={buttonClass("primary", "md")}><PlusIcon aria-hidden="true" className="-ml-0.5 size-5" /> Start a new map</Link>
+          </div>
           {account.maps.length === 0
-            ? <p className="mt-3 text-muted">No saved maps yet. Maps you make while signed in are saved here. <Link href="/create" className="text-accent underline underline-offset-2">Start a map</Link></p>
+            ? <p className="mt-3 text-muted">No saved maps yet. Maps you make while signed in are saved here. <Link href="/create?new" className="text-accent underline underline-offset-2">Start a map</Link></p>
             : <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {account.maps.map(map => <li key={map.id} className="overflow-hidden rounded-lg bg-surface shadow-xs ring-1 ring-line">
                 {/* eslint-disable-next-line @next/next/no-img-element -- private images are served per account, not through the image optimizer */}

@@ -20,6 +20,8 @@ export const copy = {
     cancelling: "Cancelling…",
     cancelled: "Illustration cancelled.",
     restoreFailed: "Your saved draft could not be restored. Upload your sketch to start again.",
+    newMap: "New map",
+    newMapConfirm: "Start a new map? Maps saved to your account stay in Your maps. A map saved only to this browser can't be reopened after you start a new one.",
   },
 };
 
