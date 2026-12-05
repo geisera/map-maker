@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     await rememberSaver(customerId);
     const code = newCode();
     await storeSignInCode(email, client, codeHash(email, code), new Date(Date.now() + codeLifetimeMinutes * 60_000));
-    const emailed = await sendSignInCode(email, mapSavedEmail(code, process.env.PUBLIC_APP_URL?.trim().replace(/\/$/, "")))
+    const emailed = await sendSignInCode(email, mapSavedEmail(code, email, process.env.PUBLIC_APP_URL?.trim().replace(/\/$/, "")))
       .then(() => true, error => { console.error("[account] map-saved email not sent", error instanceof Error ? error.message : error); return false; });
     return Response.json({ savedTo: email, signedIn: false, emailed }, { headers });
   } catch (error) {

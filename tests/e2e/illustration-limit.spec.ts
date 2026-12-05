@@ -112,6 +112,7 @@ test("the admin gives an account no daily limit; it applies only when the custom
   await visitor.getByRole("button", { name: "Save your map" }).click();
   await visitor.getByRole("dialog", { name: "Save your map" }).getByLabel("Email address").fill(email);
   await visitor.getByRole("button", { name: "Save map" }).click();
+  await visitor.getByRole("dialog", { name: "Check your email" }).getByRole("button", { name: "Later" }).click();
   await expect(visitor.getByText(`Saved to ${email}.`)).toBeVisible();
   await visitor.getByRole("button", { name: "Confirm framing" }).click();
   await expect(visitor.getByText("No daily illustration limit on this account.")).toHaveCount(0);

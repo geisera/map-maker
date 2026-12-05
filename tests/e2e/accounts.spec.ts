@@ -39,23 +39,35 @@ test("saving a draft to an account keeps it on another device", async ({ page, b
   await page.getByText("Personalize your map").click();
   await page.getByLabel("Map title (optional)").fill("Isle of Accounts");
   await expect(page.getByText("Draft saved to this browser.")).toBeVisible();
-  // Save from the studio with an email address alone; the account is made in the background.
+  // Save from the studio with an email address: the map is saved and a sign-in email is sent.
   await page.getByRole("button", { name: "Save your map" }).click();
   const dialog = page.getByRole("dialog", { name: "Save your map" });
   await dialog.getByLabel("Email address").fill(email);
   await dialog.getByRole("button", { name: "Save map" }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByText(`Saved to ${email}. We emailed you how to open it on any device.`)).toBeVisible();
+  const check = page.getByRole("dialog", { name: "Check your email" });
+  await expect(check).toContainText(`We sent a sign-in link to ${email}.`);
   const [confirmation] = (await (await page.request.get(`${servicesUrl}/__resend/emails`)).json() as { to: string[]; subject: string; text: string }[])
     .filter(item => item.to[0] === email);
-  expect(confirmation.subject).toBe("Your map is saved to Worldbuilder Maps");
-  expect(confirmation.text).toMatch(/use this code: \d{6}/);
-  // The browser is not signed in to the account: that still needs the emailed code.
+  expect(confirmation.subject).toBe("Sign in to keep your map: Worldbuilder Maps");
+  const savedCode = confirmation.text.match(/code in the studio: (\d{6})/)![1];
+  expect(confirmation.text).toContain(`/account/sign-in?email=${encodeURIComponent(email)}&code=${savedCode}`);
+  // Until they sign in, the browser is not signed in to the account.
   expect((await (await page.request.get("/api/account/session")).json())).toMatchObject({ signedIn: false, savedTo: email });
+  await check.getByRole("button", { name: "Later" }).click();
+  await expect(page.getByText(`Saved to ${email}. Check your email to sign in`)).toBeVisible();
+  // The code typed in the studio signs this browser in.
+  await page.getByRole("button", { name: "enter the code" }).click();
+  await check.getByLabel("6-digit code").fill("000000");
+  await check.getByRole("button", { name: "Sign in" }).click();
+  await expect(check.getByRole("alert")).toBeVisible();
+  await check.getByLabel("6-digit code").fill(savedCode);
+  await check.getByRole("button", { name: "Sign in" }).click();
+  await expect(check).toHaveCount(0);
+  await expect(page.getByText(`Saved to your account (${email}).`)).toBeVisible();
+  expect((await (await page.request.get("/api/account/session")).json())).toMatchObject({ signedIn: true, email });
   await expect(page.getByLabel("Map title (optional)")).toHaveValue("Isle of Accounts");
-  // After a reload the studio says where it is saved.
   await page.reload();
-  await expect(page.getByText(`Saved to ${email}.`)).toBeVisible();
+  await expect(page.getByText(`Saved to your account (${email}).`)).toBeVisible();
   const customer = sql(`select id from public.map_customers where email = '${email}'`);
   expect(sql(`select count(*) from public.map_projects where owner_user = '${customer}'`)).toBe("1");
 
@@ -87,8 +99,9 @@ test("saving a draft to an account keeps it on another device", async ({ page, b
   expect((await intruder.request.delete(`/api/account/maps/${project}`, { headers: { origin: new URL(intruder.url()).origin } })).status()).toBe(404);
   await stranger.close();
 
-  // The owner signs in with the emailed code and deletes it: the map, its versions and its images are gone.
-  await signIn(page, email);
+  // The owner (signed in from the studio) deletes it: the map, its versions and its images are gone.
+  await page.goto("/account");
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
   page.once("dialog", dialog => { expect(dialog.message()).toContain("cannot be undone"); void dialog.accept(); });
   await page.getByRole("button", { name: "Delete Isle of Accounts" }).click();
   await expect(page.getByText('"Isle of Accounts" was deleted.')).toBeVisible();
@@ -245,7 +258,9 @@ test("leaving the studio with an unsaved map offers to save it once; saving by e
   await expect(prompt.getByText("Your map is only in this browser.")).toBeVisible();
   await prompt.getByLabel("Email address").fill(email);
   await prompt.getByRole("button", { name: "Save map" }).click();
-  // Saving carries on to the page the visitor was leaving for, or stays in the studio.
+  // Then it asks them to sign in from the email; Continue carries on to the page they were leaving for.
+  const check = page.getByRole("dialog", { name: "Check your email" });
+  await check.getByRole("button", { name: phone ? "Continue" : "Later" }).click();
   await expect(page).toHaveURL(phone ? /\/feedback$/ : /\/create$/);
   if (phone) await page.goto("/create");
   await expect(page.getByText(`Saved to ${email}.`)).toBeVisible();
@@ -299,4 +314,33 @@ test("an account keeps at most five maps at once, and deleting one makes room", 
   await expect(page.getByText("4 of 5 maps.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Start a new map" })).toBeVisible();
   expect((await create()).status()).toBe(201);
+});
+
+test("the link in the sign-in email signs in after one press, and only once", async ({ page, browser }) => {
+  const email = unique("linker");
+  await page.goto("/account");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await expect(page.getByText(`We sent a 6-digit code to ${email}`)).toBeVisible();
+  let link = "";
+  await expect.poll(async () => {
+    const emails = await (await page.request.get(`${servicesUrl}/__resend/emails`)).json() as { to: string[]; text: string }[];
+    link = emails.filter(item => item.to[0] === email).at(-1)?.text.match(/https?:\/\/\S+\/account\/sign-in\?\S+/)?.[0] ?? "";
+    return link;
+  }).not.toBe("");
+  // Another browser (the phone the email was read on) opens the link: nothing happens until Sign in.
+  const phone = await browser.newContext();
+  const reader = await phone.newPage();
+  await reader.goto(link);
+  await expect(reader.getByText(`Sign in to Worldbuilder Maps as ${email}.`)).toBeVisible();
+  expect((await (await reader.request.get("/api/account/session")).json())).toMatchObject({ signedIn: false });
+  await reader.getByRole("button", { name: "Sign in" }).click();
+  await reader.waitForURL("**/account");
+  await expect(reader.getByText(`Signed in as ${email}`)).toBeVisible();
+  // The code is used up.
+  const again = await (await browser.newContext()).newPage();
+  await again.goto(link);
+  await again.getByRole("button", { name: "Sign in" }).click();
+  await expect(again.locator("main [role=alert]")).toContainText("Get a new code");
+  await phone.close();
 });
