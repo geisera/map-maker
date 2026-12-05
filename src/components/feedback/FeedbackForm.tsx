@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Alert, Button, Field, Input, Textarea } from "@/components/ui";
-import { maxMessageLength } from "@/lib/feedback";
+import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
+import { feedbackCategories, maxMessageLength } from "@/lib/feedback";
 
 // Contact form (form layout: 01-stacked; inputs: 01-input-with-label, 02-input-with-label-and-help-text). The packing slip and
 // order emails link here; ?order=MMA-… fills in the order number.
@@ -14,6 +14,9 @@ export function FeedbackForm() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const order = (params.get("order") ?? "").toUpperCase().slice(0, 16);
+  // The topic is optional; help with an order makes the order number required.
+  const [category, setCategory] = useState("");
+  const needsOrder = category === "order";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,8 +43,16 @@ export function FeedbackForm() {
           <Input id="feedback-email" name="email" type="email" autoComplete="email" required />
         </Field>
       </div>
-      <Field id="feedback-order" label="Order number (optional)" hint="Starts with MMA-. It's on your packing slip and order emails.">
-        <Input id="feedback-order" name="orderReference" defaultValue={order} autoCapitalize="characters" spellCheck={false} maxLength={16} placeholder="MMA-…" />
+      <Field id="feedback-category" label="Topic (optional)">
+        <Select id="feedback-category" name="category" value={category} onChange={event => setCategory(event.target.value)}>
+          <option value="">Choose a topic</option>
+          {feedbackCategories.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+        </Select>
+      </Field>
+      <Field id="feedback-order" label={needsOrder ? "Order number" : "Order number (optional)"}
+        hint={needsOrder ? "Needed for help with an order. It starts with MMA- and is on your packing slip and order emails." : "Starts with MMA-. It's on your packing slip and order emails."}>
+        <Input id="feedback-order" name="orderReference" defaultValue={order} autoCapitalize="characters" spellCheck={false} maxLength={16} placeholder="MMA-…"
+          required={needsOrder} aria-required={needsOrder} aria-describedby="feedback-order-hint" />
       </Field>
       <Field id="feedback-message" label="Message">
         <Textarea id="feedback-message" name="message" rows={6} required maxLength={maxMessageLength} />

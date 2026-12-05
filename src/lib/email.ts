@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { inboxAddress } from "./inbox.ts";
+import { categoryLabel, type FeedbackCategory } from "./feedback.ts";
 import { illustrationsPerVisitorPerDay } from "../config/limits.ts";
 import { orderUrl } from "./order-link.ts";
 import { formatCents } from "./pricing.ts";
@@ -121,7 +122,7 @@ export async function sendSignInCode(to: string, message: { subject: string; tex
 // Sends a contact-form message into the shop's inbox (/admin/inbox), from contact-form@ on the sending
 // domain with Reply-To set to the sender, so a reply from the inbox goes to them. Without an inbox
 // address it goes to ADMIN_EMAIL instead.
-export async function sendFeedback(message: { id: string; name: string | null; email: string; orderReference: string | null; message: string },
+export async function sendFeedback(message: { id: string; name: string | null; email: string; category?: string | null; orderReference: string | null; message: string },
   env: Record<string, string | undefined> = process.env) {
   const from = env.EMAIL_FROM?.trim();
   const inbox = inboxAddress(env);
@@ -129,11 +130,12 @@ export async function sendFeedback(message: { id: string; name: string | null; e
   if (!to || !from || !env.RESEND_API_KEY?.trim()) return "skipped" as const;
   const domain = inbox?.split("@")[1];
   const sender = message.name ? `${message.name} <${message.email}>` : message.email;
-  const lines = [`From: ${sender}`, ...(message.orderReference ? [`Order: ${message.orderReference}`] : []), "", message.message];
+  const label = categoryLabel((message.category ?? null) as FeedbackCategory | null);
+  const lines = [`From: ${sender}`, ...(label ? [`Topic: ${label}`] : []), ...(message.orderReference ? [`Order: ${message.orderReference}`] : []), "", message.message];
   const topic = message.orderReference ? `about ${message.orderReference}` : `from ${message.name ?? message.email}`;
   try {
     await deliver(env, { from: domain ? `Worldbuilder Maps contact form <contact-form@${domain}>` : from, to: [to], reply_to: message.email,
-      subject: `Message ${topic}`, text: lines.join("\n") }, `feedback-${message.id}`);
+      subject: `${label ? `${label}: m` : "M"}essage ${topic}`, text: lines.join("\n") }, `feedback-${message.id}`);
     return "sent" as const;
   } catch (error) {
     console.error(`[feedback] ${message.id} email failed`, error instanceof Error ? error.message : error);
