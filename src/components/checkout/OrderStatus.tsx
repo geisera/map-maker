@@ -16,6 +16,7 @@ type Order = {
   reference: string; status: string; currency: string; totalCents: number;
   copies: number; shippingMethod: string; product: string; size: string;
   fulfilment: Fulfilment; shipments: Shipment[]; taxCents: number; refundedCents: number; fullFile: boolean;
+  discountCents?: number; discountCode?: string | null;
 };
 
 const badges: Record<Fulfilment, { label: string; tone: "neutral" | "warn" | "success" | "error" }> = {
@@ -51,6 +52,7 @@ export function OrderStatus() {
     ["Order", order.reference],
     ["Print", `${order.copies} × ${order.product}, ${order.size}`],
     ["Delivery", order.shippingMethod],
+    ...(order.discountCents ? [[order.discountCode ? `Discount (${order.discountCode})` : "Discount", `−${formatCents(order.discountCents, order.currency)}`]] : []),
     ...(order.taxCents > 0 ? [["Sales tax", formatCents(order.taxCents, order.currency)]] : []),
     [order.taxCents > 0 ? "Total paid" : "Total", formatCents(order.totalCents + order.taxCents, order.currency)],
     ...(order.refundedCents > 0 ? [["Refunded", formatCents(order.refundedCents, order.currency)]] : []),

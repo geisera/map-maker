@@ -92,6 +92,11 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showBar, setShowBar] = useState(false);
+  // A discount code: checked when applied, shown as applied at checkout (Stripe takes it off the prints).
+  const [codeInput, setCodeInput] = useState("");
+  const [discount, setDiscount] = useState<{ code: string; description: string } | null>(null);
+  const [codeError, setCodeError] = useState("");
+  const [checkingCode, setCheckingCode] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const checkoutButton = useRef<HTMLButtonElement>(null);
   const approval = useRef<HTMLDivElement>(null);
@@ -199,6 +204,19 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
     checkoutButton.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
+  async function applyCode() {
+    if (!codeInput.trim()) return;
+    setCheckingCode(true); setCodeError(""); setDiscount(null);
+    try {
+      const result = await post<{ valid: boolean; code?: string; description?: string; message?: string }>("/api/discounts/check", { code: codeInput });
+      if (result.valid && result.code && result.description) { setDiscount({ code: result.code, description: result.description }); setCodeInput(result.code); }
+      else setCodeError(result.message ?? "That discount code isn't valid.");
+    } catch (err) {
+      setCodeError(err instanceof Error ? err.message : "");
+    }
+    setCheckingCode(false);
+  }
+
   async function checkout() {
     if (!ready || !chosen) { goToMissing(); return; }
     setBusy(true); setError("");
@@ -217,7 +235,14 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
         setBusy(false);
         return;
       }
-      window.location.assign((await post<{ url: string }>("/api/checkout", { quoteId: quote.id })).url);
+      const response = await fetch("/api/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+        body: JSON.stringify({ quoteId: quote.id, discountCode: discount?.code ?? null }) });
+      const result = await response.json().catch(() => ({})) as { url?: string; error?: string; code?: string };
+      if (response.ok && result.url) { window.location.assign(result.url); return; }
+      // The code stopped working since it was checked (expired, or its one use was taken).
+      if (result.code === "discount_invalid") { setDiscount(null); setCodeError(result.error ?? ""); }
+      else setError(result.error || "The request did not finish.");
+      setBusy(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "");
       setBusy(false);
@@ -336,6 +361,25 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
           <div ref={approval}>
             <Checkbox id="proof-approved" checked={approved} onChange={e => { setApproved(e.target.checked); setChangeNote(""); }}
               label={checkoutCopy.approve} description={checkoutCopy.proofHelp} />
+          </div>
+
+          <div className="space-y-2">
+            {discount
+              ? <Alert tone="success" role="status">
+                  {checkoutCopy.discount.applied(discount.code, discount.description)}{" "}
+                  <button type="button" className="ml-1 font-medium underline underline-offset-2" onClick={() => { setDiscount(null); setCodeInput(""); }}>
+                    {checkoutCopy.discount.remove}<span className="sr-only"> {discount.code}</span></button>
+                </Alert>
+              : <form className="flex items-end gap-2" onSubmit={event => { event.preventDefault(); void applyCode(); }}>
+                  <Field id="discount-code" label={checkoutCopy.discount.label} className="min-w-0 flex-1">
+                    <Input id="discount-code" value={codeInput} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={32}
+                      aria-invalid={codeError ? true : undefined} aria-describedby={codeError ? "discount-code-error" : undefined}
+                      onChange={event => { setCodeInput(event.target.value); setCodeError(""); }} />
+                  </Field>
+                  <Button type="submit" disabled={checkingCode || !codeInput.trim()}>{checkingCode ? checkoutCopy.discount.checking : checkoutCopy.discount.apply}</Button>
+                </form>}
+            {codeError && <p id="discount-code-error" role="alert" className="text-sm text-danger">{codeError}</p>}
+            {(discount || codeError) && <p className="text-xs text-muted">{checkoutCopy.discount.note}</p>}
           </div>
 
           <div>

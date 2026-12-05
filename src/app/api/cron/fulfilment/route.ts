@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { commerceMode } from "@/lib/commerce";
 import { sweep } from "@/lib/fulfilment";
-import { purgeAdminLogins, purgeExpiredDrafts, purgeSignInCodes } from "@/lib/storage";
+import { purgeAdminLogins, purgeDiscountChecks, purgeExpiredDrafts, purgeSignInCodes } from "@/lib/storage";
 
 const draftRetentionDays = 30;
 
@@ -23,6 +23,7 @@ export async function GET(request: Request) {
     const purged = await purgeExpiredDrafts(new Date(Date.now() - draftRetentionDays * day));
     await purgeAdminLogins(new Date(Date.now() - draftRetentionDays * day));
     await purgeSignInCodes(new Date(Date.now() - day));
+    await purgeDiscountChecks(new Date(Date.now() - day));
     if (purged) console.info(`[retention] deleted ${purged} images from expired drafts`);
     if (commerceMode() === "off") return Response.json({ processed: 0, synced: 0, purgedImages: purged, skipped: "COMMERCE_MODE is off" });
     const result = await sweep();
