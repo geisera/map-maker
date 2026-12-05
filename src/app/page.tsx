@@ -1,7 +1,9 @@
-import { ArrowUpTrayIcon, CheckBadgeIcon, SwatchIcon } from "@heroicons/react/24/outline";
+import { ArrowRightIcon, ArrowUpTrayIcon, CheckBadgeIcon, SwatchIcon } from "@heroicons/react/24/outline";
 import { CheckIcon } from "@heroicons/react/20/solid";
 import Image from "next/image";
 import wallPhoto from "../../public/showcase/customer-emberfall-poster.webp";
+import sketchPhoto from "../../public/showcase/emberfall-sketch.webp";
+import illustrationPhoto from "../../public/showcase/emberfall-illustration.webp";
 import { MapStudy } from "@/components/MapStudy";
 import { StyleGallery } from "@/components/StyleGallery";
 import { Faq } from "@/components/site/Faq";
@@ -11,6 +13,13 @@ import { storefront as c } from "@/content/copy";
 
 export const metadata = { title: c.title, description: c.intro };
 const stepIcons = [ArrowUpTrayIcon, SwatchIcon, CheckBadgeIcon];
+// One map's journey above the steps: the notebook sketch, the illustration, the framed print in hand
+// (the customer photo is cropped to the poster).
+const journey = [
+  { src: sketchPhoto, position: "object-center" },
+  { src: illustrationPhoto, position: "object-center" },
+  { src: wallPhoto, position: "object-[50%_62%]" },
+];
 
 // The homepage's one call to action, used everywhere on it: the same button, verb and destination
 // (the studio's upload step).
@@ -49,15 +58,27 @@ export default function Home() {
     <section aria-labelledby="how">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
         <h2 id="how" className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{c.how}</h2>
-        <ol className="mt-10 grid gap-8 sm:grid-cols-3">
+        <ol className="mt-10 grid gap-10 sm:grid-cols-3 sm:gap-14">
           {c.steps.map((step, i) => {
             const Icon = stepIcons[i] ?? CheckBadgeIcon;
-            return <li key={step} className="relative pl-14">
-              <span className="absolute top-0 left-0 flex size-10 items-center justify-center rounded-lg bg-primary text-on-primary">
-                <Icon aria-hidden="true" className="size-6" />
-              </span>
-              <p className="text-sm font-semibold text-accent">Step {i + 1}</p>
-              <p className="mt-1 text-base/7 text-ink">{step}</p>
+            const picture = journey[i], about = c.journey[i];
+            return <li key={step} className="relative">
+              {picture && about && <figure className="relative">
+                <Image src={picture.src} alt={about.alt} placeholder="blur" sizes="(min-width: 640px) 30vw, 100vw"
+                  className={`aspect-[4/3] w-full rounded-xl object-cover shadow-md ring-1 ring-line ${picture.position}`} />
+                <figcaption className="absolute bottom-3 left-3 rounded-full bg-surface/90 px-3 py-1 text-xs font-semibold text-ink shadow-sm ring-1 ring-line backdrop-blur-sm">{about.label}</figcaption>
+                {/* The arrow to the next picture, in the gap between the columns. */}
+                {i < c.steps.length - 1 && <span aria-hidden="true"
+                  className="absolute top-1/2 -right-7 z-10 hidden size-10 translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-surface text-primary shadow-md ring-1 ring-line sm:flex">
+                  <ArrowRightIcon className="size-5" /></span>}
+              </figure>}
+              <div className="relative mt-6 pl-14">
+                <span className="absolute top-0 left-0 flex size-10 items-center justify-center rounded-lg bg-primary text-on-primary">
+                  <Icon aria-hidden="true" className="size-6" />
+                </span>
+                <p className="text-sm font-semibold text-accent">Step {i + 1}</p>
+                <p className="mt-1 text-base/7 text-ink">{step}</p>
+              </div>
             </li>;
           })}
         </ol>
