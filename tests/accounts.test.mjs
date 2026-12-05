@@ -31,6 +31,9 @@ test("account sessions are signed, name the customer and expire after 90 days", 
   const now = Date.parse("2026-12-02T12:00:00Z");
   const token = accountToken(id, now, env);
   assert.equal(readAccountToken(token, now, env), id);
+  // A sign-in from before ORDER_LINK_SECRET was set still counts once it is.
+  assert.equal(readAccountToken(token, now, { ...env, ORDER_LINK_SECRET: "dedicated" }), id);
+  assert.equal(readAccountToken(token, now, { ...env, ORDER_LINK_SECRET: "dedicated", ORDER_LINK_SECRET_PREVIOUS: "elsewhere" }), null);
   assert.equal(readAccountToken(token, now + 89 * 86400_000, env), id);
   assert.equal(readAccountToken(token, now + 90 * 86400_000, env), null);
   assert.equal(readAccountToken(token, now, { SUPABASE_SERVICE_ROLE_KEY: "other" }), null);
