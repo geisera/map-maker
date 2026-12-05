@@ -3,7 +3,7 @@ import { clientKey, codeHash, codeLifetimeMinutes, mapSavedEmail, maxCodesPerCli
 import { readAccount, rememberSaver, sameSite } from "@/lib/account-session";
 import { sendSignInCode } from "@/lib/email";
 import { readSession } from "@/lib/session";
-import { ensureCustomer, latestDraft, linkDrafts, recentSignInCodes, storeSignInCode } from "@/lib/storage";
+import { ensureCustomer, latestDraft, linkDrafts, recentSignInCodes, recordEmailConsent, storeSignInCode } from "@/lib/storage";
 
 // "Save your map" in the studio: an email address alone. The account for that address is created if it
 // does not exist, this browser's maps are saved to it, and the browser keeps saving new maps there. The
@@ -29,6 +29,8 @@ export async function POST(request: Request) {
     if (recent.byEmail >= maxCodesPerEmailPerHour || recent.byClient >= maxCodesPerClientPerHour)
       return Response.json({ error: "Too many attempts. Try again in an hour." }, { status: 429 });
     const customerId = await ensureCustomer(email);
+    // Giving us an address to save a map agrees to our emails, as the terms say.
+    await recordEmailConsent(email, "saved_map").catch(error => console.error("[consent] not recorded", error instanceof Error ? error.message : error));
     await linkDrafts(session, customerId);
     await rememberSaver(customerId);
     const code = newCode();

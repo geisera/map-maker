@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { codeHash, normalizeEmail, validCodeFormat } from "@/lib/accounts";
 import { endAccountSession, readAccount, readSaver, sameSite, startAccountSession } from "@/lib/account-session";
 import { readSession } from "@/lib/session";
-import { linkDrafts, redeemSignInCode } from "@/lib/storage";
+import { linkDrafts, recordEmailConsent, redeemSignInCode } from "@/lib/storage";
 
 // Signs in with the emailed code. Drafts this browser owns are saved to the account.
 export async function POST(request: Request) {
@@ -15,6 +15,8 @@ export async function POST(request: Request) {
     const customerId = await redeemSignInCode(email, codeHash(email, body.code));
     if (!customerId) return Response.json({ error: "That code is not correct or has expired. Request a new one." }, { status: 401 });
     await startAccountSession(customerId);
+    // Giving us an address (here, by signing in with it) agrees to our emails, as the terms say.
+    await recordEmailConsent(email, "sign_in").catch(error => console.error("[consent] not recorded", error instanceof Error ? error.message : error));
     const session = await readSession();
     const saved = session ? await linkDrafts(session, customerId) : 0;
     return Response.json({ signedIn: true, saved }, { headers: { "Cache-Control": "no-store" } });
