@@ -129,3 +129,26 @@ test("unpaid and test-mode orders can be deleted from the table; real sales can'
   expect(refused.status()).toBe(409);
   expect(sql(`select count(*) from public.map_orders where id = '${ids.a}'`)).toBe("1");
 });
+
+test("orders sort by date placed, newest or oldest first", async ({ page }) => {
+  sql(`update public.map_orders set created_at = now() - interval '3 days' where id = '${ids.a}';
+    update public.map_orders set created_at = now() - interval '2 days' where id = '${ids.b}';
+    update public.map_orders set created_at = now() - interval '1 day' where id = '${ids.c}'`);
+  await signIn(page);
+  await page.getByRole("search").getByLabel("Order number").fill("000");
+  await page.getByRole("search").getByRole("button", { name: "Find" }).click();
+  const references = () => page.getByRole("table").getByRole("link").allTextContents();
+  const ours = (list: string[]) => list.filter(reference => ["MMA-ABC123000001", "MMA-ABC123000002", "MMA-FED987000003"].includes(reference));
+  await expect.poll(async () => ours(await references())).toEqual(["MMA-FED987000003", "MMA-ABC123000002", "MMA-ABC123000001"]);
+  const placed = page.getByRole("columnheader", { name: /Placed/ });
+  await expect(placed).toHaveAttribute("aria-sort", "descending");
+
+  await placed.getByRole("button").click();
+  await expect(placed).toHaveAttribute("aria-sort", "ascending");
+  await expect.poll(async () => ours(await references())).toEqual(["MMA-ABC123000001", "MMA-ABC123000002", "MMA-FED987000003"]);
+  // The order stays when the list changes.
+  await page.getByRole("button", { name: "Show all orders" }).click();
+  await page.getByRole("navigation", { name: "Show" }).getByRole("button", { name: "All paid" }).click();
+  await expect(page.getByRole("columnheader", { name: /Placed/ })).toHaveAttribute("aria-sort", "ascending");
+  await expect.poll(async () => ours(await references())).toEqual(["MMA-ABC123000001", "MMA-FED987000003"]);
+});

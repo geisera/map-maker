@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { MagnifyingGlassIcon, TrashIcon } from "@heroicons/react/20/solid";
+import { ChevronDownIcon, ChevronUpIcon, MagnifyingGlassIcon, TrashIcon } from "@heroicons/react/20/solid";
 import { Alert, Badge, Button, Input, Segmented } from "@/components/ui";
 import { exactReference, orderSearch } from "@/lib/order-search";
 import { money, statusLabels, statusTone, when } from "./format";
@@ -21,6 +21,8 @@ export function AdminOrders() {
 
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>("attention");
+  // By date placed: newest first, or oldest first. Kept when the filter or search changes.
+  const [sort, setSort] = useState<"desc" | "asc">("desc");
   // An order number search replaces the list until it is cleared. A complete number opens that order.
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<string | null>(null);
@@ -43,7 +45,7 @@ export function AdminOrders() {
 
   useEffect(() => {
     let current = true;
-    const url = search === null ? `/api/admin/orders?filter=${filter}` : `/api/admin/orders?search=${encodeURIComponent(search)}`;
+    const url = (search === null ? `/api/admin/orders?filter=${filter}` : `/api/admin/orders?search=${encodeURIComponent(search)}`) + `&sort=${sort}`;
     fetch(url, { cache: "no-store" })
       .then(async response => {
         const body = await response.json();
@@ -52,7 +54,7 @@ export function AdminOrders() {
       })
       .catch(err => current && setError(err instanceof Error ? err.message : "Orders could not be loaded."));
     return () => { current = false; };
-  }, [filter, search]);
+  }, [filter, search, sort]);
 
   // The search as it is matched (capitals, without MMA-).
   const shown = search === null ? "" : orderSearch(search) ?? search;
@@ -103,7 +105,13 @@ export function AdminOrders() {
             <th scope="col" className="px-4 py-3 font-medium">Customer</th>
             <th scope="col" className="px-4 py-3 font-medium">Status</th>
             <th scope="col" className="px-4 py-3 font-medium">Total</th>
-            <th scope="col" className="px-4 py-3 font-medium">Placed</th>
+            <th scope="col" className="px-4 py-3 font-medium" aria-sort={sort === "desc" ? "descending" : "ascending"}>
+              <button type="button" onClick={() => { setOrders(null); setSort(sort === "desc" ? "asc" : "desc"); }}
+                className="inline-flex items-center gap-1 font-medium hover:text-ink"
+                aria-label={`Placed, ${sort === "desc" ? "newest first" : "oldest first"}. Sort ${sort === "desc" ? "oldest" : "newest"} first`}>
+                Placed {sort === "desc" ? <ChevronDownIcon aria-hidden="true" className="size-4" /> : <ChevronUpIcon aria-hidden="true" className="size-4" />}
+              </button>
+            </th>
             <th scope="col" className="px-4 py-3 font-medium"><span className="sr-only">Actions</span></th>
           </tr></thead>
           <tbody className="divide-y divide-line">
