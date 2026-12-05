@@ -65,7 +65,7 @@ export function policies(contact = contactLine()): Record<"terms" | "privacy" | 
         { heading: "What we collect", paragraphs: [], list: [
           "Your maps: the sketches you upload, the illustrations made from them, the style, framing, title and directions you choose, and whether you checked the place names.",
           "A draft cookie: a random identifier (mm_draft) that links this browser to its draft. We store only a scrambled form of it. You do not need an account.",
-          "Your account, if you sign in: your email address and when you last signed in. There is no password; sign-in codes are stored only in scrambled form and expire after 10 minutes.",
+          "Your account, if you save a map with your email address or sign in: your email address and when you last signed in. There is no password; sign-in codes are stored only in scrambled form and expire after 10 minutes.",
           "Orders: your name, email address, phone number if you give one, delivery address, what you ordered, what you paid and the sales tax. Stripe collects your card or other payment details; we never see or store them.",
           "Technical records: server logs of requests and errors, kept by our hosting provider for a short time.",
         ] },
@@ -85,13 +85,13 @@ export function policies(contact = contactLine()): Record<"terms" | "privacy" | 
           "Resend, which sends our order emails.",
         ] },
         { heading: "Cookies and storage", paragraphs: [
-          "We use two cookies for customers: mm_draft, which keeps your draft for 30 days after your last visit, and, if you sign in, mm_account, which keeps you signed in for 90 days. Your light or dark theme choice is kept in your browser's local storage. We do not use advertising or analytics cookies.",
+          "We use up to three cookies for customers: mm_draft, which keeps your draft for 30 days after your last visit; if you save a map with your email address, mm_saver, which keeps saving this browser's new maps to that address for a year; and, if you sign in, mm_account, which keeps you signed in for 90 days. Your light or dark theme choice is kept in your browser's local storage. We do not use advertising or analytics cookies.",
         ] },
         { heading: "How long we keep it", paragraphs: [
           `Drafts, with their sketches and illustrations, are deleted ${business.draftRetentionDays} days after they were last changed, unless you ordered a print from them or saved them to your account. Maps saved to your account are kept until 12 months after you last sign in. Orders, the maps they were made from, their print files and your delivery details are kept for as long as we need them for tax and accounting, normally seven years.`,
         ] },
         { heading: "Your choices", paragraphs: [
-          "You do not need an account to use the studio or to order. When you pay, your email address becomes your account: sign in with it on the Your maps page to see your orders and saved maps. You can delete maps saved to your account on the Your maps page; a map you ordered a print of is then removed from your account but kept with the order. You can start a new map at any time with New map in the studio or Start a new map on the Your maps page. You can ask to see, correct or delete the information we hold about you, including your account; we will keep only what the law requires us to keep.",
+          "You do not need an account to use the studio or to order. When you pay, or when you save a map in the studio with your email address, that address becomes your account (we email you to say so): sign in with it on the Your maps page to see your orders and saved maps. You can delete maps saved to your account on the Your maps page; a map you ordered a print of is then removed from your account but kept with the order. You can start a new map at any time with New map in the studio or Start a new map on the Your maps page. You can ask to see, correct or delete the information we hold about you, including your account; we will keep only what the law requires us to keep.",
           "The site is not intended for children under 13, and we do not knowingly collect their information.",
         ] },
         { heading: "Changes and contact", paragraphs: [

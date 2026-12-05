@@ -10,7 +10,7 @@ export const copy = {
     restoring: "Restoring your saved draft…",
     saving: "Saving draft…",
     saved: "Draft saved to this browser.",
-    note: "Your draft and its versions are saved to this browser for 30 days. Save it to your account to keep it on any device.",
+    note: "Your draft and its versions are saved to this browser for 30 days. Save your map with your email to keep it and open it on any device.",
     downloadNote: "The download is a screen-size preview with a small watermark. The full-resolution file, without the watermark, comes with every print.",
     unsaved: "This sketch could not be saved, so it cannot be illustrated yet. Upload it again to retry.",
     saveFailed: "Recent changes could not be saved. Retrying…",
@@ -21,7 +21,8 @@ export const copy = {
     cancelled: "Illustration cancelled.",
     restoreFailed: "Your saved draft could not be restored. Upload your sketch to start again.",
     newMap: "New map",
-    newMapConfirm: "Start a new map? Maps saved to your account stay in Your maps. A map saved only to this browser can't be reopened after you start a new one.",
+    // Asked only when the current map is not saved to an account; a signed-in customer's map stays in Your maps.
+    newMapConfirm: "Start a new map? This map is saved only to this browser, so you won't be able to come back to it. To keep it, choose Cancel, then Save your map.",
   },
 };
 

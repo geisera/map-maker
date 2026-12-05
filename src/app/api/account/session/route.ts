@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { codeHash, normalizeEmail, validCodeFormat } from "@/lib/accounts";
-import { endAccountSession, readAccount, sameSite, startAccountSession } from "@/lib/account-session";
+import { endAccountSession, readAccount, readSaver, sameSite, startAccountSession } from "@/lib/account-session";
 import { readSession } from "@/lib/session";
 import { linkDrafts, redeemSignInCode } from "@/lib/storage";
 
@@ -34,5 +34,7 @@ export async function DELETE(request: Request) {
 export async function GET() {
   await connection();
   const account = await readAccount().catch(() => null);
-  return Response.json({ signedIn: !!account, email: account?.email ?? null }, { headers: { "Cache-Control": "no-store" } });
+  // savedTo: the address this browser's maps are saved to by email, when it is not signed in.
+  const saver = account ? null : await readSaver().catch(() => null);
+  return Response.json({ signedIn: !!account, email: account?.email ?? null, savedTo: saver?.email ?? null }, { headers: { "Cache-Control": "no-store" } });
 }

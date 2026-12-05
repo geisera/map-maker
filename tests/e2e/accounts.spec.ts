@@ -34,23 +34,27 @@ test("saving a draft to an account keeps it on another device", async ({ page, b
   const email = unique("saver");
   await openStudio(page);
   await uploadSketch(page);
+  await page.getByRole("button", { name: "Confirm framing" }).click();
+  await page.getByText("Personalize your map").click();
   await page.getByLabel("Map title (optional)").fill("Isle of Accounts");
   await expect(page.getByText("Draft saved to this browser.")).toBeVisible();
-  // Save from the studio without leaving it.
-  await page.getByRole("button", { name: "Save to your account" }).click();
-  const dialog = page.getByRole("dialog", { name: "Save to your account" });
+  // Save from the studio with an email address alone; the account is made in the background.
+  await page.getByRole("button", { name: "Save your map" }).click();
+  const dialog = page.getByRole("dialog", { name: "Save your map" });
   await dialog.getByLabel("Email address").fill(email);
-  await dialog.getByRole("button", { name: "Email me a code" }).click();
-  await dialog.getByLabel("6-digit code").fill(await latestCode(page, email));
   await dialog.getByRole("button", { name: "Save map" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText(`This map is now saved to your account (${email}).`)).toBeVisible();
+  await expect(page.getByText(`Saved to ${email}. We emailed you how to open it on any device.`)).toBeVisible();
+  const [confirmation] = (await (await page.request.get(`${servicesUrl}/__resend/emails`)).json() as { to: string[]; subject: string; text: string }[])
+    .filter(item => item.to[0] === email);
+  expect(confirmation.subject).toBe("Your map is saved to Worldbuilder Maps");
+  expect(confirmation.text).toMatch(/use this code: \d{6}/);
+  // The browser is not signed in to the account: that still needs the emailed code.
+  expect((await (await page.request.get("/api/account/session")).json())).toMatchObject({ signedIn: false, savedTo: email });
   await expect(page.getByLabel("Map title (optional)")).toHaveValue("Isle of Accounts");
   // After a reload the studio says where it is saved.
   await page.reload();
-  await expect(page.getByText(`Saved to your account (${email}).`)).toBeVisible();
-  await page.getByRole("link", { name: "Your maps" }).last().click();
-  await expect(page.getByRole("region", { name: "Saved maps" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByText(`Saved to ${email}.`)).toBeVisible();
   const customer = sql(`select id from public.map_customers where email = '${email}'`);
   expect(sql(`select count(*) from public.map_projects where owner_user = '${customer}'`)).toBe("1");
 
@@ -60,7 +64,7 @@ test("saving a draft to an account keeps it on another device", async ({ page, b
   await signIn(other, email);
   await other.getByRole("region", { name: "Saved maps" }).getByRole("button", { name: "Open in studio" }).click();
   await other.waitForURL("**/create");
-  await expect(other.getByLabel("Map title (optional)")).toHaveValue("Isle of Accounts");
+  await expect(other.getByText("sketch.png")).toBeVisible();
   // Back to Your maps: the map's buttons work again.
   await other.goBack();
   await other.waitForURL("**/account");
@@ -82,8 +86,8 @@ test("saving a draft to an account keeps it on another device", async ({ page, b
   expect((await intruder.request.delete(`/api/account/maps/${project}`, { headers: { origin: new URL(intruder.url()).origin } })).status()).toBe(404);
   await stranger.close();
 
-  // The owner deletes it: the map, its versions and its images are gone.
-  await page.reload();
+  // The owner signs in with the emailed code and deletes it: the map, its versions and its images are gone.
+  await signIn(page, email);
   page.once("dialog", dialog => { expect(dialog.message()).toContain("cannot be undone"); void dialog.accept(); });
   await page.getByRole("button", { name: "Delete Isle of Accounts" }).click();
   await expect(page.getByText('"Isle of Accounts" was deleted.')).toBeVisible();
@@ -194,4 +198,69 @@ test("moving between the studio and Your maps with Back keeps the studio working
   await expect(page.getByLabel("Map title (optional)")).toBeVisible();
   await expect(page.getByText("This page couldn’t load")).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("a signed-in customer starts a new map without a warning, and the previous map stays in Your maps", async ({ page }) => {
+  const email = unique("newmap");
+  await signIn(page, email);
+  await openStudio(page);
+  await uploadSketch(page);
+  await expect(page.getByText(`Saved to your account (${email})`)).toBeVisible();
+  let asked = false;
+  page.on("dialog", dialog => { asked = true; void dialog.dismiss(); });
+  await page.getByRole("link", { name: "New map" }).click();
+  await expect(page).toHaveURL(/\/create\?new$/);
+  await expect(page.getByRole("button", { name: "Upload sketch" })).toBeVisible();
+  expect(asked).toBe(false);
+  await page.goto("/account");
+  await expect(page.getByRole("button", { name: "Open in studio" })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Start a new map" })).toHaveAttribute("href", "/create?new");
+});
+
+test("leaving the studio with an unsaved map offers to save it once; saving by email keeps later maps too", async ({ page }) => {
+  const email = unique("leaver");
+  await openStudio(page);
+  await uploadSketch(page);
+  // A link elsewhere asks first; "Not now" carries on.
+  await page.getByRole("contentinfo").getByRole("link", { name: "Contact" }).click();
+  const prompt = page.getByRole("dialog", { name: "Save your map before you go?" });
+  await expect(prompt.getByText("Your map is only in this browser.")).toBeVisible();
+  await expect(page).toHaveURL(/\/create$/);
+  await prompt.getByRole("button", { name: "Not now" }).click();
+  await expect(page).toHaveURL(/\/feedback$/);
+  // Only once per map.
+  await page.goto("/create");
+  await expect(page.getByText("sketch.png")).toBeVisible();
+  await page.getByRole("contentinfo").getByRole("link", { name: "Contact" }).click();
+  await expect(page).toHaveURL(/\/feedback$/);
+
+  // A new map asks again, here when the pointer leaves the page; saving there keeps the visitor in the studio.
+  await page.goto("/create?new");
+  await uploadSketch(page);
+  // (Phones have no pointer to leave the page, so there it is the link again.)
+  const phone = test.info().project.name === "mobile";
+  if (phone) await page.getByRole("contentinfo").getByRole("link", { name: "Contact" }).click();
+  else await page.evaluate(() => document.documentElement.dispatchEvent(new MouseEvent("mouseleave", { clientY: 0, relatedTarget: null })));
+  await expect(prompt.getByText("Your map is only in this browser.")).toBeVisible();
+  await prompt.getByLabel("Email address").fill(email);
+  await prompt.getByRole("button", { name: "Save map" }).click();
+  // Saving carries on to the page the visitor was leaving for, or stays in the studio.
+  await expect(page).toHaveURL(phone ? /\/feedback$/ : /\/create$/);
+  if (phone) await page.goto("/create");
+  await expect(page.getByText(`Saved to ${email}.`)).toBeVisible();
+  const customer = sql(`select id from public.map_customers where email = '${email}'`);
+  expect(sql(`select count(*) from public.map_projects where owner_user = '${customer}'`)).toBe("2");
+
+  // Saved maps don't ask, and the next new map is saved to the same address without asking.
+  await page.getByRole("contentinfo").getByRole("link", { name: "Contact" }).click();
+  await expect(page).toHaveURL(/\/feedback$/);
+  await page.goto("/create?new");
+  await uploadSketch(page);
+  await expect(page.getByText(`Saved to ${email}.`)).toBeVisible();
+  expect(sql(`select count(*) from public.map_projects where owner_user = '${customer}'`)).toBe("3");
+  let asked = false;
+  page.on("dialog", dialog => { asked = true; void dialog.dismiss(); });
+  await page.getByRole("link", { name: "New map" }).click();
+  await expect(page).toHaveURL(/\/create\?new$/);
+  expect(asked).toBe(false);
 });

@@ -261,12 +261,19 @@ test("New map starts a blank map after confirming, and the new map is restored a
   await uploadSketch(page);
   const newMap = page.getByRole("link", { name: "New map" });
 
+  // The first time, leaving offers to save the map; closing that stays in the studio.
+  await newMap.click();
+  const prompt = page.getByRole("dialog", { name: "Save your map before you go?" });
+  await expect(prompt.getByText("Your map is only in this browser.")).toBeVisible();
+  await prompt.getByRole("button", { name: "Close" }).click();
+  await expect(prompt).toHaveCount(0);
+
   page.once("dialog", dialog => void dialog.dismiss());
   await newMap.click();
   await expect(page).toHaveURL(/\/create$/);
   await expect(page.getByText("sketch.png")).toBeVisible();
 
-  page.once("dialog", dialog => { expect(dialog.message()).toContain("Start a new map?"); void dialog.accept(); });
+  page.once("dialog", dialog => { expect(dialog.message()).toContain("This map is saved only to this browser"); void dialog.accept(); });
   await newMap.click();
   await expect(page).toHaveURL(/\/create\?new$/);
   await expect(page.getByRole("button", { name: "Upload sketch" })).toBeVisible();
