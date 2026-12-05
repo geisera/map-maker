@@ -120,7 +120,9 @@ export function AdminOrder() {
         {order.customer ? <address className="mt-4 text-sm not-italic text-ink">
           {order.customer.name}<br />
           {address && <>{address.line1}<br />{address.line2 && <>{address.line2}<br /></>}{address.city}, {address.state} {address.postalCode}<br />{address.country}<br /></>}
-          {order.customer.email && <a className="text-accent underline underline-offset-2" href={`mailto:${order.customer.email}`}>{order.customer.email}</a>}
+          {order.customer.email && <Link className="text-accent underline underline-offset-2"
+            href={`/admin/inbox?${new URLSearchParams({ to: order.customer.email, subject: `Your Worldbuilder Maps order ${order.merchant_reference}` })}`}
+            title="Write to the customer from the shop inbox">{order.customer.email}</Link>}
         </address> : <p className="mt-4 text-sm text-muted">No delivery details recorded.</p>}
         {order.shipments.length > 0 && <ul className="mt-4 space-y-1 text-sm">
           {order.shipments.map(shipment => <li key={shipment.id} className="text-ink">{carrierLabel(shipment.carrier, shipment.service)} ·{" "}
