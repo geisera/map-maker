@@ -10,6 +10,7 @@ test("a visitor gets four illustrations a day; a failed one is handed back, and 
   await openStudio(page);
   await uploadSketch(page);
   await page.getByRole("button", { name: "Confirm framing" }).click();
+  await page.getByRole("button", { name: "Next: Create" }).click();
   await page.getByRole("checkbox", { name: "I own or have the rights" }).check();
   await expect(page.getByText("4 of 4 illustrations left today.")).toBeVisible();
 
@@ -22,13 +23,15 @@ test("a visitor gets four illustrations a day; a failed one is handed back, and 
   await page.getByRole("button", { name: "Create my map" }).click();
   await expect(finishedMap(page)).toBeVisible();
   await expect(page.getByText("3 of 4 illustrations left today.")).toBeVisible();
-  // The place-names check is part of ordering a print, and opens the order form.
+  // The place-names check is part of ordering a print (the Order step), and opens the order form.
+  await page.getByRole("button", { name: "Next: Order a print" }).click();
   const order = page.getByRole("region", { name: "Order a print" });
   await expect(order.getByText("Ordering opens once you've checked them.")).toBeVisible();
   await expect(order.getByRole("group", { name: "Format" })).toHaveCount(0);
   await order.getByRole("checkbox", { name: "I checked the place names" }).check();
   await expect(order.getByText("Ordering opens once you've checked them.")).toHaveCount(0);
   await expect(order.getByRole("group", { name: "Format" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Creation steps" }).getByRole("button", { name: /^Create,/ }).click();
   for (const [i, left] of [[2, "2 of 4 illustrations left today."], [3, "1 illustration left today."], [4, null]] as const) {
     await page.getByLabel("What should change?").fill(`Rename the bay, take ${i}.`);
     await page.getByRole("button", { name: "Apply changes" }).click();
@@ -54,7 +57,8 @@ test("a visitor gets four illustrations a day; a failed one is handed back, and 
 
   // "Order a print" goes to the order form.
   await limit.getByRole("button", { name: "Order a print" }).click();
-  await expect(page.locator("#studio-order")).toBeFocused();
+  await expect(page.getByRole("region", { name: "Order a print" })).toBeVisible();
+  await expect(page.getByLabel("What should change?")).toBeHidden();
   expect(sql("select count(*) from public.map_illustration_usage where released_at is null")).toBe("4");
   expect(sql("select count(*) from public.map_illustration_usage where released_at is not null")).toBe("1");
 });
@@ -105,6 +109,7 @@ test("the admin gives an account no daily limit; it applies only when the custom
   await openStudio(page);
   await uploadSketch(page);
   await page.getByRole("button", { name: "Confirm framing" }).click();
+  await page.getByRole("button", { name: "Next: Create" }).click();
   await page.getByRole("checkbox", { name: "I own or have the rights" }).check();
   await expect(page.getByText("No daily illustration limit on this account.")).toBeVisible();
   await page.getByRole("button", { name: "Create my map" }).click();
@@ -122,6 +127,7 @@ test("the admin gives an account no daily limit; it applies only when the custom
   await visitor.getByRole("dialog", { name: "Check your email" }).getByRole("button", { name: "Later" }).click();
   await expect(visitor.getByText(`Saved to ${email}.`)).toBeVisible();
   await visitor.getByRole("button", { name: "Confirm framing" }).click();
+  await visitor.getByRole("button", { name: "Next: Create" }).click();
   await expect(visitor.getByText("No daily illustration limit on this account.")).toHaveCount(0);
   await expect(visitor.getByRole("status").filter({ hasText: "You've used today's illustrations" })).toBeVisible();
   await other.close();

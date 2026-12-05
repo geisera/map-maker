@@ -3,46 +3,47 @@
 import { CheckIcon } from "@heroicons/react/20/solid";
 import { cx } from "@/components/ui";
 
-export type StudioStep = { label: string; target: string };
-export const studioSteps: StudioStep[] = [
-  { label: "Upload", target: "studio-upload" },
-  { label: "Crop", target: "studio-frame" },
-  { label: "Style", target: "studio-style" },
-  { label: "Create", target: "studio-create" },
+export type StudioStepKey = "upload" | "crop" | "style" | "create" | "order";
+export const studioSteps: { key: StudioStepKey; label: string }[] = [
+  { key: "upload", label: "Upload" },
+  { key: "crop", label: "Crop" },
+  { key: "style", label: "Style" },
+  { key: "create", label: "Create" },
+  { key: "order", label: "Order" },
 ];
+export const studioPanelId = (key: StudioStepKey) => `studio-${key}`;
 
-// The studio's progress bar (template: progress-bars "simple"): a bar per step, filled up to the current
-// step, with a check on finished steps. Steps already reached are links to their section of the page;
-// later steps are plain text until the user gets there.
-export function StudioSteps({ current, complete, onGo }: { current: number; complete: boolean; onGo: (step: StudioStep) => void }) {
-  return <nav aria-label="Creation progress" className="mt-6">
-    <p className="text-sm font-medium text-ink">Step {current} of {studioSteps.length}<span className="text-muted"> · {studioSteps[current - 1].label}</span></p>
-    <ol className="mt-3 grid grid-cols-4 gap-2 sm:gap-4">
+// The studio's menu of steps (template: progress-bars "simple"). It chooses which controls the sidebar
+// shows, and shows progress: a bar per step filled up to the furthest step reached (progress), with a
+// check on finished steps. Steps not reached yet can't be chosen.
+export function StudioSteps({ selected, progress, reachable, onSelect }: {
+  selected: StudioStepKey; progress: number;
+  reachable: (key: StudioStepKey) => boolean; onSelect: (key: StudioStepKey) => void;
+}) {
+  const index = studioSteps.findIndex(step => step.key === selected);
+  return <nav aria-label="Creation steps" className="mt-6">
+    <p className="text-sm font-medium text-ink">Step {index + 1} of {studioSteps.length}<span className="text-muted"> · {studioSteps[index].label}</span></p>
+    <ol className="mt-3 grid grid-cols-5 gap-1.5 sm:gap-4">
       {studioSteps.map((step, i) => {
         const n = i + 1;
-        const done = n < current || (complete && n <= current);
-        const here = n === current;
-        const reached = n <= current;
-        const state = done ? "completed" : here ? "current step" : "not started";
-        const content = <>
-          <span aria-hidden="true" className={cx("block h-1 w-full rounded-full", reached ? "bg-primary" : "bg-line")} />
-          <span className="mt-2 flex items-center gap-1.5 text-sm font-medium sm:text-base">
-            <span aria-hidden="true" className={cx("flex size-5 shrink-0 items-center justify-center rounded-full text-xs tabular-nums",
-              done ? "bg-primary text-on-primary" : here ? "ring-2 ring-primary text-primary" : "ring-1 ring-line text-muted")}>
-              {done ? <CheckIcon className="size-3.5" /> : n}
+        const done = n < progress;
+        const here = step.key === selected;
+        const open = reachable(step.key);
+        const state = here ? "shown" : done ? "completed" : open ? "not finished" : "not available yet";
+        return <li key={step.key}>
+          <button type="button" disabled={!open} aria-current={here ? "step" : undefined} aria-controls={studioPanelId(step.key)}
+            aria-label={`${step.label}, ${state}`} onClick={() => onSelect(step.key)}
+            className={cx("group block w-full rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent disabled:cursor-default",
+              here ? "text-primary" : open ? "text-ink hover:text-primary" : "text-muted")}>
+            <span aria-hidden="true" className={cx("block h-1 w-full rounded-full", here ? "bg-primary" : n <= progress ? "bg-primary/50" : "bg-line")} />
+            <span className="mt-2 flex items-center gap-1.5 text-sm font-medium sm:text-base">
+              <span aria-hidden="true" className={cx("hidden size-5 shrink-0 items-center justify-center rounded-full text-xs tabular-nums min-[420px]:flex",
+                done ? "bg-primary text-on-primary" : here ? "ring-2 ring-primary text-primary" : "ring-1 ring-line text-muted")}>
+                {done ? <CheckIcon className="size-3.5" /> : n}
+              </span>
+              <span className={cx("truncate", here ? "font-semibold" : open && "underline-offset-4 group-hover:underline")}>{step.label}</span>
             </span>
-            <span className={cx("truncate", reached && "underline-offset-4 group-hover:underline")}>{step.label}<span className="sr-only">, {state}</span></span>
-          </span>
-        </>;
-        return <li key={step.target}>
-          {reached
-            ? <a href={`#${step.target}`} aria-current={here ? "step" : undefined} aria-label={`${step.label}, ${state}`}
-                onClick={event => { event.preventDefault(); onGo(step); }}
-                className={cx("group block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent",
-                  here ? "text-primary" : "text-ink hover:text-primary")}>
-                {content}
-              </a>
-            : <span className="block cursor-default text-muted">{content}</span>}
+          </button>
         </li>;
       })}
     </ol>
