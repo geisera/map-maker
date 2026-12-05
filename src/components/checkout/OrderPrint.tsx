@@ -224,7 +224,7 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
 
   const totalText = chosen ? money(chosen.totalCents) : null;
 
-  return <section ref={panel} aria-labelledby="order-print-heading" className="rounded-lg bg-surface shadow-xs ring-1 ring-line">
+  return <section ref={panel} aria-labelledby="order-print-heading" className="@container rounded-lg bg-surface shadow-xs ring-1 ring-line">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
       <div>
         <h2 id="order-print-heading" className="flex items-center gap-2 text-base/7 font-semibold text-ink">
@@ -238,11 +238,11 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
     </div>
     <div className="px-4 py-5 sm:px-5">
       {notice && <Alert role="status" className="mb-5">{notice}</Alert>}
-      {!labelsReviewed ? <p className="text-sm text-muted">{checkoutCopy.reviewFirst}</p> : <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      {!labelsReviewed ? <p className="text-sm text-muted">{checkoutCopy.reviewFirst}</p> : <div className="grid gap-8 @min-[48rem]:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] @min-[64rem]:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <fieldset disabled={busy} className="min-w-0 space-y-6">
           <legend className="sr-only">{checkoutCopy.heading}</legend>
 
-          <RadioCards name="print-product" legend={checkoutCopy.product} value={product} columns="sm:grid-cols-2"
+          <RadioCards name="print-product" legend={checkoutCopy.product} value={product} columns="@min-[32rem]:grid-cols-2"
             onChange={value => change("Format", () => {
               const next = catalog.products.find(item => item.key === value);
               setProduct(value); setOption(next?.option?.values[0]?.value ?? null);
@@ -282,7 +282,7 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
           <p className="mt-2 text-xs text-muted">{checkoutCopy.transitNote}</p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 @min-[32rem]:grid-cols-2">
             <Field id="print-zip" label={checkoutCopy.postalCode}>
               <Input ref={zipField} id="print-zip" inputMode="numeric" autoComplete="shipping postal-code" maxLength={10} placeholder="12345"
                 value={postalCode} onChange={e => { setPostalCode(e.target.value); setStateOverride(""); setChoosingState(false); }}
@@ -354,7 +354,7 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
           {error && <Alert tone="error" role="alert">{error}</Alert>}
         </fieldset>
 
-        {image && transform && <figure className="order-first space-y-2 md:order-none md:sticky md:top-4 md:self-start">
+        {image && transform && <figure className="order-first space-y-2 @min-[48rem]:order-none @min-[48rem]:sticky @min-[48rem]:top-4 @min-[48rem]:self-start">
           <figcaption className="text-sm font-medium text-ink">{checkoutCopy.proofTitle} · {transform.trimIn.width} × {transform.trimIn.height} in</figcaption>
           <ProofPreview image={image} transform={transform} />
           <p className="text-xs/5 text-muted">{checkoutCopy.proofHelp}</p>
