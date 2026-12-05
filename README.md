@@ -72,6 +72,8 @@ Order status links, sign-in codes, and the account (`mm_account`) and save (`mm_
 
 ## Policies and retention
 
+**Search engines:** `/robots.txt` (`src/app/robots.ts`) lets every crawler fetch every page except the API (`/api/`); private pages (admin, accounts, order links) stay crawlable so crawlers see their `noindex` tag. `/sitemap.xml` (`src/app/sitemap.ts`) lists the public pages (home, studio, gallery, contact and the four policies) at `PUBLIC_APP_URL` (at build time), else `https://worldbuildermaps.com` (`src/lib/site-url.ts`).
+
 The terms, privacy, refunds and reprints, and shipping pages are written in `src/content/policies.ts` for Metanomic Automated Systems LLC, doing business as Worldbuilder Maps (single-member LLC): all sales are final, with free reprints for damaged, faulty or lost prints, and drafts are deleted 30 days after they last change. Their contact line uses `SUPPORT_EMAIL` (or `EMAIL_REPLY_TO`) at build time. The checkout states that sales are final and links the terms and refund policy. The daily cron deletes drafts unchanged for 30 days that have no orders, with their images (`purge_map_drafts`, migration `20261202230000_draft_retention.sql`), and admin sign-in records older than 30 days. TODO(legal): lawyer review before live checkout.
 
 ## Customer accounts
