@@ -33,7 +33,7 @@ async function call(path: string, init: RequestInit & { timeout?: number } = {})
   return response;
 }
 
-async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await call(`/rest/v1/${path}`, {
     ...init, headers: { "Content-Type": "application/json", ...init.headers },
   });

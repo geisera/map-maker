@@ -11,6 +11,7 @@ import type { MapStyle } from "@/types/map";
 import { personalizationLimits, type Draft, type DraftSettings, type DraftVersion, type Personalization } from "@/lib/draft";
 import {
   assetUrl, cancelIllustration, createDraft, downloadUrl, encodeJpeg, fetchDraft, fetchGeneration, fetchSource, mapAllowance,
+  illustrationAllowance, type IllustrationAllowance,
   draftWriter, type DraftWriter, prepareSource, requestIllustration, reviewLabels, saveDraft, saveDraftOnExit,
 } from "@/lib/draft-client";
 
@@ -285,8 +286,19 @@ export function MapStudio() {
     } catch { setError("Could not load the example sketch. Please try again."); }
   }
 
+  // Today's illustrations (each illustration or edit uses one). Checked again whenever a job ends,
+  // since a failed one is handed back.
+  const [allowance, setAllowance] = useState<IllustrationAllowance | null>(null);
+  const outOfIllustrations = allowance !== null && allowance.remaining <= 0;
+  useEffect(() => {
+    if (job) return;
+    let current = true;
+    void illustrationAllowance().then(next => { if (current) setAllowance(next); });
+    return () => { current = false; };
+  }, [job]);
+
   async function illustrate(mode: "sketch" | "edit") {
-    if (busy || job || !rights || !projectId) return;
+    if (busy || job || !rights || !projectId || outOfIllustrations) return;
     const sheet = canvas.current;
     if (mode === "sketch" && !sheet) return;
     setBusy(true); setError(""); setNotice("");
@@ -295,7 +307,10 @@ export function MapStudio() {
         ? await requestIllustration({ projectId, style, directions, personalization, rights, mode, image: await encodeJpeg(sheet) })
         : await requestIllustration({ projectId, style: selected.style, directions: editDirections, rights, mode, versionId: selected.id });
       setJob({ id: started.id, mode, startedAt: Date.now(), cancelling: false });
+      setAllowance(current => current && { ...current, used: current.used + 1, remaining: Math.max(0, current.remaining - 1) });
     } catch (err) {
+      const limited = (err as { body?: { code?: string; limit?: IllustrationAllowance } }).body;
+      if (limited?.code === "illustration_limit" && limited.limit) { setAllowance(limited.limit); return; }
       setError(err instanceof Error ? err.message : "Could not finish the illustration.");
     } finally {
       setBusy(false);
@@ -363,6 +378,14 @@ export function MapStudio() {
     if (finished && selected) showView("prepared");
     else scrollToPending();
   };
+  const resetTime = allowance ? new Date(allowance.resetsAt).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "";
+  const goToOrder = () => {
+    if (versions.length && !finished) showView("finished");
+    jumpTo.current = "studio-order";
+    if (finished && selected) scrollToPending();
+  };
+  const illustrationsLeft = allowance && <IllustrationsLeft allowance={allowance} resetTime={resetTime}
+    canOrder={versions.length > 0} onOrder={goToOrder} />;
   useEffect(() => { if (jumpTo.current) scrollToPending(); });
   const saveText = saveState === "saving" ? copy.draft.saving : saveState === "saved" ? copy.draft.saved : saveState === "failed" ? copy.draft.saveFailed : "";
   const step = (n: number, label: string) => <span className="flex items-center gap-2">
@@ -452,7 +475,8 @@ export function MapStudio() {
         <div id="studio-create" tabIndex={-1} className="scroll-mt-4 focus:outline-none"><Panel title={step(4, "Create")}>
           <div className="space-y-5">
             <Checkbox id="rights" checked={rights} onChange={e => setRights(e.target.checked)} label={copy.rights} />
-            <Button variant="primary" size="lg" className="w-full" disabled={!photo || !framed || !rights || !projectId} onClick={() => void illustrate("sketch")}>
+            {illustrationsLeft}
+            <Button variant="primary" size="lg" className="w-full" disabled={!photo || !framed || !rights || !projectId || outOfIllustrations} onClick={() => void illustrate("sketch")}>
               <SparklesIcon aria-hidden="true" className="-ml-0.5 size-5" /> Create my map
             </Button>
             <p className="text-xs/5 text-muted">Illustrating sends your prepared sketch, title, subtitle and directions to OpenAI.</p>
@@ -484,15 +508,17 @@ export function MapStudio() {
                   <Textarea id="edit-directions" rows={3} maxLength={800} value={editDirections}
                     onChange={event => setEditDirections(event.target.value)} placeholder="Rename Westhaven to Greywatch." />
                 </Field>
-                <Button type="submit" disabled={!editDirections.trim()}>Apply changes</Button>
+                {illustrationsLeft}
+                <Button type="submit" disabled={!editDirections.trim() || outOfIllustrations}>Apply changes</Button>
               </fieldset>
             </form>
             <p className="border-t border-line pt-4 text-xs/5 text-muted">{copy.draft.note}</p>
           </div>
         </Panel>}
 
-        {selected && finished && !showOriginal && projectId && !job && <OrderPrint key={selected.id} projectId={projectId} versionId={selected.id}
-          imageUrl={assetUrl(selected.assetId)} labelsReviewed={selected.labelsReviewed}/>}
+        {selected && finished && !showOriginal && projectId && !job && <div id="studio-order" tabIndex={-1} className="scroll-mt-4 focus:outline-none">
+          <OrderPrint key={selected.id} projectId={projectId} versionId={selected.id}
+            imageUrl={assetUrl(selected.assetId)} labelsReviewed={selected.labelsReviewed}/></div>}
       </aside>
 
       <section aria-label="Map preview" className="min-w-0 space-y-6 max-lg:order-first lg:col-start-1 lg:row-start-1 lg:sticky lg:top-4" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void upload(e.dataTransfer.files[0]); }}>
@@ -533,4 +559,20 @@ export function MapStudio() {
       </section>
     </div>
   </main>;
+}
+
+// Today's illustrations, under the buttons that use one. Near or at the limit it says that ordering a
+// print gives more straight away, and asks whether they are close to ordering.
+function IllustrationsLeft({ allowance, resetTime, canOrder, onOrder }: {
+  allowance: IllustrationAllowance; resetTime: string; canOrder: boolean; onOrder: () => void;
+}) {
+  const { remaining, limit } = allowance;
+  if (remaining > 1) return <p className="text-sm text-muted">{remaining} of {limit} illustrations left today. Each new illustration or change uses one.</p>;
+  const order = canOrder
+    ? <button type="button" onClick={onOrder} className="font-medium text-accent underline underline-offset-2">Order a print</button>
+    : "Order a print";
+  if (remaining === 1) return <p className="text-sm text-muted">1 illustration left today. {order} and you get {limit} more straight away.</p>;
+  return <Alert tone="warning" role="status" title="You've used today's illustrations">
+    <p>Close to ordering and need more changes? {order} of this map and you get {limit} more straight away. Otherwise they start again {resetTime} (midnight Eastern).</p>
+  </Alert>;
 }
