@@ -413,10 +413,13 @@ export function MapStudio() {
           </div>
         </Panel></>}
       </fieldset>
-        {selected && finished && !showOriginal && !job && <Panel title={selected.personalization.title || "Your finished map"} description={`${copy.draft.note} ${copy.draft.downloadNote}`}
-          action={<a className={buttonClass("primary", "md", "shrink-0 whitespace-nowrap")} href={downloadUrl(selected.assetId, `v${selectedIndex + 1}`)} download>
-            <ArrowDownTrayIcon aria-hidden="true" className="-ml-0.5 size-5" /> Download map</a>}>
-          <div className="grid gap-6">
+        {selected && finished && !showOriginal && !job && <Panel title={selected.personalization.title || "Your finished map"}>
+          <div className="grid gap-5">
+            <div className="space-y-3">
+              <a className={buttonClass("secondary", "lg", "w-full")} href={downloadUrl(selected.assetId, `v${selectedIndex + 1}`)} download>
+                <ArrowDownTrayIcon aria-hidden="true" className="size-5" /> Download preview</a>
+              <p className="text-sm/5 text-muted">{copy.draft.downloadNote}</p>
+            </div>
             <div className="space-y-5">
               <Field id="version" label="Illustration version">
                 <Select id="version" disabled={locked} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); setZoom(100); setArtRatio(null); }}>
@@ -438,6 +441,7 @@ export function MapStudio() {
                 <Button type="submit" disabled={!editDirections.trim()}>Apply changes</Button>
               </fieldset>
             </form>
+            <p className="border-t border-line pt-4 text-xs/5 text-muted">{copy.draft.note}</p>
           </div>
         </Panel>}
 
