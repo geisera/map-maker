@@ -182,3 +182,15 @@ test("tracking links go to each carrier's standard tracking page, keeping Prodig
   assert.equal(trackingLink("USPS", null, usps), usps);
   assert.equal(trackingLink("Other", "X1", "javascript:alert(1)"), null);
 });
+
+test("admin order searches keep only what an order number can hold", async () => {
+  const { orderSearch, exactReference } = await import("../src/lib/order-search.ts");
+  assert.equal(orderSearch("mma-77924e"), "77924E");
+  assert.equal(orderSearch(" MMA 7792 "), "7792");
+  assert.equal(orderSearch("77924E9E3215"), "77924E9E3215");
+  assert.equal(orderSearch("*"), null);
+  assert.equal(orderSearch("abc,def"), null);
+  assert.equal(orderSearch(""), null);
+  assert.equal(exactReference("mma-77924e9e3215"), "MMA-77924E9E3215");
+  assert.equal(exactReference("77924e"), null);
+});

@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Alert, Badge, Button, Segmented } from "@/components/ui";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
+import { Alert, Badge, Button, Input, Segmented } from "@/components/ui";
+import { exactReference, orderSearch } from "@/lib/order-search";
 import { signOut } from "./AdminGate";
 import { money, statusLabels, statusTone, when } from "./format";
 
@@ -22,21 +25,41 @@ export function AdminOrders() {
       .then(body => { if (body) { setUnread(body.count); setUnreadMore(body.more); } }).catch(() => undefined);
   }, []);
 
+  const router = useRouter();
   const [filter, setFilter] = useState<Filter>("attention");
+  // An order number search replaces the list until it is cleared. A complete number opens that order.
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState<string | null>(null);
   const [orders, setOrders] = useState<Row[] | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let current = true;
-    fetch(`/api/admin/orders?filter=${filter}`, { cache: "no-store" })
+    const url = search === null ? `/api/admin/orders?filter=${filter}` : `/api/admin/orders?search=${encodeURIComponent(search)}`;
+    fetch(url, { cache: "no-store" })
       .then(async response => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error);
-        if (current) { setOrders(body.orders); setError(""); }
+        if (!current) return;
+        const found = body.orders as Row[];
+        const exact = search === null ? null : exactReference(search);
+        const match = exact ? found.find(order => order.merchant_reference === exact) : undefined;
+        if (match) { router.push(`/admin/orders/${match.id}`); return; }
+        setOrders(found); setError("");
       })
       .catch(err => current && setError(err instanceof Error ? err.message : "Orders could not be loaded."));
     return () => { current = false; };
-  }, [filter]);
+  }, [filter, search, router]);
+
+  // The search as it is matched (capitals, without MMA-).
+  const shown = search === null ? "" : orderSearch(search) ?? search;
+
+  function find(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = query.trim();
+    setOrders(null); setError("");
+    setSearch(value || null);
+  }
 
   return <section aria-labelledby="admin-orders">
     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -50,15 +73,23 @@ export function AdminOrders() {
         <Button variant="secondary" onClick={signOut}>Sign out</Button>
       </div>
     </div>
-    <div className="mt-6">
-      <Segmented label="Show" value={filter} onChange={value => { setOrders(null); setFilter(value); }} options={[
+    <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+      {search === null ? <Segmented label="Show" value={filter} onChange={value => { setOrders(null); setFilter(value); }} options={[
         { value: "attention", label: "Needs attention" }, { value: "active", label: "In progress" }, { value: "all", label: "All paid" },
-      ]} />
+      ]} /> : <p className="text-sm text-ink">Orders matching <span className="font-semibold">{shown}</span>{" "}
+        <button type="button" className="ml-2 font-medium text-accent underline underline-offset-2"
+          onClick={() => { setQuery(""); setOrders(null); setError(""); setSearch(null); }}>Show all orders</button></p>}
+      <form role="search" onSubmit={find} className="flex items-center gap-2">
+        <label htmlFor="order-search" className="sr-only">Order number</label>
+        <Input id="order-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="MMA-… order number"
+          autoCapitalize="characters" spellCheck={false} maxLength={20} className="w-56" />
+        <Button type="submit"><MagnifyingGlassIcon aria-hidden="true" className="-ml-0.5 size-5" /> Find</Button>
+      </form>
     </div>
     <div className="mt-6">
       {error && <Alert tone="error" role="alert">{error}</Alert>}
       {!orders && !error && <p role="status" className="text-muted">Loading orders…</p>}
-      {orders && orders.length === 0 && <p className="text-muted">{filter === "attention" ? "Nothing needs attention." : "No orders."}</p>}
+      {orders && orders.length === 0 && <p className="text-muted">{search !== null ? `No order number contains ${shown}.` : filter === "attention" ? "Nothing needs attention." : "No orders."}</p>}
       {orders && orders.length > 0 && <div className="overflow-x-auto rounded-lg bg-surface shadow-xs ring-1 ring-line">
         <table className="min-w-full divide-y divide-line text-left text-sm">
           <thead><tr className="text-muted">
@@ -77,6 +108,7 @@ export function AdminOrders() {
               <td className="px-4 py-3">
                 <div className="flex flex-wrap gap-1">
                   <Badge tone={statusTone(order.fulfilment_status)}>{statusLabels[order.fulfilment_status] ?? order.fulfilment_status}</Badge>
+                  {order.status !== "paid" && <Badge tone="neutral">{order.status === "pending_payment" ? "Not paid" : order.status === "expired" ? "Checkout expired" : "Cancelled"}</Badge>}
                   {order.disputed_at && <Badge tone="error">Disputed</Badge>}
                   {order.refunded_cents > 0 && <Badge tone="neutral">{order.refunded_cents >= order.total_cents + order.tax_cents ? "Refunded" : "Part refunded"}</Badge>}
                 </div>
