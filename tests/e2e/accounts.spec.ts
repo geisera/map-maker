@@ -76,7 +76,7 @@ test("saving a draft to an account keeps it on another device", async ({ page, b
   await signIn(other, email);
   await other.getByRole("region", { name: "Saved maps" }).getByRole("button", { name: "Open in studio" }).click();
   await other.waitForURL("**/create");
-  await expect(other.getByText("sketch.png")).toBeVisible();
+  await expect(other.getByLabel("Sketch to crop")).toBeVisible();
   // Back to Your maps: the map's buttons work again.
   await other.goBack();
   await other.waitForURL("**/account");
@@ -243,7 +243,7 @@ test("leaving the studio with an unsaved map offers to save it once; saving by e
   await expect(page).toHaveURL(/\/feedback$/);
   // Only once per map.
   await page.goto("/create");
-  await expect(page.getByText("sketch.png")).toBeVisible();
+  await expect(page.getByLabel("Sketch to crop")).toBeVisible();
   await page.getByRole("contentinfo").getByRole("link", { name: "Contact" }).click();
   await expect(page).toHaveURL(/\/feedback$/);
 
@@ -299,7 +299,7 @@ test("an account keeps at most five maps at once, and deleting one makes room", 
   await page.getByRole("link", { name: "New map" }).click();
   await expect(page.locator("main [role=alert]").filter({ hasText: "You already have 5 maps saved to" })).toBeVisible();
   await expect(page).toHaveURL(/\/create$/);
-  await expect(page.getByText("sketch.png")).toBeVisible();
+  await expect(page.getByLabel("Sketch to crop")).toBeVisible();
   const refused = await create();
   expect(refused.status()).toBe(409);
   expect((await refused.json()).code).toBe("map_limit");

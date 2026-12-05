@@ -19,7 +19,7 @@ import { centeredFrame, frameRatios, fullFrame as uncropped } from "@/lib/framin
 import { PortraitCropper } from "./PortraitCropper";
 import { OrderPrint } from "@/components/checkout/OrderPrint";
 import { IllustrationProgress } from "@/components/IllustrationProgress";
-import { StudioSteps, type StudioStep } from "@/components/StudioSteps";
+import { StudioSteps, studioPanelId, type StudioStepKey } from "@/components/StudioSteps";
 
 
 type SaveState = "" | "saving" | "saved" | "failed" | "conflict";
@@ -63,6 +63,7 @@ export function MapStudio() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const selected = versions[selectedIndex];
   const [finished, setFinished] = useState(false);
+  const [activeStep, setActiveStep] = useState<StudioStepKey>("upload");
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(true);
   const [error, setError] = useState("");
@@ -112,6 +113,8 @@ export function MapStudio() {
     setSelectedIndex(Math.max(0, draft.versions.length - 1));
     setFinished(draft.versions.length > 0);
     setFramed(draft.versions.length > 0);
+    // A restored map opens at its finished map, or else at cropping.
+    setActiveStep(draft.versions.length > 0 ? "create" : "crop");
     // An illustration that was still running when the page closed resumes here.
     const running = draft.runningGeneration;
     setJob(running ? { id: running.id, mode: running.mode, startedAt: Date.parse(running.startedAt) || Date.now(), cancelling: false } : null);
@@ -137,6 +140,7 @@ export function MapStudio() {
             return next;
           });
           setEditDirections(""); setShowOriginal(false); setFinished(true); setCompare(false); setZoom(100); setArtRatio(null);
+          setActiveStep(current => current === "order" ? current : "create");
         } else if (state.status === "cancelled") {
           setNotice(copy.draft.cancelled);
         } else {
@@ -259,7 +263,7 @@ export function MapStudio() {
     setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setLandscape(bitmap.width > bitmap.height); setTurns(0);
     setPersonalization(initial.personalization);
     setEditDirections("");
-    setFramed(false); setCompare(false);
+    setFramed(false); setCompare(false); setActiveStep("crop");
     setVersions([]); setSelectedIndex(0); setFinished(false);
     try {
       const draft = await createDraft(await prepareSource(bitmap), file.name, style, initial);
@@ -345,15 +349,17 @@ export function MapStudio() {
   }
 
   const locked = busy || restoring || job !== null;
-  const currentStep = !photo ? 1 : !framed ? 2 : !rights ? 3 : 4;
+  // The step chosen in the menu decides which controls the sidebar shows (see StudioSteps).
+  const progress = !photo ? 1 : !framed ? 2 : versions.length ? 5 : !rights ? 3 : 4;
+  const reachable = (key: StudioStepKey) => key === "upload" || (key === "crop" && Boolean(photo))
+    || ((key === "style" || key === "create") && Boolean(photo) && framed) || (key === "order" && versions.length > 0);
+
   const view = showOriginal ? "original" : finished && selected ? "finished" : "prepared";
   const showView = (next: "original" | "prepared" | "finished") => {
     setCompare(false);
     setShowOriginal(next === "original");
     if (next !== "original") setFinished(next === "finished");
   };
-  // A step link leaves the finished-map view if needed (its sections are hidden there), then scrolls to
-  // the step's section and moves focus to it once it is on the page.
   // The email this map is saved to (signed in, or saved by email), or null; set by SaveToAccount.
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [limitError, setLimitError] = useState("");
@@ -372,20 +378,17 @@ export function MapStudio() {
     if (!element) return;
     jumpTo.current = null;
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    element.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
-    element.focus({ preventScroll: true });
-  };
-  const goToStep = (target: StudioStep) => {
-    jumpTo.current = target.target;
-    if (finished && selected) showView("prepared");
-    else scrollToPending();
+    // On phones the sidebar sits under the preview, so bring the chosen step's controls into view.
+    element.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "nearest" });
   };
   const resetTime = allowance ? new Date(allowance.resetsAt).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "";
-  const goToOrder = () => {
-    if (versions.length && !finished) showView("finished");
-    jumpTo.current = "studio-order";
-    if (finished && selected) scrollToPending();
-  };
+  const choose = (key: StudioStepKey) => {
+    setActiveStep(key);
+    // The preview follows: the crop for the first three steps, the finished map for the last two.
+    if (key === "create" || key === "order") { if (selected) showView("finished"); }
+    else showView("prepared");
+    jumpTo.current = studioPanelId(key);
+  };  const goToOrder = () => choose("order");
   const illustrationsLeft = allowance && <IllustrationsLeft allowance={allowance} resetTime={resetTime}
     canOrder={versions.length > 0} onOrder={goToOrder} />;
   useEffect(() => { if (jumpTo.current) scrollToPending(); });
@@ -412,23 +415,32 @@ export function MapStudio() {
 
     {limitError && <Alert tone="error" role="alert" className="mt-6">{limitError}{" "}
       <Link href="/account" className="font-medium underline underline-offset-2">Your maps</Link></Alert>}
-    <StudioSteps current={currentStep} complete={Boolean(selected)} onGo={goToStep} />
+    <StudioSteps selected={activeStep} progress={progress} reachable={reachable} onSelect={choose} />
     <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(18rem,3fr)]">
-      <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1"><fieldset disabled={locked} className="min-w-0 space-y-4 disabled:opacity-90">
-        <legend className="sr-only">Sketch and style</legend>
+      {/* The sidebar shows the controls of the step chosen in the menu. Every panel stays mounted (hidden when
+          not chosen), so choices such as the print options survive moving between steps. */}
+      <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1">
         <input hidden ref={picker} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
         <input hidden ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
 
-        <div id="studio-upload" tabIndex={-1} className={cx("scroll-mt-4 focus:outline-none", finished && selected && "hidden")}><Panel title={step(1, "Your sketch")} description="PNG, JPG or WebP · up to 12 MB">
-          <div className="grid gap-3">
-            <Button variant={photo ? "secondary" : "primary"} onClick={() => picker.current?.click()}>
-              <ArrowUpTrayIcon aria-hidden="true" className="-ml-0.5 size-5" />{photo ? "Replace sketch" : "Upload sketch"}
-            </Button>
-            <Button onClick={() => camera.current?.click()}><CameraIcon aria-hidden="true" className="-ml-0.5 size-5" /> Take a photo</Button>
-            {!photo && <Button onClick={() => void sampleSketch()}>Try an example sketch</Button>}
-          </div>
-          {name && <p className="mt-3 flex items-center gap-2 text-sm text-muted"><PhotoIcon aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{name}</span></p>}
-          {photo && <div id="studio-frame" tabIndex={-1} className="mt-5 scroll-mt-4 space-y-4 border-t border-line pt-5 focus:outline-none">
+        <div id={studioPanelId("upload")} tabIndex={-1} hidden={activeStep !== "upload"} className="scroll-mt-4 focus:outline-none">
+          <Panel title={step(1, "Your sketch")} description="PNG, JPG or WebP · up to 12 MB"><fieldset disabled={locked} className="min-w-0">
+            <legend className="sr-only">Upload</legend>
+            <div className="grid gap-3">
+              <Button variant={photo ? "secondary" : "primary"} onClick={() => picker.current?.click()}>
+                <ArrowUpTrayIcon aria-hidden="true" className="-ml-0.5 size-5" />{photo ? "Replace sketch" : "Upload sketch"}
+              </Button>
+              <Button onClick={() => camera.current?.click()}><CameraIcon aria-hidden="true" className="-ml-0.5 size-5" /> Take a photo</Button>
+              {!photo && <Button onClick={() => void sampleSketch()}>Try an example sketch</Button>}
+            </div>
+            {name && <p className="mt-3 flex items-center gap-2 text-sm text-muted"><PhotoIcon aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{name}</span></p>}
+            {photo && <Button variant="primary" className="mt-5 w-full" onClick={() => choose("crop")}>Next: Crop</Button>}
+          </fieldset></Panel>
+        </div>
+
+        <div id={studioPanelId("crop")} tabIndex={-1} hidden={activeStep !== "crop"} className="scroll-mt-4 focus:outline-none">
+          {photo && <Panel title={step(2, "Crop")} description="Drag the frame's corners, or move it, to choose what becomes your map."><fieldset disabled={locked} className="min-w-0 space-y-4">
+            <legend className="sr-only">Crop</legend>
             <Field id="crop-orientation" label="Crop orientation">
               <Select id="crop-orientation" value={landscape ? "landscape" : "portrait"} onChange={e => {
                 setFramed(false); setLandscape(e.target.value === "landscape"); setCrop(uncropped); setShowOriginal(false); setFinished(false);
@@ -441,12 +453,13 @@ export function MapStudio() {
               <Button variant="soft" onClick={() => { setFramed(false); setCrop(uncropped); setShowOriginal(false); setFinished(false); }}>Reset crop</Button>
             </div>
             <p className="text-sm text-muted">Everything inside the frame will become part of your finished map.</p>
-            <Button variant={framed ? "secondary" : "primary"} className="w-full" onClick={() => { setFramed(true); setFinished(false); setShowOriginal(false); }}>{framed ? "Framing confirmed" : "Confirm framing"}</Button>
-          </div>}
-        </Panel></div>
+            <Button variant="primary" className="w-full" onClick={() => { setFramed(true); setShowOriginal(false); choose("style"); }}>{framed ? "Next: Style" : "Confirm framing"}</Button>
+          </fieldset></Panel>}
+        </div>
 
-        {photo && framed && (!finished || !selected) && <><div id="studio-style" tabIndex={-1} className="scroll-mt-4 focus:outline-none"><Panel title={step(3, "Artistic style")}>
-          <div className="space-y-5">
+        <div id={studioPanelId("style")} tabIndex={-1} hidden={activeStep !== "style"} className="scroll-mt-4 focus:outline-none">
+          <Panel title={step(3, "Artistic style")}><fieldset disabled={locked} className="min-w-0 space-y-5">
+            <legend className="sr-only">Style</legend>
             <div role="group" aria-label="Map style" className="grid gap-3">
               {([
                 ["loremaster-ink", "Loremaster’s Ink", "Traditional ink on aged parchment"],
@@ -471,55 +484,55 @@ export function MapStudio() {
               <Textarea id="map-directions" rows={3} maxLength={800} value={directions} onChange={e => setDirections(e.target.value)} placeholder="Preserve the original layout and add ornate borders." />
             </Field>
             <div className="flex flex-wrap gap-2">{["Preserve my original layout", "Add decorative borders", "Preserve handwritten place names", "Add a decorative compass"].map(preset => <button key={preset} type="button" className="rounded-full border border-line px-3 py-2 text-xs hover:border-primary" onClick={() => setDirections(value => value.includes(preset) ? value : [value, preset].filter(Boolean).join(". ").slice(0, 800))}>{preset}</button>)}</div></div></details>
-          </div>
-        </Panel></div>
+            <Button variant="primary" className="w-full" onClick={() => choose("create")}>Next: Create</Button>
+          </fieldset></Panel>
+        </div>
 
-        <div id="studio-create" tabIndex={-1} className="scroll-mt-4 focus:outline-none"><Panel title={step(4, "Create")}>
-          <div className="space-y-5">
-            <Checkbox id="rights" checked={rights} onChange={e => setRights(e.target.checked)} label={copy.rights} />
-            {illustrationsLeft}
-            <Button variant="primary" size="lg" className="w-full" disabled={!photo || !framed || !rights || !projectId || outOfIllustrations} onClick={() => void illustrate("sketch")}>
-              <SparklesIcon aria-hidden="true" className="-ml-0.5 size-5" /> Create my map
-            </Button>
-            <p className="text-xs/5 text-muted">Illustrating sends your prepared sketch, title, subtitle and directions to OpenAI.</p>
-          </div>
-        </Panel></div></>}
-      </fieldset>
-        {selected && finished && !showOriginal && !job && <Panel title={selected.personalization.title || "Your finished map"}>
-          <div className="grid gap-5">
-            <div className="space-y-3">
-              <a className={buttonClass("secondary", "lg", "w-full")} href={downloadUrl(selected.assetId, `v${selectedIndex + 1}`)} download>
-                <ArrowDownTrayIcon aria-hidden="true" className="size-5" /> Download preview</a>
-              <p className="text-sm/5 text-muted">{copy.draft.downloadNote}</p>
-            </div>
-            <div className="space-y-5">
+        <div id={studioPanelId("create")} tabIndex={-1} hidden={activeStep !== "create"} className="space-y-4 scroll-mt-4 focus:outline-none">
+          {selected && !job && <Panel title={selected.personalization.title || "Your finished map"}>
+            <div className="grid gap-5">
+              <div className="space-y-3">
+                <a className={buttonClass("secondary", "lg", "w-full")} href={downloadUrl(selected.assetId, `v${selectedIndex + 1}`)} download>
+                  <ArrowDownTrayIcon aria-hidden="true" className="size-5" /> Download preview</a>
+                <p className="text-sm/5 text-muted">{copy.draft.downloadNote}</p>
+              </div>
               <Field id="version" label="Illustration version">
-                <Select id="version" disabled={locked} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); setZoom(100); setArtRatio(null); }}>
+                <Select id="version" disabled={locked} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); setZoom(100); setArtRatio(null); showView("finished"); }}>
                   {versions.map((version, index) => <option key={version.id} value={index}>
                     Version {index + 1} · {version.style.replaceAll("-", " ")}
                   </option>)}
                 </Select>
               </Field>
+              <form onSubmit={event => { event.preventDefault(); if (editDirections.trim()) void illustrate("edit"); }}>
+                <fieldset disabled={locked || !rights} className="space-y-3">
+                  <legend className="text-sm/6 font-semibold text-ink">Refine your map</legend>
+                  <Field id="edit-directions" label="What should change?">
+                    <Textarea id="edit-directions" rows={3} maxLength={800} value={editDirections}
+                      onChange={event => setEditDirections(event.target.value)} placeholder="Rename Westhaven to Greywatch." />
+                  </Field>
+                  <Button type="submit" disabled={!editDirections.trim() || outOfIllustrations}>Apply changes</Button>
+                </fieldset>
+              </form>
+              <Button variant="primary" className="w-full" onClick={() => choose("order")}>Next: Order a print</Button>
+              <p className="border-t border-line pt-4 text-xs/5 text-muted">{copy.draft.note}</p>
             </div>
-            <form onSubmit={event => { event.preventDefault(); if (editDirections.trim()) void illustrate("edit"); }}>
-              <fieldset disabled={locked || !rights} className="space-y-3">
-                <legend className="text-sm/6 font-semibold text-ink">Refine your map</legend>
-                <Field id="edit-directions" label="What should change?">
-                  <Textarea id="edit-directions" rows={3} maxLength={800} value={editDirections}
-                    onChange={event => setEditDirections(event.target.value)} placeholder="Rename Westhaven to Greywatch." />
-                </Field>
-                {illustrationsLeft}
-                <Button type="submit" disabled={!editDirections.trim() || outOfIllustrations}>Apply changes</Button>
-              </fieldset>
-            </form>
-            <p className="border-t border-line pt-4 text-xs/5 text-muted">{copy.draft.note}</p>
-          </div>
-        </Panel>}
+          </Panel>}
+          <Panel title={step(4, selected ? "Create a new version" : "Create")}><fieldset disabled={locked} className="min-w-0 space-y-5">
+            <legend className="sr-only">Create</legend>
+            <Checkbox id="rights" checked={rights} onChange={e => setRights(e.target.checked)} label={copy.rights} />
+            {illustrationsLeft}
+            <Button variant={selected ? "secondary" : "primary"} size="lg" className="w-full" disabled={!photo || !framed || !rights || !projectId || outOfIllustrations} onClick={() => void illustrate("sketch")}>
+              <SparklesIcon aria-hidden="true" className="-ml-0.5 size-5" /> {selected ? "Create another version" : "Create my map"}
+            </Button>
+            <p className="text-xs/5 text-muted">Illustrating sends your prepared sketch, title, subtitle and directions to OpenAI.</p>
+          </fieldset></Panel>
+        </div>
 
-        {selected && finished && !showOriginal && projectId && !job && <div id="studio-order" tabIndex={-1} className="scroll-mt-4 focus:outline-none">
-          <OrderPrint key={selected.id} projectId={projectId} versionId={selected.id}
+        <div id={studioPanelId("order")} tabIndex={-1} hidden={activeStep !== "order"} className="scroll-mt-4 focus:outline-none">
+          {selected && projectId && <OrderPrint key={selected.id} projectId={projectId} versionId={selected.id}
             imageUrl={assetUrl(selected.assetId)} labelsReviewed={selected.labelsReviewed}
-            onLabelsReviewed={value => void markReviewed(value)}/></div>}
+            onLabelsReviewed={value => void markReviewed(value)}/>}
+        </div>
       </aside>
 
       <section aria-label="Map preview" className="min-w-0 space-y-6 max-lg:order-first lg:col-start-1 lg:row-start-1 lg:sticky lg:top-4" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void upload(e.dataTransfer.files[0]); }}>
@@ -544,7 +557,7 @@ export function MapStudio() {
             <canvas ref={canvas} hidden aria-label="Prepared sketch"/>
             {selected && finished && !showOriginal && !job && !compare && <div className="w-full overflow-auto"><div className="mx-auto w-full" style={{width: `${zoom}%`}}><Image src={assetUrl(selected.assetId)} alt="Finished illustrated map" unoptimized width={1024} height={1536}
               onLoad={e => setArtRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} className={cx("h-auto rounded-md shadow-lg ring-1 ring-line mx-auto", zoom === 100 ? "max-h-[75vh] w-auto max-w-full" : "w-full max-w-none")} /></div></div>}
-            {selected && finished && !showOriginal && !job && <div className="flex flex-wrap justify-center gap-2"><Button onClick={() => { setZoom(100); setCompare(value => !value); }}>{compare ? "Finished map" : "Compare with sketch"}</Button><Button onClick={() => { setFinished(false); setFramed(true); setCompare(false); setZoom(100); }}>Create another version</Button><Button onClick={() => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); else void artwork.current?.requestFullscreen?.().catch(() => {}); }}>Fullscreen</Button>{!compare && <label className="flex items-center gap-2 text-sm">Zoom <input type="range" aria-label="Artwork zoom" min={100} max={250} value={zoom} onChange={e => setZoom(Number(e.target.value))}/></label>}</div>}
+            {selected && finished && !showOriginal && !job && <div className="flex flex-wrap justify-center gap-2"><Button onClick={() => { setZoom(100); setCompare(value => !value); }}>{compare ? "Finished map" : "Compare with sketch"}</Button><Button onClick={() => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); else void artwork.current?.requestFullscreen?.().catch(() => {}); }}>Fullscreen</Button>{!compare && <label className="flex items-center gap-2 text-sm">Zoom <input type="range" aria-label="Artwork zoom" min={100} max={250} value={zoom} onChange={e => setZoom(Number(e.target.value))}/></label>}</div>}
             {compare && selected && sourceUrl && finished && !showOriginal && !job && <div className="w-full space-y-3"><div className="relative overflow-hidden rounded-md"><Image src={assetUrl(selected.assetId)} alt="Finished map" unoptimized width={1024} height={1536} className="h-auto w-full" style={{aspectRatio: artRatio ?? "auto", objectFit: "contain"}}/><Image src={preparedPreview || sourceUrl} alt="Prepared sketch" unoptimized width={photo?.width || 1} height={photo?.height || 1} className="absolute inset-0 h-full w-full object-contain bg-well" style={{clipPath: `inset(0 ${100-comparison}% 0 0)`}}/><div aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-white" style={{left: `${comparison}%`}}/></div><label className="block text-sm text-muted">Current prepared sketch / finished map<input aria-label="Before and after comparison" className="block w-full" type="range" min={0} max={100} value={comparison} onChange={e => setComparison(Number(e.target.value))}/></label></div>}
             {restoring && <p role="status" className="py-16 text-sm text-muted">{copy.draft.restoring}</p>}
             {busy && <p role="status" className="text-sm text-muted">Preparing your map…</p>}

@@ -22,7 +22,7 @@ test("restores the draft after a reload without horizontal scrolling", async ({ 
 
   await page.reload();
   await expect(page.getByText(saved)).toBeVisible();
-  await expect(page.getByText("sketch.png")).toBeVisible();
+  await expect(page.getByLabel("Sketch to crop")).toBeVisible();
   await expect(page.getByLabel("Map style")).toHaveValue("nautical-parchment");
   await expect(page.getByLabel("Map title (optional)")).toHaveValue("The Reedwater Reach");
   await expect(page.getByLabel("Subtitle or dedication (optional)")).toHaveValue("Drawn for Ada");
@@ -138,7 +138,7 @@ test("a second tab stops saving after the first tab changes the draft", async ({
   await uploadSketch(page);
   const other = await context.newPage();
   await openStudio(other);
-  await expect(other.getByText("sketch.png")).toBeVisible();
+  await expect(other.getByLabel("Sketch to crop")).toBeVisible();
 
   await page.getByLabel("Map title (optional)").fill("From the first tab");
   await page.waitForTimeout(1200);
@@ -233,27 +233,39 @@ test("illustrations are generated at the largest size, and at the standard size 
   expect(fallback).toEqual([first.size, width > height ? "1536x1024" : "1024x1536"]);
 });
 
-test("the progress bar shows the current step and links back to steps already reached", async ({ page }) => {
+test("the step menu chooses which controls show, and opens each step once it is reached", async ({ page }) => {
   await openStudio(page);
-  const progress = page.getByRole("navigation", { name: "Creation progress" });
-  await expect(progress).toContainText("Step 1 of 4");
-  await expect(progress.getByRole("link")).toHaveCount(1);
-  await expect(progress.getByRole("link", { name: "Upload, current step" })).toHaveAttribute("aria-current", "step");
+  const steps = page.getByRole("navigation", { name: "Creation steps" });
+  const step = (name: string) => steps.getByRole("button", { name: new RegExp(`^${name},`) });
+  await expect(steps).toContainText("Step 1 of 5 · Upload");
+  await expect(step("Upload")).toHaveAttribute("aria-current", "step");
+  for (const name of ["Crop", "Style", "Create", "Order"]) await expect(step(name)).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Upload sketch" })).toBeVisible();
 
+  // Uploading moves on to Crop, which shows only the crop controls.
   await uploadSketch(page);
-  await expect(progress).toContainText("Step 2 of 4");
-  await expect(progress.getByRole("link", { name: "Upload, completed" })).toBeVisible();
-  await expect(progress.getByRole("link", { name: "Crop, current step" })).toHaveAttribute("aria-current", "step");
-  await expect(progress.getByText("Style, not started")).toBeVisible();
-  await expect(progress.getByRole("link", { name: /Style|Create/ })).toHaveCount(0);
+  await expect(steps).toContainText("Step 2 of 5 · Crop");
+  await expect(page.getByLabel("Crop orientation")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Replace sketch" })).toBeHidden();
+  await expect(step("Style")).toBeDisabled();
 
+  // Confirming the framing opens Style and Create.
   await page.getByRole("button", { name: "Confirm framing" }).click();
-  await expect(progress).toContainText("Step 3 of 4");
-  await progress.getByRole("link", { name: "Upload, completed" }).click();
-  await expect(page.locator("#studio-upload")).toBeFocused();
-  await expect(page.locator("#studio-upload")).toBeInViewport();
-  await progress.getByRole("link", { name: "Style, current step" }).click();
-  await expect(page.locator("#studio-style")).toBeFocused();
+  await expect(steps).toContainText("Step 3 of 5 · Style");
+  await expect(page.getByRole("group", { name: "Map style" })).toBeVisible();
+  await expect(page.getByLabel("Crop orientation")).toBeHidden();
+  await expect(step("Order")).toBeDisabled();
+  await page.getByRole("button", { name: "Next: Create" }).click();
+  await expect(steps).toContainText("Step 4 of 5 · Create");
+  await expect(page.getByRole("button", { name: "Create my map" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Map style" })).toBeHidden();
+
+  // Any reached step can be chosen again.
+  await step("Upload").click();
+  await expect(page.getByRole("button", { name: "Replace sketch" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create my map" })).toBeHidden();
+  await step("Style").click();
+  await expect(page.getByRole("group", { name: "Map style" })).toBeVisible();
 });
 
 test("New map starts a blank map after confirming, and the new map is restored after a reload", async ({ page }) => {
@@ -271,14 +283,14 @@ test("New map starts a blank map after confirming, and the new map is restored a
   page.once("dialog", dialog => void dialog.dismiss());
   await newMap.click();
   await expect(page).toHaveURL(/\/create$/);
-  await expect(page.getByText("sketch.png")).toBeVisible();
+  await expect(page.getByLabel("Sketch to crop")).toBeVisible();
 
   page.once("dialog", dialog => { expect(dialog.message()).toContain("This map is saved only to this browser"); void dialog.accept(); });
   await newMap.click();
   await expect(page).toHaveURL(/\/create\?new$/);
   await expect(page.getByRole("button", { name: "Upload sketch" })).toBeVisible();
   await expect(page.getByText("sketch.png")).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Creation progress" })).toContainText("Step 1 of 4");
+  await expect(page.getByRole("navigation", { name: "Creation steps" })).toContainText("Step 1 of 5");
   await expect(newMap).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("button", { name: "Upload sketch" })).toBeVisible();
@@ -287,5 +299,5 @@ test("New map starts a blank map after confirming, and the new map is restored a
   await uploadSketch(page);
   await expect(page).toHaveURL(/\/create$/);
   await page.reload();
-  await expect(page.getByText("sketch.png")).toBeVisible();
+  await expect(page.getByLabel("Sketch to crop")).toBeVisible();
 });
