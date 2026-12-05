@@ -52,14 +52,15 @@ export const shippingMethods = {
 export type ShippingMethod = keyof typeof shippingMethods;
 
 // Business days in transit after printing, by SKU and method, from Prodigi's US price sheet
-// (prodigi-madeinusa.csv, December 2026). Prodigi's API gives costs but no times. TODO(verify) with Prodigi.
+// (prodigi-madeinusa.csv, December 2026), except Standard: owner-specified 4–6 business days.
+// Prodigi's API gives costs but no times. TODO(verify) with Prodigi.
 export const transitDays: Record<string, Record<ShippingMethod, [number, number]>> = {
-  "GLOBAL-FAP-12X18": { Budget: [1, 5], Standard: [1, 3], Express: [1, 3] },
-  "GLOBAL-FAP-16X24": { Budget: [1, 5], Standard: [1, 3], Express: [1, 3] },
-  "GLOBAL-FAP-24X36": { Budget: [1, 3], Standard: [1, 3], Express: [1, 3] },
-  "GLOBAL-CAN-12X18": { Budget: [1, 3], Standard: [1, 5], Express: [1, 3] },
-  "GLOBAL-CAN-16X24": { Budget: [1, 3], Standard: [1, 5], Express: [1, 3] },
-  "GLOBAL-CAN-24X36": { Budget: [1, 3], Standard: [1, 5], Express: [1, 3] },
+  "GLOBAL-FAP-12X18": { Budget: [1, 5], Standard: [4, 6], Express: [1, 3] },
+  "GLOBAL-FAP-16X24": { Budget: [1, 5], Standard: [4, 6], Express: [1, 3] },
+  "GLOBAL-FAP-24X36": { Budget: [1, 3], Standard: [4, 6], Express: [1, 3] },
+  "GLOBAL-CAN-12X18": { Budget: [1, 3], Standard: [4, 6], Express: [1, 3] },
+  "GLOBAL-CAN-16X24": { Budget: [1, 3], Standard: [4, 6], Express: [1, 3] },
+  "GLOBAL-CAN-24X36": { Budget: [1, 3], Standard: [4, 6], Express: [1, 3] },
 };
 
 // All sizes share the 2:3 shape of the studio's portrait and landscape frames.
