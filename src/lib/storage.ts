@@ -680,9 +680,9 @@ export async function recentFeedbackCount(clientHash: string, since: Date) {
   return rows.length;
 }
 
-export async function storeFeedback(message: { name: string | null; email: string; orderReference: string | null; message: string; clientHash: string }) {
+export async function storeFeedback(message: { name: string | null; email: string; category: string | null; orderReference: string | null; message: string; clientHash: string }) {
   const rows = await rest<{ id: string }[]>("map_feedback", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({
-    name: message.name, email: message.email, order_reference: message.orderReference, message: message.message, client_hash: message.clientHash,
+    name: message.name, email: message.email, category: message.category, order_reference: message.orderReference, message: message.message, client_hash: message.clientHash,
   }) });
   return rows[0].id;
 }
