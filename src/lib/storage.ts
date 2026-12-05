@@ -489,22 +489,24 @@ export type AdminOrderSummary = Pick<FulfilmentOrder, "id" | "merchant_reference
 };
 
 const attentionStatuses = "on_hold,failed,cancelled";
-export async function adminOrders(filter: "attention" | "active" | "all", limit = 100) {
+// sort: by date placed, newest first (desc) or oldest first (asc).
+export type OrderSort = "asc" | "desc";
+export async function adminOrders(filter: "attention" | "active" | "all", sort: OrderSort = "desc", limit = 100) {
   const where = filter === "attention" ? `&or=(fulfilment_status.in.(${attentionStatuses}),disputed_at.not.is.null)`
     : filter === "active" ? "&status=eq.paid&fulfilment_status=in.(queued,submitted,in_production)" : "";
   return rest<AdminOrderSummary[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,total_cents,currency,`
     + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,stripe_session_id,`
     + `map_fulfilment_queue(attempts,last_error,next_attempt_at,done_at)&status=neq.pending_payment${where}`
-    + `&order=created_at.desc&limit=${limit}`);
+    + `&order=created_at.${sort}&limit=${limit}`);
 }
 
 // Orders whose number contains the search (any status, newest first). The search is already reduced to
 // the characters an order number can hold.
-export async function searchAdminOrders(search: string, limit = 50) {
+export async function searchAdminOrders(search: string, sort: OrderSort = "desc", limit = 50) {
   return rest<AdminOrderSummary[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,total_cents,currency,`
     + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,stripe_session_id,`
     + `map_fulfilment_queue(attempts,last_error,next_attempt_at,done_at)&merchant_reference=ilike.*${encodeURIComponent(search)}*`
-    + `&order=created_at.desc&limit=${limit}`);
+    + `&order=created_at.${sort}&limit=${limit}`);
 }
 
 // Deletes an order that is not a real sale (unpaid, or paid in Stripe test mode), with its queue entry,

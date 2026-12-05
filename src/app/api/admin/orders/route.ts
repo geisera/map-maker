@@ -11,14 +11,16 @@ export async function GET(request: Request) {
   try {
     await requireAdmin(request);
     const params = new URL(request.url).searchParams;
+    // ?sort=asc: oldest first; newest first otherwise.
+    const sort = params.get("sort") === "asc" ? "asc" : "desc";
     // ?search=: orders whose number contains it, in any state (unpaid ones too).
     if (params.has("search")) {
       const search = orderSearch(params.get("search") ?? "");
       if (!search) return Response.json({ error: "Order numbers look like MMA-1A2B3C4D5E6F. Search with all or part of one." }, { status: 400 });
-      return Response.json({ orders: rows(await searchAdminOrders(search)) }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ orders: rows(await searchAdminOrders(search, sort)) }, { headers: { "Cache-Control": "no-store" } });
     }
     const filter = params.get("filter");
-    const orders = await adminOrders(filter === "active" || filter === "all" ? filter : "attention");
+    const orders = await adminOrders(filter === "active" || filter === "all" ? filter : "attention", sort);
     return Response.json({ orders: rows(orders) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return adminFailure(error);
