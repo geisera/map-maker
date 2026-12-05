@@ -333,7 +333,7 @@ export function MapStudio() {
   };
   // A step link leaves the finished-map view if needed (its sections are hidden there), then scrolls to
   // the step's section and moves focus to it once it is on the page.
-  // The signed-in customer's email (their maps are saved to their account), or null; set by SaveToAccount.
+  // The email this map is saved to (signed in, or saved by email), or null; set by SaveToAccount.
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const jumpTo = useRef<string | null>(null);
   const scrollToPending = () => {
@@ -367,7 +367,7 @@ export function MapStudio() {
           <a href="/create?new" className={buttonClass("secondary", "md")} onClick={event => { if (!accountEmail && !window.confirm(copy.draft.newMapConfirm)) event.preventDefault(); }}>
             <PlusIcon aria-hidden="true" className="-ml-0.5 size-5" />{copy.draft.newMap}</a>
         </div>
-        <SaveToAccount onAccount={setAccountEmail} />
+        <SaveToAccount projectId={projectId} onSaved={setAccountEmail} />
       </div>}
     </div>
 

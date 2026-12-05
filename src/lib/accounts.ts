@@ -10,6 +10,10 @@ export const codeLifetimeMinutes = 10;
 export const maxCodesPerEmailPerHour = 5;
 export const maxCodesPerClientPerHour = 10;
 export const accountDraftRetentionDays = 365;
+// A map saved by email from the studio, without a code: this browser's maps (now and later) are saved to
+// the account named by this cookie, but the browser is not signed in to it (that still needs the code).
+export const saverCookie = "mm_saver";
+export const saverSeconds = 365 * 24 * 60 * 60;
 
 export function normalizeEmail(value: unknown) {
   if (typeof value !== "string") return null;
@@ -30,8 +34,40 @@ export function clientKey(request: Request, env: Record<string, string | undefin
   return createHmac("sha256", derivedSecret("sign-in-client", env)).update(address).digest("hex");
 }
 
-const sign = (customerId: string, expires: number, env: Record<string, string | undefined>) =>
-  createHmac("sha256", derivedSecret("account-session", env)).update(`${customerId}.${expires}`).digest("base64url");
+const sign = (customerId: string, expires: number, env: Record<string, string | undefined>, purpose = "account-session") =>
+  createHmac("sha256", derivedSecret(purpose, env)).update(`${customerId}.${expires}`).digest("base64url");
+
+export function saverToken(customerId: string, now = Date.now(), env: Record<string, string | undefined> = process.env) {
+  const expires = Math.floor(now / 1000) + saverSeconds;
+  return `${customerId}.${expires}.${sign(customerId, expires, env, "map-saver")}`;
+}
+
+export function readSaverToken(token: string | undefined, now = Date.now(), env: Record<string, string | undefined> = process.env) {
+  const [customerId, expiresText, signature] = token?.split(".") ?? [];
+  const expires = Number(expiresText);
+  if (!customerId || !/^[0-9a-f-]{36}$/.test(customerId) || !Number.isInteger(expires) || expires * 1000 <= now || !signature) return null;
+  const expected = Buffer.from(sign(customerId, expires, env, "map-saver"));
+  const given = Buffer.from(signature);
+  return expected.length === given.length && timingSafeEqual(expected, given) ? customerId : null;
+}
+
+// Sent when a map is saved by email from the studio: where it is saved, and a sign-in code for opening it now.
+export function mapSavedEmail(code: string, appUrl: string | undefined) {
+  const account = appUrl ? `${appUrl}/account` : "the Your maps page";
+  const subject = "Your map is saved to Worldbuilder Maps";
+  const text = [
+    "Your map is saved to this email address. We have made you a free account; there is no password.", "",
+    `To open your maps on any device, go to ${account} and enter this email address. We will email you a sign-in code.`, "",
+    `To sign in now, use this code: ${code}. It expires in ${codeLifetimeMinutes} minutes and can be used once.`, "",
+    "If you did not save a map, you can ignore this email.",
+  ].join("\n");
+  const link = appUrl ? `<a href="${appUrl}/account">${appUrl.replace(/^https?:\/\//, "")}/account</a>` : "the Your maps page";
+  const html = "<p>Your map is saved to this email address. We have made you a free account; there is no password.</p>"
+    + `<p>To open your maps on any device, go to ${link} and enter this email address. We will email you a sign-in code.</p>`
+    + `<p>To sign in now, use this code:</p><p style="font-size:28px;font-weight:600;letter-spacing:6px">${code}</p>`
+    + `<p>It expires in ${codeLifetimeMinutes} minutes and can be used once.</p><p>If you did not save a map, you can ignore this email.</p>`;
+  return { subject, text, html };
+}
 
 export function accountToken(customerId: string, now = Date.now(), env: Record<string, string | undefined> = process.env) {
   const expires = Math.floor(now / 1000) + accountSessionSeconds;
