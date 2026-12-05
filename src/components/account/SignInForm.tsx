@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { submitWhenComplete } from "./auto-submit";
 import { Alert, Button, Field, Input } from "@/components/ui";
 
 const json = (body: unknown) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -16,6 +17,7 @@ export function SignInForm({ intro, submitLabel = "Sign in", onSignedIn, idPrefi
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const tried = useRef<string | null>(null);
 
   async function sendCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -28,6 +30,7 @@ export function SignInForm({ intro, submitLabel = "Sign in", onSignedIn, idPrefi
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true); setError("");
     const code = String(new FormData(event.currentTarget).get("code") ?? "").replace(/\s/g, "");
     const response = await fetch("/api/account/session", json({ email, code })).catch(() => null);
@@ -52,7 +55,8 @@ export function SignInForm({ intro, submitLabel = "Sign in", onSignedIn, idPrefi
       <Button type="submit" variant="primary" disabled={busy}>{busy ? "Sending…" : "Email me a code"}</Button>
     </form> : <form onSubmit={signIn} className="space-y-5">
       <Field id={`${idPrefix}-code`} label="6-digit code">
-        <Input id={`${idPrefix}-code`} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required autoFocus />
+        <Input id={`${idPrefix}-code`} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required autoFocus
+          onChange={event => { if (!busy) submitWhenComplete(event, tried); }} />
       </Field>
       <div className="flex flex-wrap gap-3">
         <Button type="submit" variant="primary" disabled={busy}>{busy ? "Signing in…" : submitLabel}</Button>

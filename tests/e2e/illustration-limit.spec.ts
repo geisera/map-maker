@@ -75,8 +75,8 @@ test("the admin gives an account no daily limit; it applies only when the custom
   await page.goto("/account");
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
+  // All six digits sign in without pressing Sign in.
   await page.getByLabel("6-digit code").fill(await latestCode(page, email));
-  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
   const customer = sql(`select id from public.map_customers where email = '${email}'`);
   sql(`insert into public.map_illustration_usage (visitor, address) select 'account:${customer}', 'elsewhere' from generate_series(1, 4)`);
