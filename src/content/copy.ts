@@ -36,6 +36,12 @@ export const storefront = {
  study: "The Emberfall Isles, a fantasy island map illustrated on parchment with mountains, a river, a forest, a castle, a harbour and a sea serpent",
  studySketch: "The same map as a rough ballpoint sketch on lined notebook paper",
  how: "From sketch to map", steps: ["Upload a clear drawing of your world.", "Choose a style and describe the details you want.", "Illustrate your map, check the names, then download it or order a print."],
+  // The pictures above the three steps: one map's journey from notebook to finished print.
+  journey: [
+    { label: "Your sketch", alt: "A hand-drawn map of the Emberfall Isles on lined notebook paper." },
+    { label: "Illustrated", alt: "The same map of the Emberfall Isles, illustrated in full colour." },
+    { label: "In your hands", alt: "A woman at home holding the Emberfall Isles map as a framed poster." },
+  ],
  wall: {
   eyebrow: "From your notebook to your wall",
   title: "A world you made, hanging where you can see it.",
