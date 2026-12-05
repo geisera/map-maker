@@ -1,5 +1,8 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { derivedSecret } from "./order-link.ts";
+import { maxActiveMaps } from "../config/limits.ts";
+
+export { maxActiveMaps };
 
 // Customer accounts in the pattern of Shopify's customer accounts: no sign-up and no password. A customer
 // enters an email address, receives a six-digit code, and is signed in for 90 days with a signed cookie.
@@ -10,6 +13,8 @@ export const codeLifetimeMinutes = 10;
 export const maxCodesPerEmailPerHour = 5;
 export const maxCodesPerClientPerHour = 10;
 export const accountDraftRetentionDays = 365;
+export const mapLimitMessage = (email: string) =>
+  `You already have ${maxActiveMaps} maps saved to ${email}, the most you can keep at once. Delete one on Your maps to start another. Maps you've ordered a print of don't count.`;
 // A map saved by email from the studio, without a code: this browser's maps (now and later) are saved to
 // the account named by this cookie, but the browser is not signed in to it (that still needs the code).
 export const saverCookie = "mm_saver";
