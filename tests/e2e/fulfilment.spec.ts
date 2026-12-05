@@ -22,7 +22,7 @@ test("a paid order is printed from the approved proof, sent to Prodigi once, and
   // The order total stays pre-tax; Stripe Tax's amount is recorded beside it.
   expect([field(row.id, "total_cents"), field(row.id, "tax_cents")]).toEqual(["3479", "209"]);
   const event = JSON.parse(sql(`select detail from public.map_order_events where order_id = '${row.id}' and kind = 'print_file'`));
-  expect(event).toMatchObject({ width: 3600, height: 5400 });
+  expect(event).toMatchObject({ width: 5400, height: 3600 });
 
   const [sent] = await prodigiOrders(page);
   expect(sent.request).toMatchObject({

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { servicesUrl } from "./support/env.mjs";
-import { alerts, finishedMap, illustrate, openStudio, resetServices, sql, steer, uploadSketch } from "./support/helpers";
+import { alerts, finishedMap, illustrate, openStudio, resetServices, sql, steer, toOrder, uploadSketch } from "./support/helpers";
 
 // Ordering a print in test mode, against stand-ins for Prodigi's sandbox and Stripe test mode.
 // Stand-in costs: unit cost = short × long × 5 cents (+$10 canvas); Express shipping $19.99.
@@ -14,6 +14,7 @@ async function finishedDraft(page: Page) {
   await uploadSketch(page);
   await illustrate(page);
   await expect(finishedMap(page)).toBeVisible({ timeout: 20_000 });
+  await toOrder(page);
 }
 
 test("prices show while choosing, the proof is approved last, and checkout charges the stored quote", async ({ page }) => {
@@ -27,7 +28,7 @@ test("prices show while choosing, the proof is approved last, and checkout charg
   await order(page).getByRole("radio", { name: "Stretched canvas" }).check();
   await order(page).getByRole("radio", { name: "24 × 36 in" }).check();
   await order(page).getByLabel("Canvas edges").selectOption("Black");
-  await expect(order(page).getByLabel(/Print proof: 24 by 36 inches/)).toBeVisible();
+  await expect(order(page).getByLabel(/Print proof: 36 by 24 inches/)).toBeVisible();
   await order(page).getByRole("button", { name: "One more" }).click();
   await expect(order(page).getByLabel("Copies")).toHaveValue("2");
   await order(page).getByRole("radio", { name: "Express" }).check();
@@ -62,7 +63,7 @@ test("prices show while choosing, the proof is approved last, and checkout charg
   const proof = JSON.parse(sql("select row_to_json(p) from public.map_proofs p order by approved_at desc limit 1"));
   expect(proof.sku).toBe("GLOBAL-CAN-24X36");
   expect(proof.attributes).toEqual({ wrap: "Black" });
-  expect(proof.transform).toMatchObject({ orientation: "portrait", trimIn: { width: 24, height: 36 }, printAreaPx: { width: 7200, height: 10800 }, sizing: "fillPrintArea" });
+  expect(proof.transform).toMatchObject({ orientation: "landscape", trimIn: { width: 36, height: 24 }, printAreaPx: { width: 10800, height: 7200 }, sizing: "fillPrintArea" });
   expect(proof.output_sha256).toBe(sql(`select a.sha256 from public.map_versions v join public.map_assets a on a.id = v.asset_id where v.id = '${proof.version_id}'`));
 
   const stored = JSON.parse(sql("select row_to_json(o) from public.map_orders o order by created_at desc limit 1"));

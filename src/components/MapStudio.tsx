@@ -120,8 +120,10 @@ export function MapStudio() {
     setSelectedIndex(Math.max(0, draft.versions.length - 1));
     setFinished(draft.versions.length > 0);
     setFramed(draft.versions.length > 0);
-    // A restored map opens at its finished map, or else at cropping.
-    setActiveStep(draft.versions.length > 0 ? "create" : "crop");
+    // A restored map opens at its finished map, or else at cropping. Back from Stripe without paying
+    // (?checkout=cancelled) opens the order form, with its choices and the cancelled notice.
+    const backFromCheckout = new URLSearchParams(window.location.search).get("checkout") === "cancelled";
+    setActiveStep(draft.versions.length > 0 ? (backFromCheckout ? "order" : "create") : "crop");
     // An illustration that was still running when the page closed resumes here.
     const running = draft.runningGeneration;
     setJob(running ? { id: running.id, mode: running.mode, startedAt: Date.parse(running.startedAt) || Date.now(), cancelling: false } : null);
