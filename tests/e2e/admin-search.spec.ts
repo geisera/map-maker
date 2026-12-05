@@ -1,0 +1,59 @@
+import { expect, test, type Page } from "@playwright/test";
+import { resetServices, sql } from "./support/helpers";
+
+// Finding orders by order number in the admin.
+
+const ids = { a: "aaaaaaaa-0000-4000-8000-000000000001", b: "aaaaaaaa-0000-4000-8000-000000000002", c: "aaaaaaaa-0000-4000-8000-000000000003" };
+const order = (id: string, reference: string, status: string, name: string) =>
+  `('${id}', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), '${reference}', '${status}', 'USD', 4395, 'not_started', '{"name":"${name}","email":"${name.toLowerCase()}@example.com"}')`;
+
+async function signIn(page: Page) {
+  sql("delete from public.map_admin_logins");
+  await page.goto("/admin");
+  await page.getByLabel("Admin password").fill("e2e-admin-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+}
+
+test.beforeEach(async ({ page }) => {
+  await resetServices(page);
+  // Bare order rows (their quote, proof and map aren't needed to list them), so foreign keys are skipped.
+  sql(`set session_replication_role = replica; delete from public.map_orders where id in ('${ids.a}', '${ids.b}', '${ids.c}');
+    insert into public.map_orders (id, project_id, quote_id, proof_id, merchant_reference, status, currency, total_cents, fulfilment_status, customer) values
+    ${order(ids.a, "MMA-ABC123000001", "paid", "Ada")}, ${order(ids.b, "MMA-ABC123000002", "pending_payment", "Grace")}, ${order(ids.c, "MMA-FED987000003", "paid", "Mary")}`);
+});
+test.afterEach(() => {
+  sql(`set session_replication_role = replica; delete from public.map_orders where id in ('${ids.a}', '${ids.b}', '${ids.c}')`);
+  sql("delete from public.map_admin_logins");
+});
+
+test("the admin finds orders by all or part of the order number, and a full number opens the order", async ({ page }) => {
+  await signIn(page);
+  const search = page.getByRole("search").getByLabel("Order number");
+  const find = page.getByRole("search").getByRole("button", { name: "Find" });
+  const rows = page.getByRole("table").getByRole("row");
+
+  // Part of a number, in any case and without MMA-: every match, unpaid ones too.
+  await search.fill("abc123");
+  await find.click();
+  await expect(page.getByText("Orders matching ABC123")).toBeVisible();
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByRole("link", { name: "MMA-ABC123000001" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /MMA-ABC123000002/ })).toContainText("Not paid");
+  await expect(page.getByRole("link", { name: "MMA-FED987000003" })).toHaveCount(0);
+
+  await search.fill("mma-0000ff");
+  await find.click();
+  await expect(page.getByText("No order number contains 0000FF.")).toBeVisible();
+  await search.fill("not an order");
+  await find.click();
+  await expect(page.locator("main [role=alert]")).toContainText("Order numbers look like MMA-");
+
+  await page.getByRole("button", { name: "Show all orders" }).click();
+  await expect(page.getByRole("navigation", { name: "Show" })).toBeVisible();
+
+  // A complete number goes straight to the order.
+  await search.fill("mma-fed987000003");
+  await find.click();
+  await page.waitForURL(`**/admin/orders/${ids.c}`);
+});

@@ -498,6 +498,15 @@ export async function adminOrders(filter: "attention" | "active" | "all", limit 
     + `&order=created_at.desc&limit=${limit}`);
 }
 
+// Orders whose number contains the search (any status, newest first). The search is already reduced to
+// the characters an order number can hold.
+export async function searchAdminOrders(search: string, limit = 50) {
+  return rest<AdminOrderSummary[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,total_cents,currency,`
+    + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,`
+    + `map_fulfilment_queue(attempts,last_error,next_attempt_at,done_at)&merchant_reference=ilike.*${encodeURIComponent(search)}*`
+    + `&order=created_at.desc&limit=${limit}`);
+}
+
 export async function orderEvents(orderId: string) {
   return rest<OrderEvent[]>(`map_order_events?order_id=${eq(orderId)}&select=id,kind,detail,created_at&order=created_at.asc`);
 }
