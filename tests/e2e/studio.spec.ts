@@ -321,13 +321,17 @@ test("New map starts a blank map after confirming, and the new map is restored a
   await prompt.getByRole("button", { name: "Close" }).click();
   await expect(prompt).toHaveCount(0);
 
-  page.once("dialog", dialog => void dialog.dismiss());
-  await newMap.click();
+  // New map checks the map limit with the server before it asks, so each click waits for its own
+  // confirmation; a handler registered in advance could catch the previous click's dialog instead.
+  const [declined] = await Promise.all([page.waitForEvent("dialog"), newMap.click()]);
+  expect(declined.message()).toContain("This map is saved only to this browser");
+  await declined.dismiss();
   await expect(page).toHaveURL(/\/create$/);
   await expect(page.getByLabel("Sketch to crop")).toBeVisible();
 
-  page.once("dialog", dialog => { expect(dialog.message()).toContain("This map is saved only to this browser"); void dialog.accept(); });
-  await newMap.click();
+  const [accepted] = await Promise.all([page.waitForEvent("dialog"), newMap.click()]);
+  expect(accepted.message()).toContain("This map is saved only to this browser");
+  await accepted.accept();
   await expect(page).toHaveURL(/\/create\?new$/);
   await expect(page.getByRole("button", { name: "Upload sketch" })).toBeVisible();
   await expect(page.getByText("sketch.png")).toHaveCount(0);
