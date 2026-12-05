@@ -252,20 +252,27 @@ test("the step menu chooses which controls show, and opens each step once it is 
   // Confirming the framing opens Style and Create.
   await page.getByRole("button", { name: "Confirm framing" }).click();
   await expect(steps).toContainText("Step 3 of 5 · Style");
-  await expect(page.getByRole("group", { name: "Map style" })).toBeVisible();
+  await expect(page.getByLabel("Map style")).toBeVisible();
   await expect(page.getByLabel("Crop orientation")).toBeHidden();
+  // One example picture, which follows the style chosen in the dropdown.
+  const example = page.getByRole("img", { name: /example:/ });
+  await expect(example).toHaveCount(1);
+  await expect(example).toHaveAccessibleName(/^Loremaster’s Ink example/);
+  await page.getByLabel("Map style").selectOption("nautical-parchment");
+  await expect(example).toHaveAccessibleName(/^Nautical Parchment example/);
+  await expect(example).toHaveAttribute("src", /nautical-parchment/);
   await expect(step("Order")).toBeDisabled();
   await page.getByRole("button", { name: "Next: Create" }).click();
   await expect(steps).toContainText("Step 4 of 5 · Create");
   await expect(page.getByRole("button", { name: "Create my map" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Map style" })).toBeHidden();
+  await expect(page.getByLabel("Map style")).toBeHidden();
 
   // Any reached step can be chosen again.
   await step("Upload").click();
   await expect(page.getByRole("button", { name: "Replace sketch" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create my map" })).toBeHidden();
   await step("Style").click();
-  await expect(page.getByRole("group", { name: "Map style" })).toBeVisible();
+  await expect(page.getByLabel("Map style")).toBeVisible();
 });
 
 test("New map starts a blank map after confirming, and the new map is restored after a reload", async ({ page }) => {

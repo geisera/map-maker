@@ -29,6 +29,12 @@ const pollMs = 2500;
 
 const snapshot = (style: MapStyle, settings: DraftSettings) => JSON.stringify({ style, settings });
 
+const mapStyles = [
+  ["loremaster-ink", "Loremaster’s Ink", "Traditional ink on aged parchment"],
+  ["nautical-parchment", "Nautical Parchment", "Antique maritime chart"],
+  ["vibrant-watercolor", "Vibrant Watercolor", "Luminous painted terrain"],
+] as const satisfies readonly (readonly [MapStyle, string, string])[];
+
 export function MapStudio() {
   const [rights, setRights] = useState(false);
   const [photo, setPhoto] = useState<ImageBitmap | null>(null);
@@ -460,17 +466,21 @@ export function MapStudio() {
         <div id={studioPanelId("style")} tabIndex={-1} hidden={activeStep !== "style"} className="scroll-mt-4 focus:outline-none">
           <Panel title={step(3, "Artistic style")}><fieldset disabled={locked} className="min-w-0 space-y-5">
             <legend className="sr-only">Style</legend>
-            <div role="group" aria-label="Map style" className="grid gap-3">
-              {([
-                ["loremaster-ink", "Loremaster’s Ink", "Traditional ink on aged parchment"],
-                ["nautical-parchment", "Nautical Parchment", "Antique maritime chart"],
-                ["vibrant-watercolor", "Vibrant Watercolor", "Luminous painted terrain"],
-              ] as const).map(([id, label, description]) => <button key={id} type="button" aria-pressed={style === id} onClick={() => setStyle(id)}
-                className={cx("overflow-hidden rounded-lg border text-left bg-surface", style === id ? "border-primary ring-2 ring-primary" : "border-line hover:border-primary")}>
-                <Image src={`/showcase/${id}.webp`} alt="" width={1200} height={800} className="aspect-[3/2] w-full object-cover" />
-                <span className="block p-3"><span className="block font-semibold">{label}{style === id ? " · Selected" : ""}</span><span className="block text-sm text-muted">{description}</span></span>
-              </button>)}
-            </div>
+            {/* One preview of the chosen style, picked from a dropdown. */}
+            <Field id="map-style" label="Map style">
+              <Select id="map-style" value={style} onChange={e => setStyle(e.target.value as MapStyle)}>
+                {mapStyles.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </Select>
+            </Field>
+            {(() => {
+              const [id, label, description] = mapStyles.find(([key]) => key === style) ?? mapStyles[0];
+              return <figure className="overflow-hidden rounded-lg border border-line bg-surface">
+                <Image key={id} src={`/showcase/${id}.webp`} alt={`${label} example: ${description.toLowerCase()}`} width={1200} height={800}
+                  className="aspect-[3/2] w-full object-cover" />
+                <figcaption className="p-3"><span className="block font-semibold text-ink">{label}</span>
+                  <span className="block text-sm text-muted">{description}</span></figcaption>
+              </figure>;
+            })()}
             <details className="border-t border-line pt-4"><summary className="cursor-pointer font-medium text-ink">Personalize your map</summary><div className="mt-4 space-y-4">
             <Field id="map-title" label="Map title (optional)">
               <Input id="map-title" value={personalization.title} maxLength={personalizationLimits.title}
