@@ -17,6 +17,8 @@ export async function resetServices(page: Page) {
   await steer(page);
   // Every test runs from the same address, so the daily illustration limits start empty each time.
   sql("delete from public.map_illustration_usage");
+  // Sign-in codes are limited per address too.
+  sql("delete from public.map_sign_in_codes");
 }
 
 export async function openStudio(page: Page) {
