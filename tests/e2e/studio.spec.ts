@@ -243,7 +243,7 @@ test("the progress bar shows the current step and links back to steps already re
   await uploadSketch(page);
   await expect(progress).toContainText("Step 2 of 4");
   await expect(progress.getByRole("link", { name: "Upload, completed" })).toBeVisible();
-  await expect(progress.getByRole("link", { name: "Frame, current step" })).toHaveAttribute("aria-current", "step");
+  await expect(progress.getByRole("link", { name: "Crop, current step" })).toHaveAttribute("aria-current", "step");
   await expect(progress.getByText("Style, not started")).toBeVisible();
   await expect(progress.getByRole("link", { name: /Style|Create/ })).toHaveCount(0);
 

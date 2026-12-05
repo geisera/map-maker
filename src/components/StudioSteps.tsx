@@ -6,7 +6,7 @@ import { cx } from "@/components/ui";
 export type StudioStep = { label: string; target: string };
 export const studioSteps: StudioStep[] = [
   { label: "Upload", target: "studio-upload" },
-  { label: "Frame", target: "studio-frame" },
+  { label: "Crop", target: "studio-frame" },
   { label: "Style", target: "studio-style" },
   { label: "Create", target: "studio-create" },
 ];
