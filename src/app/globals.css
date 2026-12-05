@@ -116,3 +116,12 @@
   .desk-quill { display: none; }
   .desk-ship { transform: translate(150px, 140px); }
 }
+
+/* Landing-page bands: the lighter surface fades in from the page colour and back out again,
+   instead of a ruled edge. band-fade-in only fades in (for a band that runs into the footer). */
+@utility band-fade {
+  background-image: linear-gradient(to bottom, var(--color-paper), var(--color-surface) 6rem, var(--color-surface) calc(100% - 6rem), var(--color-paper));
+}
+@utility band-fade-in {
+  background-image: linear-gradient(to bottom, var(--color-paper), var(--color-surface) 6rem);
+}

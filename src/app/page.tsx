@@ -37,7 +37,7 @@ export default function Home() {
       <MapStudy />
     </section>
 
-    <section aria-labelledby="styles" className="border-y border-line bg-surface">
+    <section aria-labelledby="styles" className="band-fade">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
         <h2 id="styles" className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{c.styles}</h2>
         <div className="mt-10"><StyleGallery /></div>
@@ -65,7 +65,7 @@ export default function Home() {
     </section>
 
     {/* On the wall (template: 03-two-column split with image): the finished print, in a customer's home */}
-    <section aria-labelledby="wall" className="border-y border-line bg-surface">
+    <section aria-labelledby="wall" className="band-fade">
       <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-2 lg:gap-16 lg:px-8">
         <figure className="mx-auto w-full max-w-md lg:max-w-none">
           <Image src={wallPhoto} alt={c.wall.photo} placeholder="blur" sizes="(min-width: 1024px) 40vw, (min-width: 640px) 28rem, 100vw"
@@ -92,7 +92,7 @@ export default function Home() {
     </section>
 
     {/* Call to action (template: simple centered CTA), on a light band so its button matches the others exactly */}
-    <section className="border-t border-line bg-surface">
+    <section className="band-fade-in">
       <div className="mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 py-14 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
         <h2 className="font-serif text-3xl font-semibold tracking-tight text-ink">{c.title}</h2>
         <IllustrateButton />
