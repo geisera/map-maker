@@ -289,13 +289,15 @@ export function MapStudio() {
   // Today's illustrations (each illustration or edit uses one). Checked again whenever a job ends,
   // since a failed one is handed back.
   const [allowance, setAllowance] = useState<IllustrationAllowance | null>(null);
-  const outOfIllustrations = allowance !== null && allowance.remaining <= 0;
+  // Bumped when the map is saved to an account, whose allowance may differ from this browser's.
+  const [allowanceCheck, setAllowanceCheck] = useState(0);
+  const outOfIllustrations = allowance !== null && allowance.remaining !== null && allowance.remaining <= 0;
   useEffect(() => {
     if (job) return;
     let current = true;
     void illustrationAllowance().then(next => { if (current) setAllowance(next); });
     return () => { current = false; };
-  }, [job]);
+  }, [job, allowanceCheck]);
 
   async function illustrate(mode: "sketch" | "edit") {
     if (busy || job || !rights || !projectId || outOfIllustrations) return;
@@ -307,7 +309,7 @@ export function MapStudio() {
         ? await requestIllustration({ projectId, style, directions, personalization, rights, mode, image: await encodeJpeg(sheet) })
         : await requestIllustration({ projectId, style: selected.style, directions: editDirections, rights, mode, versionId: selected.id });
       setJob({ id: started.id, mode, startedAt: Date.now(), cancelling: false });
-      setAllowance(current => current && { ...current, used: current.used + 1, remaining: Math.max(0, current.remaining - 1) });
+      setAllowance(current => current && { ...current, used: current.used + 1, remaining: current.remaining === null ? null : Math.max(0, current.remaining - 1) });
     } catch (err) {
       const limited = (err as { body?: { code?: string; limit?: IllustrationAllowance } }).body;
       if (limited?.code === "illustration_limit" && limited.limit) { setAllowance(limited.limit); return; }
@@ -404,7 +406,7 @@ export function MapStudio() {
           <a href="/create?new" className={buttonClass("secondary", "md")} onClick={event => { event.preventDefault(); void startNewMap(); }}>
             <PlusIcon aria-hidden="true" className="-ml-0.5 size-5" />{copy.draft.newMap}</a>
         </div>
-        <SaveToAccount projectId={projectId} onSaved={setAccountEmail} />
+        <SaveToAccount projectId={projectId} onSaved={email => { setAccountEmail(email); setAllowanceCheck(check => check + 1); }} />
       </div>}
     </div>
 
@@ -567,6 +569,7 @@ function IllustrationsLeft({ allowance, resetTime, canOrder, onOrder }: {
   allowance: IllustrationAllowance; resetTime: string; canOrder: boolean; onOrder: () => void;
 }) {
   const { remaining, limit } = allowance;
+  if (remaining === null || limit === null) return <p className="text-sm text-muted">No daily illustration limit on this account.</p>;
   if (remaining > 1) return <p className="text-sm text-muted">{remaining} of {limit} illustrations left today. Each new illustration or change uses one.</p>;
   const order = canOrder
     ? <button type="button" onClick={onOrder} className="font-medium text-accent underline underline-offset-2">Order a print</button>

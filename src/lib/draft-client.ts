@@ -45,7 +45,8 @@ export async function mapAllowance(): Promise<{ allowed: boolean; error?: string
 }
 
 // Today's illustrations for this visitor (see illustrationsPerVisitorPerDay), or null if unknown.
-export type IllustrationAllowance = { used: number; limit: number; remaining: number; resetsAt: string };
+// limit and remaining are null for an account with no limit (set in the admin).
+export type IllustrationAllowance = { used: number; limit: number | null; remaining: number | null; unlimited?: boolean; resetsAt: string };
 export async function illustrationAllowance(): Promise<IllustrationAllowance | null> {
   try { return await send<IllustrationAllowance>("/api/illustrations/allowance"); }
   catch { return null; }

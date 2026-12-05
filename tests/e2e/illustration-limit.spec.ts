@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { servicesUrl } from "./support/env.mjs";
 import { finishedMap, openStudio, resetServices, sql, steer, uploadSketch } from "./support/helpers";
 
 // Daily illustration limits: four a visitor, eight an address, from midnight Eastern.
@@ -49,4 +50,71 @@ test("a visitor gets four illustrations a day; a failed one is handed back, and 
   await expect(page.locator("#studio-order")).toBeFocused();
   expect(sql("select count(*) from public.map_illustration_usage where released_at is null")).toBe("4");
   expect(sql("select count(*) from public.map_illustration_usage where released_at is not null")).toBe("1");
+});
+
+async function latestCode(page: Page, email: string) {
+  let code = "";
+  await expect.poll(async () => {
+    const emails = await (await page.request.get(`${servicesUrl}/__resend/emails`)).json() as { to: string[]; subject: string }[];
+    code = emails.filter(item => item.to[0] === email && item.subject.startsWith("Your Worldbuilder Maps sign-in code")).at(-1)?.subject.slice(-6) ?? "";
+    return code;
+  }).toMatch(/^\d{6}$/);
+  return code;
+}
+
+test("the admin gives an account no daily limit; it applies only when the customer is signed in", async ({ page, browser }) => {
+  const email = `tester-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
+  // The customer signs in, so the account exists.
+  await page.goto("/account");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await page.getByLabel("6-digit code").fill(await latestCode(page, email));
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  const customer = sql(`select id from public.map_customers where email = '${email}'`);
+  sql(`insert into public.map_illustration_usage (visitor, address) select 'account:${customer}', 'elsewhere' from generate_series(1, 4)`);
+
+  // The operator finds the account and lifts the limit.
+  const admin = await browser.newContext();
+  const operator = await admin.newPage();
+  sql("delete from public.map_admin_logins");
+  await operator.goto("/admin");
+  await operator.getByLabel("Admin password").fill("e2e-admin-password");
+  await operator.getByRole("button", { name: "Sign in" }).click();
+  await operator.getByRole("link", { name: "Customers" }).click();
+  await operator.getByLabel("Customer email").fill(email);
+  await operator.getByRole("button", { name: "Find account" }).click();
+  await expect(operator.getByText("Usual (4 a day)")).toBeVisible();
+  await expect(operator.getByRole("definition").filter({ hasText: /^4$/ }).first()).toBeVisible();
+  await operator.getByLabel("No daily limit").check();
+  await operator.getByRole("button", { name: "Save allowance" }).click();
+  await expect(operator.getByRole("status").filter({ hasText: `Saved: ${email} now has no limit.` })).toBeVisible();
+  await expect(operator.getByRole("region", { name: "Accounts with an allowance" }).getByText(email)).toBeVisible();
+  expect((await operator.request.patch(`/api/admin/customers/${customer}`, { data: { perDay: -1, unlimited: false },
+    headers: { origin: new URL(operator.url()).origin } })).status()).toBe(400);
+  await admin.close();
+
+  // Signed in, the studio shows no limit and illustrates past four.
+  await openStudio(page);
+  await uploadSketch(page);
+  await page.getByRole("button", { name: "Confirm framing" }).click();
+  await page.getByRole("checkbox", { name: "I own or have the rights" }).check();
+  await expect(page.getByText("No daily illustration limit on this account.")).toBeVisible();
+  await page.getByRole("button", { name: "Create my map" }).click();
+  await expect(finishedMap(page)).toBeVisible();
+
+  // A browser that only saved a map with that address gets the usual limit.
+  const other = await browser.newContext();
+  const visitor = await other.newPage();
+  await steer(visitor, { imageDelayMs: 50 });
+  await openStudio(visitor);
+  await uploadSketch(visitor);
+  await visitor.getByRole("button", { name: "Save your map" }).click();
+  await visitor.getByRole("dialog", { name: "Save your map" }).getByLabel("Email address").fill(email);
+  await visitor.getByRole("button", { name: "Save map" }).click();
+  await expect(visitor.getByText(`Saved to ${email}.`)).toBeVisible();
+  await visitor.getByRole("button", { name: "Confirm framing" }).click();
+  await expect(visitor.getByText("No daily illustration limit on this account.")).toHaveCount(0);
+  await expect(visitor.getByRole("status").filter({ hasText: "You've used today's illustrations" })).toBeVisible();
+  await other.close();
 });
