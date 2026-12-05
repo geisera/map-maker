@@ -75,3 +75,23 @@ test("the admin finds orders by all or part of the order number, and a full numb
   await page.waitForTimeout(1500);
   expect(new URL(page.url()).pathname).toBe("/admin");
 });
+
+test("the admin tool bar is on every admin page and marks the one shown", async ({ page }) => {
+  await signIn(page);
+  const toolbar = page.getByRole("navigation", { name: "Admin" });
+  for (const [path, current] of [["/admin", "Orders"], ["/admin/inbox", "Inbox"], ["/admin/customers", "Customers"],
+    ["/admin/catalogue", "Print catalogue"], [`/admin/orders/${ids.a}`, "Orders"], [`/admin/orders/${ids.a}/print`, "Orders"]] as const) {
+    await page.goto(path);
+    await expect(toolbar).toBeVisible();
+    for (const name of ["Orders", "Inbox", "Customers", "Print catalogue", "Sample packing slip"])
+      await expect(toolbar.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
+    await expect(toolbar.getByRole("link", { name: new RegExp(`^${current}`) })).toHaveAttribute("aria-current", "page");
+    await expect(toolbar.locator("[aria-current=page]")).toHaveCount(1);
+  }
+  await expect(toolbar.getByRole("link", { name: "Sample packing slip" })).toHaveAttribute("target", "_blank");
+  await toolbar.getByRole("link", { name: "Customers" }).click();
+  await expect(page.getByRole("heading", { name: "Customers" })).toBeVisible();
+  await toolbar.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Admin password")).toBeVisible();
+  await expect(toolbar).toHaveCount(0);
+});

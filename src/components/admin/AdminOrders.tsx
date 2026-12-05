@@ -6,7 +6,6 @@ import { useEffect, useState, type FormEvent } from "react";
 import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { Alert, Badge, Button, Input, Segmented } from "@/components/ui";
 import { exactReference, orderSearch } from "@/lib/order-search";
-import { signOut } from "./AdminGate";
 import { money, statusLabels, statusTone, when } from "./format";
 
 type Filter = "attention" | "active" | "all";
@@ -17,13 +16,6 @@ type Row = {
 };
 
 export function AdminOrders() {
-  // Unread conversations in the inbox, for the header link. Quietly absent if the inbox is not set up.
-  const [unread, setUnread] = useState<number | null>(null);
-  const [unreadMore, setUnreadMore] = useState(false);
-  useEffect(() => {
-    fetch("/api/admin/inbox?unread", { cache: "no-store" }).then(response => response.ok ? response.json() : null)
-      .then(body => { if (body) { setUnread(body.count); setUnreadMore(body.more); } }).catch(() => undefined);
-  }, []);
 
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>("attention");
@@ -69,14 +61,6 @@ export function AdminOrders() {
   return <section aria-labelledby="admin-orders">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <h1 id="admin-orders" className="font-serif text-3xl font-semibold tracking-tight text-ink">Orders</h1>
-      <div className="flex items-center gap-4">
-        <Link href="/admin/inbox" className="inline-flex items-center gap-1.5 text-sm font-medium text-accent underline underline-offset-2">Inbox
-          {unread !== null && unread > 0 && <Badge tone="warn"><span className="sr-only">Unread: </span>{unread}{unreadMore ? "+" : ""}</Badge>}</Link>
-        <Link href="/admin/customers" className="text-sm font-medium text-accent underline underline-offset-2">Customers</Link>
-        <Link href="/admin/catalogue" className="text-sm font-medium text-accent underline underline-offset-2">Print catalogue</Link>
-        <a href="/api/admin/packing-slip" target="_blank" rel="noopener" className="text-sm font-medium text-accent underline underline-offset-2">Sample packing slip</a>
-        <Button variant="secondary" onClick={signOut}>Sign out</Button>
-      </div>
     </div>
     <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
       {search === null ? <Segmented label="Show" value={filter} onChange={value => { setOrders(null); setFilter(value); }} options={[

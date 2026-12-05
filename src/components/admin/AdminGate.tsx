@@ -2,8 +2,9 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Alert, Button, Field, Input } from "@/components/ui";
+import { AdminToolbar } from "./AdminToolbar";
 
-// Shows the sign-in form until the operator has an admin session, then the admin page.
+// Shows the sign-in form until the operator has an admin session, then the admin tool bar and the page.
 export function AdminGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<"checking" | "signedOut" | "signedIn">("checking");
   const [error, setError] = useState("");
@@ -30,7 +31,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
   }
 
   if (state === "checking") return <p role="status" className="text-muted">Checking your session…</p>;
-  if (state === "signedIn") return <>{children}</>;
+  if (state === "signedIn") return <><AdminToolbar />{children}</>;
   return <section aria-labelledby="admin-sign-in" className="mx-auto max-w-sm">
     <h1 id="admin-sign-in" className="font-serif text-3xl font-semibold tracking-tight text-ink">Orders admin</h1>
     <form onSubmit={signIn} className="mt-8 space-y-6">
