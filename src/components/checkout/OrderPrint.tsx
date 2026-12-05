@@ -68,8 +68,10 @@ function rememberZip(zip: string) {
   try { window.localStorage.setItem(zipKey, zip); } catch { /* storage unavailable */ }
 }
 
-export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
-  projectId: string; versionId: string; imageUrl: string; labelsReviewed: boolean;
+// labelsReviewed: the customer has checked this version's place names against their sketch, which the
+// "I checked the place names" box at the top of this section records (onLabelsReviewed). Ordering opens after it.
+export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onLabelsReviewed }: {
+  projectId: string; versionId: string; imageUrl: string; labelsReviewed: boolean; onLabelsReviewed: (value: boolean) => void;
 }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [list, setList] = useState<ListPrice[] | null>(null);
@@ -238,7 +240,10 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed }: {
     </div>
     <div className="px-4 py-5 sm:px-5">
       {notice && <Alert role="status" className="mb-5">{notice}</Alert>}
-      {!labelsReviewed ? <p className="text-sm text-muted">{checkoutCopy.reviewFirst}</p> : <div className="grid gap-8 @min-[48rem]:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] @min-[64rem]:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <Checkbox id="labels-reviewed" checked={labelsReviewed} onChange={event => onLabelsReviewed(event.target.checked)} className="mb-5"
+        label="I checked the place names against my sketch."
+        description={labelsReviewed ? "Small or crowded lettering can change during illustration." : `Small or crowded lettering can change during illustration. ${checkoutCopy.reviewFirst}`} />
+      {labelsReviewed && <div className="grid gap-8 @min-[48rem]:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] @min-[64rem]:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <fieldset disabled={busy} className="min-w-0 space-y-6">
           <legend className="sr-only">{checkoutCopy.heading}</legend>
 

@@ -68,7 +68,7 @@ export const progressCopy = {
 export const checkoutCopy = {
   heading: "Order a print",
   testMode: "Test mode: no real payment is taken and no print is made.",
-  reviewFirst: "Check the place names against your sketch before ordering a print.",
+  reviewFirst: "Ordering opens once you've checked them.",
   product: "Format",
   size: "Size",
   proofTitle: "Print proof",

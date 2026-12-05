@@ -500,8 +500,6 @@ export function MapStudio() {
                   </option>)}
                 </Select>
               </Field>
-              <Checkbox id="labels-reviewed" checked={selected.labelsReviewed} onChange={e => void markReviewed(e.target.checked)}
-                label="I checked the place names against my sketch." description="Small or crowded lettering can change during illustration." />
             </div>
             <form onSubmit={event => { event.preventDefault(); if (editDirections.trim()) void illustrate("edit"); }}>
               <fieldset disabled={locked || !rights} className="space-y-3">
@@ -520,7 +518,8 @@ export function MapStudio() {
 
         {selected && finished && !showOriginal && projectId && !job && <div id="studio-order" tabIndex={-1} className="scroll-mt-4 focus:outline-none">
           <OrderPrint key={selected.id} projectId={projectId} versionId={selected.id}
-            imageUrl={assetUrl(selected.assetId)} labelsReviewed={selected.labelsReviewed}/></div>}
+            imageUrl={assetUrl(selected.assetId)} labelsReviewed={selected.labelsReviewed}
+            onLabelsReviewed={value => void markReviewed(value)}/></div>}
       </aside>
 
       <section aria-label="Map preview" className="min-w-0 space-y-6 max-lg:order-first lg:col-start-1 lg:row-start-1 lg:sticky lg:top-4" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void upload(e.dataTransfer.files[0]); }}>

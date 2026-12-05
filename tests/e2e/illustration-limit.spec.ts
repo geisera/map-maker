@@ -22,6 +22,13 @@ test("a visitor gets four illustrations a day; a failed one is handed back, and 
   await page.getByRole("button", { name: "Create my map" }).click();
   await expect(finishedMap(page)).toBeVisible();
   await expect(page.getByText("3 of 4 illustrations left today.")).toBeVisible();
+  // The place-names check is part of ordering a print, and opens the order form.
+  const order = page.getByRole("region", { name: "Order a print" });
+  await expect(order.getByText("Ordering opens once you've checked them.")).toBeVisible();
+  await expect(order.getByRole("group", { name: "Format" })).toHaveCount(0);
+  await order.getByRole("checkbox", { name: "I checked the place names" }).check();
+  await expect(order.getByText("Ordering opens once you've checked them.")).toHaveCount(0);
+  await expect(order.getByRole("group", { name: "Format" })).toBeVisible();
   for (const [i, left] of [[2, "2 of 4 illustrations left today."], [3, "1 illustration left today."], [4, null]] as const) {
     await page.getByLabel("What should change?").fill(`Rename the bay, take ${i}.`);
     await page.getByRole("button", { name: "Apply changes" }).click();

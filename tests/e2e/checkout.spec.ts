@@ -21,7 +21,7 @@ test("prices show while choosing, the proof is approved last, and checkout charg
   await expect(order(page).getByText("Test mode: no real payment is taken")).toBeVisible();
   // Starting prices show before anything is chosen: posters $10.80 + $15, canvas $20.80 + $15 at 12 × 18.
   await expect(order(page).getByTestId("starting-prices")).toHaveText("Posters from $25.80 · Canvas from $35.80");
-  await expect(order(page).getByText("Check the place names against your sketch before ordering a print.")).toBeVisible();
+  await expect(order(page).getByText("Ordering opens once you've checked them.")).toBeVisible();
   await page.getByRole("checkbox", { name: "I checked the place names" }).check();
 
   await order(page).getByRole("radio", { name: "Stretched canvas" }).check();
