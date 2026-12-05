@@ -40,23 +40,28 @@ export function AdminOrders() {
       .then(async response => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error);
-        if (!current) return;
-        const found = body.orders as Row[];
-        const exact = search === null ? null : exactReference(search);
-        const match = exact ? found.find(order => order.merchant_reference === exact) : undefined;
-        if (match) { router.push(`/admin/orders/${match.id}`); return; }
-        setOrders(found); setError("");
+        if (current) { setOrders(body.orders); setError(""); }
       })
       .catch(err => current && setError(err instanceof Error ? err.message : "Orders could not be loaded."));
     return () => { current = false; };
-  }, [filter, search, router]);
+  }, [filter, search]);
 
   // The search as it is matched (capitals, without MMA-).
   const shown = search === null ? "" : orderSearch(search) ?? search;
 
-  function find(event: FormEvent<HTMLFormElement>) {
+  // A complete order number opens that order straight from the search, without changing this page, so Back
+  // returns to the list as it was. Anything else lists the matches here.
+  async function find(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = query.trim();
+    const exact = exactReference(value);
+    if (exact) {
+      setError("");
+      const response = await fetch(`/api/admin/orders?search=${encodeURIComponent(value)}`, { cache: "no-store" }).catch(() => null);
+      const body = response?.ok ? await response.json() as { orders: Row[] } : null;
+      const match = body?.orders.find(order => order.merchant_reference === exact);
+      if (match) { setQuery(""); router.push(`/admin/orders/${match.id}`); return; }
+    }
     setOrders(null); setError("");
     setSearch(value || null);
   }

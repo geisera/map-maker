@@ -56,4 +56,22 @@ test("the admin finds orders by all or part of the order number, and a full numb
   await search.fill("mma-fed987000003");
   await find.click();
   await page.waitForURL(`**/admin/orders/${ids.c}`);
+  // Back returns to the orders list and stays there.
+  await page.goBack();
+  await page.waitForURL(/\/admin$/);
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(new URL(page.url()).pathname).toBe("/admin");
+  await expect(page.getByRole("navigation", { name: "Show" })).toBeVisible();
+
+  // Also after a partial search: Back from an order returns to the matches.
+  await search.fill("abc123");
+  await find.click();
+  await expect(rows).toHaveCount(3);
+  await page.getByRole("link", { name: "MMA-ABC123000001" }).click();
+  await page.waitForURL(`**/admin/orders/${ids.a}`);
+  await page.goBack();
+  await page.waitForURL(/\/admin$/);
+  await page.waitForTimeout(1500);
+  expect(new URL(page.url()).pathname).toBe("/admin");
 });
