@@ -40,6 +40,7 @@ export function MapStudio() {
   const [compare, setCompare] = useState(false);
   const [comparison, setComparison] = useState(50);
   const [preparedPreview, setPreparedPreview] = useState("");
+  const [artRatio, setArtRatio] = useState<number | null>(null);
   const [zoom, setZoom] = useState(100);
   const artwork = useRef<HTMLDivElement>(null);
   const width = photo ? (turns % 2 ? photo.height : photo.width) : 2;
@@ -132,7 +133,7 @@ export function MapStudio() {
             setSelectedIndex(next.findIndex(item => item.id === version.id));
             return next;
           });
-          setEditDirections(""); setShowOriginal(false); setFinished(true); setCompare(false);
+          setEditDirections(""); setShowOriginal(false); setFinished(true); setCompare(false); setZoom(100); setArtRatio(null);
         } else if (state.status === "cancelled") {
           setNotice(copy.draft.cancelled);
         } else {
@@ -347,7 +348,7 @@ export function MapStudio() {
         <input hidden ref={picker} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
         <input hidden ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
 
-        <Panel title={step(1, "Your sketch")} description="PNG, JPG or WebP · up to 12 MB">
+        <div className={finished && selected ? "hidden" : ""}><Panel title={step(1, "Your sketch")} description="PNG, JPG or WebP · up to 12 MB">
           <div className="grid gap-3">
             <Button variant={photo ? "secondary" : "primary"} onClick={() => picker.current?.click()}>
               <ArrowUpTrayIcon aria-hidden="true" className="-ml-0.5 size-5" />{photo ? "Replace sketch" : "Upload sketch"}
@@ -371,7 +372,7 @@ export function MapStudio() {
             <p className="text-sm text-muted">Everything inside the frame will become part of your finished map.</p>
             <Button variant={framed ? "secondary" : "primary"} className="w-full" onClick={() => { setFramed(true); setFinished(false); setShowOriginal(false); }}>{framed ? "Framing confirmed" : "Confirm framing"}</Button>
           </div>}
-        </Panel>
+        </Panel></div>
 
         {photo && framed && (!finished || !selected) && <><Panel title={step(3, "Artistic style")}>
           <div className="space-y-5">
@@ -418,7 +419,7 @@ export function MapStudio() {
           <div className="grid gap-6">
             <div className="space-y-5">
               <Field id="version" label="Illustration version">
-                <Select id="version" disabled={locked} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); }}>
+                <Select id="version" disabled={locked} value={selectedIndex} onChange={e => { setSelectedIndex(Number(e.target.value)); setEditDirections(""); setZoom(100); setArtRatio(null); }}>
                   {versions.map((version, index) => <option key={version.id} value={index}>
                     Version {index + 1} · {version.style.replaceAll("-", " ")}
                   </option>)}
@@ -444,7 +445,7 @@ export function MapStudio() {
           imageUrl={assetUrl(selected.assetId)} labelsReviewed={selected.labelsReviewed}/>}
       </aside>
 
-      <section aria-label="Map preview" className="min-w-0 space-y-6 max-lg:order-first lg:col-start-1 lg:row-start-1" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void upload(e.dataTransfer.files[0]); }}>
+      <section aria-label="Map preview" className="min-w-0 space-y-6 max-lg:order-first lg:col-start-1 lg:row-start-1 lg:sticky lg:top-4" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void upload(e.dataTransfer.files[0]); }}>
         <div ref={artwork} className="rounded-xl bg-well p-4 ring-1 ring-line sm:p-6 fullscreen:overflow-auto">
           {photo && <div className="mb-4 flex justify-center">
             <Segmented label="Compare images" value={view} onChange={showView} options={[
@@ -465,9 +466,9 @@ export function MapStudio() {
             {photo && !finished && !showOriginal && <PortraitCropper ratio={ratio} photo={photo} turns={turns} width={width} height={height} crop={crop} disabled={locked} onChange={next => { setCrop(next); setFramed(false); }}/>}
             <canvas ref={canvas} hidden aria-label="Prepared sketch"/>
             {selected && finished && !showOriginal && !job && !compare && <div className="w-full overflow-auto"><div className="mx-auto w-full" style={{width: `${zoom}%`}}><Image src={assetUrl(selected.assetId)} alt="Finished illustrated map" unoptimized width={1024} height={1536}
-              className="h-auto max-h-[75vh] w-auto max-w-full rounded-md shadow-lg ring-1 ring-line mx-auto" /></div></div>}
+              onLoad={e => setArtRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} className={cx("h-auto rounded-md shadow-lg ring-1 ring-line mx-auto", zoom === 100 ? "max-h-[75vh] w-auto max-w-full" : "w-full max-w-none")} /></div></div>}
             {selected && finished && !showOriginal && !job && <div className="flex flex-wrap justify-center gap-2"><Button onClick={() => { setZoom(100); setCompare(value => !value); }}>{compare ? "Finished map" : "Compare with sketch"}</Button><Button onClick={() => { setFinished(false); setFramed(true); setCompare(false); setZoom(100); }}>Create another version</Button><Button onClick={() => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); else void artwork.current?.requestFullscreen?.().catch(() => {}); }}>Fullscreen</Button>{!compare && <label className="flex items-center gap-2 text-sm">Zoom <input type="range" aria-label="Artwork zoom" min={100} max={250} value={zoom} onChange={e => setZoom(Number(e.target.value))}/></label>}</div>}
-            {compare && selected && sourceUrl && finished && !showOriginal && !job && <div className="w-full space-y-3"><div className="relative overflow-hidden rounded-md"><Image src={assetUrl(selected.assetId)} alt="Finished map" unoptimized width={1024} height={1536} className="h-auto w-full" style={{aspectRatio: "auto", objectFit: "contain"}}/><Image src={preparedPreview || sourceUrl} alt="Prepared sketch" unoptimized width={photo?.width || 1} height={photo?.height || 1} className="absolute inset-0 h-full w-full object-contain bg-well" style={{clipPath: `inset(0 ${100-comparison}% 0 0)`}}/><div aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-white" style={{left: `${comparison}%`}}/></div><label className="block text-sm text-muted">Current prepared sketch / finished map<input aria-label="Before and after comparison" className="block w-full" type="range" min={0} max={100} value={comparison} onChange={e => setComparison(Number(e.target.value))}/></label></div>}
+            {compare && selected && sourceUrl && finished && !showOriginal && !job && <div className="w-full space-y-3"><div className="relative overflow-hidden rounded-md"><Image src={assetUrl(selected.assetId)} alt="Finished map" unoptimized width={1024} height={1536} className="h-auto w-full" style={{aspectRatio: artRatio ?? "auto", objectFit: "contain"}}/><Image src={preparedPreview || sourceUrl} alt="Prepared sketch" unoptimized width={photo?.width || 1} height={photo?.height || 1} className="absolute inset-0 h-full w-full object-contain bg-well" style={{clipPath: `inset(0 ${100-comparison}% 0 0)`}}/><div aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-white" style={{left: `${comparison}%`}}/></div><label className="block text-sm text-muted">Current prepared sketch / finished map<input aria-label="Before and after comparison" className="block w-full" type="range" min={0} max={100} value={comparison} onChange={e => setComparison(Number(e.target.value))}/></label></div>}
             {restoring && <p role="status" className="py-16 text-sm text-muted">{copy.draft.restoring}</p>}
             {busy && <p role="status" className="text-sm text-muted">Preparing your map…</p>}
             {job && <IllustrationProgress mode={job.mode} startedAt={job.startedAt} cancelling={job.cancelling} onCancel={() => void cancel()} />}
