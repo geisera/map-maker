@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { copy } from "@/content/copy";
 import { SaveToAccount } from "@/components/account/SaveToAccount";
 import Image from "next/image";
-import { ArrowDownTrayIcon, ArrowPathIcon, ArrowUpTrayIcon, CameraIcon, PhotoIcon, SparklesIcon } from "@heroicons/react/20/solid";
+import { ArrowDownTrayIcon, ArrowPathIcon, ArrowUpTrayIcon, CameraIcon, PhotoIcon, PlusIcon, SparklesIcon } from "@heroicons/react/20/solid";
 import { Alert, Button, Checkbox, Field, Input, Panel, Segmented, Select, Textarea, buttonClass, cx } from "@/components/ui";
 import type { MapStyle } from "@/types/map";
 import { personalizationLimits, type Draft, type DraftSettings, type DraftVersion, type Personalization } from "@/lib/draft";
@@ -153,6 +153,8 @@ export function MapStudio() {
     let cancelled = false;
     (async () => {
       try {
+        // /create?new starts a blank map: the last draft is not restored (it stays saved).
+        if (new URLSearchParams(window.location.search).has("new")) return;
         const draft = await fetchDraft();
         if (!draft || cancelled) return;
         const blob = await fetchSource(draft);
@@ -260,6 +262,8 @@ export function MapStudio() {
       revision.current = draft.revision;
       lastSaved.current = snapshot(style, initial);
       setProjectId(draft.id);
+      // The new map is now this browser's latest draft, so a reload should restore it.
+      if (new URLSearchParams(window.location.search).has("new")) window.history.replaceState(window.history.state, "", "/create");
       setSaveState("saved");
     } catch {
       // The persistent notice below explains that this sketch is unsaved.
@@ -355,8 +359,14 @@ export function MapStudio() {
         <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{finished && selected ? "Your world, brought to life." : "Bring your world to life."}</h1>
         <p className="mt-2 text-sm text-muted">Transform your hand-drawn map into a beautifully illustrated fantasy world, worthy of the stories it holds.</p>
       </div>
-      {projectId && <p role="status" className={cx("text-sm", saveState === "failed" ? "text-danger" : "text-muted")}>{saveText}</p>}
-      {projectId && <SaveToAccount />}
+      {projectId && <div className="flex flex-col items-start gap-2 sm:items-end">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p role="status" className={cx("text-sm", saveState === "failed" ? "text-danger" : "text-muted")}>{saveText}</p>
+          <a href="/create?new" className={buttonClass("secondary", "md")} onClick={event => { if (!window.confirm(copy.draft.newMapConfirm)) event.preventDefault(); }}>
+            <PlusIcon aria-hidden="true" className="-ml-0.5 size-5" />{copy.draft.newMap}</a>
+        </div>
+        <SaveToAccount />
+      </div>}
     </div>
 
     <StudioSteps current={currentStep} complete={Boolean(selected)} onGo={goToStep} />
