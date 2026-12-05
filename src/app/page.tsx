@@ -1,4 +1,7 @@
 import { ArrowUpTrayIcon, CheckBadgeIcon, SwatchIcon } from "@heroicons/react/24/outline";
+import { CheckIcon } from "@heroicons/react/20/solid";
+import Image from "next/image";
+import wallPhoto from "../../public/showcase/customer-emberfall-poster.webp";
 import { MapStudy } from "@/components/MapStudy";
 import { StyleGallery } from "@/components/StyleGallery";
 import { Faq } from "@/components/site/Faq";
@@ -48,7 +51,29 @@ export default function Home() {
       <div className="mt-10"><StyleGallery /></div>
     </section>
 
-    <section aria-labelledby="faq" className="mx-auto w-full max-w-4xl px-4 pb-16 sm:px-6 sm:pb-20 lg:px-8">
+    {/* On the wall (template: 03-two-column split with image): the finished print, in a customer's home */}
+    <section aria-labelledby="wall" className="border-y border-line bg-surface">
+      <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-2 lg:gap-16 lg:px-8">
+        <figure className="mx-auto w-full max-w-md lg:max-w-none">
+          <Image src={wallPhoto} alt={c.wall.photo} placeholder="blur" sizes="(min-width: 1024px) 40vw, (min-width: 640px) 28rem, 100vw"
+            className="aspect-[4/5] w-full rounded-2xl object-cover shadow-lg ring-1 ring-line" />
+          <figcaption className="mt-3 text-xs text-muted">{c.wall.note}</figcaption>
+        </figure>
+        <div>
+          <p className="text-sm font-semibold tracking-wide text-accent uppercase">{c.wall.eyebrow}</p>
+          <h2 id="wall" className="mt-3 font-serif text-3xl font-semibold tracking-tight text-pretty text-ink sm:text-4xl">{c.wall.title}</h2>
+          <p className="mt-6 text-lg/8 text-pretty text-muted">{c.wall.body}</p>
+          <ul className="mt-8 space-y-3">
+            {c.wall.points.map(point => <li key={point} className="flex gap-3 text-base/7 text-ink">
+              <CheckIcon aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary" />{point}
+            </li>)}
+          </ul>
+          <div className="mt-10"><ButtonLink href="/create" variant="primary" size="lg">{c.wall.cta}</ButtonLink></div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="faq" className="mx-auto w-full max-w-4xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
       <h2 id="faq" className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{c.faqTitle}</h2>
       <div className="mt-10"><Faq items={c.faq} /></div>
     </section>
