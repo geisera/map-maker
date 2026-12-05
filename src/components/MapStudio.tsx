@@ -70,6 +70,7 @@ export function MapStudio() {
   const selected = versions[selectedIndex];
   const [finished, setFinished] = useState(false);
   const [activeStep, setActiveStep] = useState<StudioStepKey>("upload");
+  const [styleDone, setStyleDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(true);
   const [error, setError] = useState("");
@@ -269,7 +270,7 @@ export function MapStudio() {
     setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setLandscape(bitmap.width > bitmap.height); setTurns(0);
     setPersonalization(initial.personalization);
     setEditDirections("");
-    setFramed(false); setCompare(false); setActiveStep("crop");
+    setFramed(false); setCompare(false); setActiveStep("crop"); setStyleDone(false);
     setVersions([]); setSelectedIndex(0); setFinished(false);
     try {
       const draft = await createDraft(await prepareSource(bitmap), file.name, style, initial);
@@ -356,7 +357,9 @@ export function MapStudio() {
 
   const locked = busy || restoring || job !== null;
   // The step chosen in the menu decides which controls the sidebar shows (see StudioSteps).
-  const progress = !photo ? 1 : !framed ? 2 : versions.length ? 5 : !rights ? 3 : 4;
+  // A step is checked once it is done: Upload with a sketch, Crop with the framing confirmed, Style when
+  // they move on from it (Next: Create), Create once there is an illustration.
+  const progress = !photo ? 1 : !framed ? 2 : versions.length ? 5 : !styleDone ? 3 : 4;
   const reachable = (key: StudioStepKey) => key === "upload" || (key === "crop" && Boolean(photo))
     || ((key === "style" || key === "create") && Boolean(photo) && framed) || (key === "order" && versions.length > 0);
 
@@ -494,7 +497,7 @@ export function MapStudio() {
               <Textarea id="map-directions" rows={3} maxLength={800} value={directions} onChange={e => setDirections(e.target.value)} placeholder="Preserve the original layout and add ornate borders." />
             </Field>
             <div className="flex flex-wrap gap-2">{["Preserve my original layout", "Add decorative borders", "Preserve handwritten place names", "Add a decorative compass"].map(preset => <button key={preset} type="button" className="rounded-full border border-line px-3 py-2 text-xs hover:border-primary" onClick={() => setDirections(value => value.includes(preset) ? value : [value, preset].filter(Boolean).join(". ").slice(0, 800))}>{preset}</button>)}</div></div></details>
-            <Button variant="primary" className="w-full" onClick={() => choose("create")}>Next: Create</Button>
+            <Button variant="primary" className="w-full" onClick={() => { setStyleDone(true); choose("create"); }}>Next: Create</Button>
           </fieldset></Panel>
         </div>
 
