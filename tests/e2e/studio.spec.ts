@@ -232,3 +232,26 @@ test("illustrations are generated at the largest size, and at the standard size 
   const fallback = (await sizes()).map(item => item.size);
   expect(fallback).toEqual([first.size, width > height ? "1536x1024" : "1024x1536"]);
 });
+
+test("the progress bar shows the current step and links back to steps already reached", async ({ page }) => {
+  await openStudio(page);
+  const progress = page.getByRole("navigation", { name: "Creation progress" });
+  await expect(progress).toContainText("Step 1 of 4");
+  await expect(progress.getByRole("link")).toHaveCount(1);
+  await expect(progress.getByRole("link", { name: "Upload, current step" })).toHaveAttribute("aria-current", "step");
+
+  await uploadSketch(page);
+  await expect(progress).toContainText("Step 2 of 4");
+  await expect(progress.getByRole("link", { name: "Upload, completed" })).toBeVisible();
+  await expect(progress.getByRole("link", { name: "Frame, current step" })).toHaveAttribute("aria-current", "step");
+  await expect(progress.getByText("Style, not started")).toBeVisible();
+  await expect(progress.getByRole("link", { name: /Style|Create/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Confirm framing" }).click();
+  await expect(progress).toContainText("Step 3 of 4");
+  await progress.getByRole("link", { name: "Upload, completed" }).click();
+  await expect(page.locator("#studio-upload")).toBeFocused();
+  await expect(page.locator("#studio-upload")).toBeInViewport();
+  await progress.getByRole("link", { name: "Style, current step" }).click();
+  await expect(page.locator("#studio-style")).toBeFocused();
+});

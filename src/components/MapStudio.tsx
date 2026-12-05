@@ -17,6 +17,7 @@ import { centeredFrame, frameRatios, fullFrame as uncropped } from "@/lib/framin
 import { PortraitCropper } from "./PortraitCropper";
 import { OrderPrint } from "@/components/checkout/OrderPrint";
 import { IllustrationProgress } from "@/components/IllustrationProgress";
+import { StudioSteps, type StudioStep } from "@/components/StudioSteps";
 
 
 type SaveState = "" | "saving" | "saved" | "failed" | "conflict";
@@ -326,6 +327,23 @@ export function MapStudio() {
     setShowOriginal(next === "original");
     if (next !== "original") setFinished(next === "finished");
   };
+  // A step link leaves the finished-map view if needed (its sections are hidden there), then scrolls to
+  // the step's section and moves focus to it once it is on the page.
+  const jumpTo = useRef<string | null>(null);
+  const scrollToPending = () => {
+    const element = jumpTo.current ? document.getElementById(jumpTo.current) : null;
+    if (!element) return;
+    jumpTo.current = null;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    element.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+    element.focus({ preventScroll: true });
+  };
+  const goToStep = (target: StudioStep) => {
+    jumpTo.current = target.target;
+    if (finished && selected) showView("prepared");
+    else scrollToPending();
+  };
+  useEffect(() => { if (jumpTo.current) scrollToPending(); });
   const saveText = saveState === "saving" ? copy.draft.saving : saveState === "saved" ? copy.draft.saved : saveState === "failed" ? copy.draft.saveFailed : "";
   const step = (n: number, label: string) => <span className="flex items-center gap-2">
     <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-on-primary">{n}</span>{label}
@@ -341,14 +359,14 @@ export function MapStudio() {
       {projectId && <SaveToAccount />}
     </div>
 
-    <ol aria-label="Creation progress" className="mt-6 grid grid-cols-4 gap-2 border-y border-line py-3">{["Upload", "Frame", "Style", "Create"].map((label, i) => <li key={label} aria-current={currentStep === i + 1 ? "step" : undefined} className={cx("text-sm font-medium sm:text-base", currentStep === i + 1 ? "text-primary" : "text-muted")}><span className="mr-1 tabular-nums">0{i + 1}</span>{label}</li>)}</ol>
+    <StudioSteps current={currentStep} complete={Boolean(selected)} onGo={goToStep} />
     <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(18rem,3fr)]">
       <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1"><fieldset disabled={locked} className="min-w-0 space-y-4 disabled:opacity-90">
         <legend className="sr-only">Sketch and style</legend>
         <input hidden ref={picker} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
         <input hidden ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
 
-        <div className={finished && selected ? "hidden" : ""}><Panel title={step(1, "Your sketch")} description="PNG, JPG or WebP · up to 12 MB">
+        <div id="studio-upload" tabIndex={-1} className={cx("scroll-mt-4 focus:outline-none", finished && selected && "hidden")}><Panel title={step(1, "Your sketch")} description="PNG, JPG or WebP · up to 12 MB">
           <div className="grid gap-3">
             <Button variant={photo ? "secondary" : "primary"} onClick={() => picker.current?.click()}>
               <ArrowUpTrayIcon aria-hidden="true" className="-ml-0.5 size-5" />{photo ? "Replace sketch" : "Upload sketch"}
@@ -357,7 +375,7 @@ export function MapStudio() {
             {!photo && <Button onClick={() => void sampleSketch()}>Try an example sketch</Button>}
           </div>
           {name && <p className="mt-3 flex items-center gap-2 text-sm text-muted"><PhotoIcon aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{name}</span></p>}
-          {photo && <div className="mt-5 space-y-4 border-t border-line pt-5">
+          {photo && <div id="studio-frame" tabIndex={-1} className="mt-5 scroll-mt-4 space-y-4 border-t border-line pt-5 focus:outline-none">
             <Field id="crop-orientation" label="Crop orientation">
               <Select id="crop-orientation" value={landscape ? "landscape" : "portrait"} onChange={e => {
                 setFramed(false); setLandscape(e.target.value === "landscape"); setCrop(uncropped); setShowOriginal(false); setFinished(false);
@@ -374,7 +392,7 @@ export function MapStudio() {
           </div>}
         </Panel></div>
 
-        {photo && framed && (!finished || !selected) && <><Panel title={step(3, "Artistic style")}>
+        {photo && framed && (!finished || !selected) && <><div id="studio-style" tabIndex={-1} className="scroll-mt-4 focus:outline-none"><Panel title={step(3, "Artistic style")}>
           <div className="space-y-5">
             <div role="group" aria-label="Map style" className="grid gap-3">
               {([
@@ -401,9 +419,9 @@ export function MapStudio() {
             </Field>
             <div className="flex flex-wrap gap-2">{["Preserve my original layout", "Add decorative borders", "Preserve handwritten place names", "Add a decorative compass"].map(preset => <button key={preset} type="button" className="rounded-full border border-line px-3 py-2 text-xs hover:border-primary" onClick={() => setDirections(value => value.includes(preset) ? value : [value, preset].filter(Boolean).join(". ").slice(0, 800))}>{preset}</button>)}</div></div></details>
           </div>
-        </Panel>
+        </Panel></div>
 
-        <Panel title={step(4, "Create")}>
+        <div id="studio-create" tabIndex={-1} className="scroll-mt-4 focus:outline-none"><Panel title={step(4, "Create")}>
           <div className="space-y-5">
             <Checkbox id="rights" checked={rights} onChange={e => setRights(e.target.checked)} label={copy.rights} />
             <Button variant="primary" size="lg" className="w-full" disabled={!photo || !framed || !rights || !projectId} onClick={() => void illustrate("sketch")}>
@@ -411,7 +429,7 @@ export function MapStudio() {
             </Button>
             <p className="text-xs/5 text-muted">Illustrating sends your prepared sketch, title, subtitle and directions to OpenAI.</p>
           </div>
-        </Panel></>}
+        </Panel></div></>}
       </fieldset>
         {selected && finished && !showOriginal && !job && <Panel title={selected.personalization.title || "Your finished map"}>
           <div className="grid gap-5">
