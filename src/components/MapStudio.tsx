@@ -36,6 +36,9 @@ export function MapStudio() {
   const [customCrop, setCrop] = useState(uncropped);
   const [sourceUrl, setSourceUrl] = useState("");
   const [showOriginal, setShowOriginal] = useState(false);
+  const [framed, setFramed] = useState(false);
+  const [compare, setCompare] = useState(false);
+  const [comparison, setComparison] = useState(50);
   const width = photo ? (turns % 2 ? photo.height : photo.width) : 2;
   const height = photo ? (turns % 2 ? photo.width : photo.height) : 3;
   const crop = useMemo(() => {
@@ -101,6 +104,7 @@ export function MapStudio() {
     setVersions(draft.versions);
     setSelectedIndex(Math.max(0, draft.versions.length - 1));
     setFinished(draft.versions.length > 0);
+    setFramed(draft.versions.length > 0);
     // An illustration that was still running when the page closed resumes here.
     const running = draft.runningGeneration;
     setJob(running ? { id: running.id, mode: running.mode, startedAt: Date.parse(running.startedAt) || Date.now(), cancelling: false } : null);
@@ -125,7 +129,7 @@ export function MapStudio() {
             setSelectedIndex(next.findIndex(item => item.id === version.id));
             return next;
           });
-          setEditDirections(""); setShowOriginal(false); setFinished(true);
+          setEditDirections(""); setShowOriginal(false); setFinished(true); setCompare(false);
         } else if (state.status === "cancelled") {
           setNotice(copy.draft.cancelled);
         } else {
@@ -228,6 +232,7 @@ export function MapStudio() {
 
   async function upload(file?: File) {
     if (!file || busy || restoring || job) return;
+    if (photo && !window.confirm("Replace this sketch and start a new draft?")) return;
     setError(""); setNotice("");
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 12 * 1024 * 1024) {
       setError("Choose a PNG, JPG or WebP file up to 12 MB."); return;
@@ -236,12 +241,13 @@ export function MapStudio() {
     let bitmap: ImageBitmap;
     try { bitmap = await createImageBitmap(file); }
     catch { setError("Could not open that image."); setBusy(false); return; }
-    const initial: DraftSettings = { turns: 0, framing: "portrait-crop", crop: uncropped, directions, personalization: { title: "", subtitle: "" } };
+    const initial: DraftSettings = { turns: 0, framing: bitmap.width > bitmap.height ? "landscape-crop" : "portrait-crop", crop: uncropped, directions, personalization: { title: "", subtitle: "" } };
     setProjectId(""); setSaveState(""); conflicted.current = false; pending.current = null;
     setSourceUrl(URL.createObjectURL(file)); setShowOriginal(false);
-    setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setLandscape(false); setTurns(0);
+    setRights(false); setPhoto(bitmap); setName(file.name); setCrop(uncropped); setLandscape(bitmap.width > bitmap.height); setTurns(0);
     setPersonalization(initial.personalization);
     setEditDirections("");
+    setFramed(false); setCompare(false);
     setVersions([]); setSelectedIndex(0); setFinished(false);
     try {
       const draft = await createDraft(await prepareSource(bitmap), file.name, style, initial);
@@ -299,8 +305,10 @@ export function MapStudio() {
   }
 
   const locked = busy || restoring || job !== null;
+  const currentStep = !photo ? 1 : !framed ? 2 : !rights ? 3 : 4;
   const view = showOriginal ? "original" : finished && selected ? "finished" : "prepared";
   const showView = (next: "original" | "prepared" | "finished") => {
+    setCompare(false);
     setShowOriginal(next === "original");
     if (next !== "original") setFinished(next === "finished");
   };
@@ -312,15 +320,16 @@ export function MapStudio() {
   return <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">Illustrate your map</h1>
-        <p className="mt-2 text-sm text-muted">Upload a sketch, frame it, choose a style, then illustrate.</p>
+        <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{finished && selected ? "Your world, brought to life." : "Bring your world to life."}</h1>
+        <p className="mt-2 text-sm text-muted">Transform your hand-drawn map into a beautifully illustrated fantasy world, worthy of the stories it holds.</p>
       </div>
       {projectId && <p role="status" className={cx("text-sm", saveState === "failed" ? "text-danger" : "text-muted")}>{saveText}</p>}
       {projectId && <SaveToAccount />}
     </div>
 
-    <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-      <fieldset disabled={locked} className="min-w-0 space-y-6 disabled:opacity-90">
+    <ol aria-label="Creation progress" className="mt-6 grid grid-cols-4 gap-2 border-y border-line py-3">{["Upload", "Frame", "Style", "Create"].map((label, i) => <li key={label} aria-current={currentStep === i + 1 ? "step" : undefined} className={cx("text-sm font-medium sm:text-base", currentStep === i + 1 ? "text-primary" : "text-muted")}><span className="mr-1 tabular-nums">0{i + 1}</span>{label}</li>)}</ol>
+    <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(18rem,3fr)]">
+      <fieldset disabled={locked} className="min-w-0 space-y-4 disabled:opacity-90 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-4">
         <legend className="sr-only">Sketch and style</legend>
         <input hidden ref={picker} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
         <input hidden ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
@@ -336,25 +345,28 @@ export function MapStudio() {
           {photo && <div className="mt-5 space-y-4 border-t border-line pt-5">
             <Field id="crop-orientation" label="Crop orientation">
               <Select id="crop-orientation" value={landscape ? "landscape" : "portrait"} onChange={e => {
-                setLandscape(e.target.value === "landscape"); setCrop(uncropped); setShowOriginal(false); setFinished(false);
+                setFramed(false); setLandscape(e.target.value === "landscape"); setCrop(uncropped); setShowOriginal(false); setFinished(false);
               }}><option value="portrait">Portrait (2:3)</option><option value="landscape">Landscape (3:2)</option></Select>
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Button onClick={() => { setTurns((turns + 1) % 4); setLandscape(!landscape);
+              <Button onClick={() => { setFramed(false); setTurns((turns + 1) % 4); setLandscape(!landscape);
                 setCrop({ left: crop.bottom, top: crop.left, right: crop.top, bottom: crop.right }); setShowOriginal(false); setFinished(false); }}>
                 <ArrowPathIcon aria-hidden="true" className="-ml-0.5 size-5" /> Rotate 90°</Button>
-              <Button variant="soft" onClick={() => { setCrop(uncropped); setShowOriginal(false); setFinished(false); }}>Reset crop</Button>
+              <Button variant="soft" onClick={() => { setFramed(false); setCrop(uncropped); setShowOriginal(false); setFinished(false); }}>Reset crop</Button>
             </div>
+            <p className="text-sm text-muted">Everything inside the frame will become part of your finished map.</p>
+            <Button variant={framed ? "secondary" : "primary"} className="w-full" onClick={() => { setFramed(true); setFinished(false); setShowOriginal(false); }}>{framed ? "Framing confirmed" : "Confirm framing"}</Button>
           </div>}
         </Panel>
 
-        <Panel title={step(2, "Style and details")}>
+        {photo && framed && (!finished || !selected) && <><Panel title={step(3, "Artistic style")}>
           <div className="space-y-5">
             <Field id="map-style" label="Map style">
               <Select id="map-style" value={style} onChange={e => setStyle(e.target.value as MapStyle)}>
                 <option value="loremaster-ink">Loremaster&apos;s Ink</option><option value="nautical-parchment">Nautical Parchment</option><option value="vibrant-watercolor">Vibrant Watercolor</option>
               </Select>
             </Field>
+            <details className="border-t border-line pt-4"><summary className="cursor-pointer font-medium text-ink">Personalize your map</summary><div className="mt-4 space-y-4">
             <Field id="map-title" label="Map title (optional)">
               <Input id="map-title" value={personalization.title} maxLength={personalizationLimits.title}
                 onChange={e => setPersonalization({ ...personalization, title: e.target.value })} placeholder="The Reedwater Reach" />
@@ -363,24 +375,25 @@ export function MapStudio() {
               <Input id="map-subtitle" value={personalization.subtitle} maxLength={personalizationLimits.subtitle}
                 onChange={e => setPersonalization({ ...personalization, subtitle: e.target.value })} placeholder="Drawn for Ada, 2026" />
             </Field>
-            <Field id="map-directions" label="Illustration directions (optional)" hint={`${directions.length}/800`}>
-              <Textarea id="map-directions" rows={3} maxLength={800} value={directions} onChange={e => setDirections(e.target.value)} placeholder="Use blue only for water." />
+            <Field id="map-directions" label="Special instructions (optional)" hint={`${directions.length}/800`}>
+              <Textarea id="map-directions" rows={3} maxLength={800} value={directions} onChange={e => setDirections(e.target.value)} placeholder="Preserve the original layout and add ornate borders." />
             </Field>
+            <div className="flex flex-wrap gap-2">{["Preserve my original layout", "Add decorative borders", "Preserve handwritten place names", "Add a decorative compass"].map(preset => <button key={preset} type="button" className="rounded-full border border-line px-3 py-2 text-xs hover:border-primary" onClick={() => setDirections(value => value.includes(preset) ? value : [value, preset].filter(Boolean).join(". ").slice(0, 800))}>{preset}</button>)}</div></div></details>
           </div>
         </Panel>
 
-        <Panel title={step(3, "Illustrate")}>
+        <Panel title={step(4, "Create")}>
           <div className="space-y-5">
             <Checkbox id="rights" checked={rights} onChange={e => setRights(e.target.checked)} label={copy.rights} />
-            <Button variant="primary" size="lg" className="w-full" disabled={!photo || !rights || !projectId} onClick={() => void illustrate("sketch")}>
-              <SparklesIcon aria-hidden="true" className="-ml-0.5 size-5" /> Illustrate sketch
+            <Button variant="primary" size="lg" className="w-full" disabled={!photo || !framed || !rights || !projectId} onClick={() => void illustrate("sketch")}>
+              <SparklesIcon aria-hidden="true" className="-ml-0.5 size-5" /> Create my map
             </Button>
             <p className="text-xs/5 text-muted">Illustrating sends your prepared sketch, title, subtitle and directions to OpenAI.</p>
           </div>
-        </Panel>
+        </Panel></>}
       </fieldset>
 
-      <section aria-label="Map preview" className="min-w-0 space-y-6 max-lg:order-first" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void upload(e.dataTransfer.files[0]); }}>
+      <section aria-label="Map preview" className="min-w-0 space-y-6 max-lg:order-first lg:col-start-1 lg:row-start-1" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void upload(e.dataTransfer.files[0]); }}>
         <div className="rounded-xl bg-well p-4 ring-1 ring-line sm:p-6">
           {photo && <div className="mb-4 flex justify-center">
             <Segmented label="Compare images" value={view} onChange={showView} options={[
@@ -395,13 +408,15 @@ export function MapStudio() {
             {!photo && !restoring && <button type="button" disabled={busy} onClick={() => picker.current?.click()}
               className="flex min-h-72 w-full flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-line bg-surface/60 p-8 text-center hover:border-primary focus-visible:outline-2 focus-visible:outline-accent sm:min-h-96">
               <ArrowUpTrayIcon aria-hidden="true" className="size-10 text-muted" />
-              <span className="text-base font-semibold text-ink">Drop your sketch here or browse</span>
-              <span className="text-sm text-muted">PNG, JPG or WebP up to 12 MB. Photograph the whole page in even light.</span>
+              <span className="text-base font-semibold text-ink">Start with a sketch</span>
+              <span className="text-sm text-muted">A notebook doodle, pencil drawing or digital sketch. It doesn’t have to be perfect. Drag and drop or choose a file. PNG, JPG or WebP up to 12 MB.</span>
             </button>}
-            {photo && !finished && !showOriginal && !job && <PortraitCropper ratio={ratio} photo={photo} turns={turns} width={width} height={height} crop={crop} disabled={locked} onChange={setCrop}/>}
+            {photo && !finished && !showOriginal && <PortraitCropper ratio={ratio} photo={photo} turns={turns} width={width} height={height} crop={crop} disabled={locked} onChange={next => { setCrop(next); setFramed(false); }}/>}
             <canvas ref={canvas} hidden aria-label="Prepared sketch"/>
-            {selected && finished && !showOriginal && !job && <Image src={assetUrl(selected.assetId)} alt="Finished illustrated map" unoptimized width={1024} height={1536}
+            {selected && finished && !showOriginal && !job && !compare && <Image src={assetUrl(selected.assetId)} alt="Finished illustrated map" unoptimized width={1024} height={1536}
               className="h-auto max-h-[75vh] w-auto max-w-full rounded-md shadow-lg ring-1 ring-line" />}
+            {selected && finished && !showOriginal && !job && <div className="flex flex-wrap justify-center gap-2"><Button onClick={() => setCompare(value => !value)}>{compare ? "Finished map" : "Compare with sketch"}</Button><Button onClick={() => { setFinished(false); setFramed(true); setCompare(false); }}>Create another version</Button></div>}
+            {compare && selected && sourceUrl && finished && !showOriginal && !job && <div className="w-full space-y-3"><div className="relative overflow-hidden rounded-md"><Image src={assetUrl(selected.assetId)} alt="Finished map" unoptimized width={1024} height={1536} className="h-auto w-full"/><Image src={sourceUrl} alt="Original sketch (uncropped)" unoptimized width={photo?.width || 1} height={photo?.height || 1} className="absolute inset-0 h-full w-full object-contain bg-well" style={{clipPath: `inset(0 ${100-comparison}% 0 0)`}}/><div aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-white" style={{left: `${comparison}%`}}/></div><label className="block text-sm text-muted">Original sketch / finished map<input aria-label="Before and after comparison" className="block w-full" type="range" min={0} max={100} value={comparison} onChange={e => setComparison(Number(e.target.value))}/></label></div>}
             {restoring && <p role="status" className="py-16 text-sm text-muted">{copy.draft.restoring}</p>}
             {busy && <p role="status" className="text-sm text-muted">Preparing your map…</p>}
             {job && <IllustrationProgress mode={job.mode} startedAt={job.startedAt} cancelling={job.cancelling} onCancel={() => void cancel()} />}
