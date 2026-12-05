@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { ChevronDownIcon, ChevronUpIcon, MagnifyingGlassIcon, TrashIcon } from "@heroicons/react/20/solid";
-import { Alert, Badge, Button, Input, Segmented } from "@/components/ui";
+import { ArrowDownTrayIcon, ChevronDownIcon, ChevronUpIcon, MagnifyingGlassIcon, TrashIcon } from "@heroicons/react/20/solid";
+import { Alert, Badge, Button, Field, Input, Segmented, Select, buttonClass } from "@/components/ui";
+import { easternDay, presetRange, rangePresets, type RangePreset } from "@/lib/eastern-dates";
+import type { OrderTotals } from "@/lib/order-report";
 import { exactReference, orderSearch } from "@/lib/order-search";
 import { money, statusLabels, statusTone, when } from "./format";
 
@@ -30,6 +32,30 @@ export function AdminOrders() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
+  // A range of days (New York) on the date paid, from a preset or chosen by hand; null is all time.
+  const [preset, setPreset] = useState<RangePreset>("all");
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const [custom, setCustom] = useState({ from: "", to: "" });
+  const [totals, setTotals] = useState<OrderTotals | null>(null);
+  const [reload, setReload] = useState(0);
+
+  // One query for the list, its totals and its export.
+  const params = new URLSearchParams(search === null ? { filter } : { search });
+  params.set("sort", sort);
+  if (range) { params.set("from", range.from); params.set("to", range.to); }
+  const listQuery = params.toString();
+
+  function choosePreset(value: RangePreset) {
+    setPreset(value);
+    if (value === "custom") { setCustom(range ?? presetRange("last30")!); return; }
+    setOrders(null); setRange(presetRange(value));
+  }
+  function applyCustom(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!custom.from || !custom.to) return setError("Choose both dates.");
+    if (custom.from > custom.to) return setError("The start date is after the end date.");
+    setError(""); setOrders(null); setRange({ ...custom });
+  }
 
   async function remove(order: Row) {
     const kind = order.status === "paid" ? "test-mode order" : "unpaid order";
@@ -41,20 +67,20 @@ export function AdminOrders() {
     if (!response?.ok) { setError(body.error ?? "The order could not be deleted."); return; }
     setOrders(current => current?.filter(row => row.id !== order.id) ?? null);
     setNotice(`Deleted ${order.merchant_reference}.`);
+    setReload(count => count + 1);
   }
 
   useEffect(() => {
     let current = true;
-    const url = (search === null ? `/api/admin/orders?filter=${filter}` : `/api/admin/orders?search=${encodeURIComponent(search)}`) + `&sort=${sort}`;
-    fetch(url, { cache: "no-store" })
+    fetch(`/api/admin/orders?${listQuery}`, { cache: "no-store" })
       .then(async response => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error);
-        if (current) { setOrders(body.orders); setError(""); }
+        if (current) { setOrders(body.orders); setTotals(body.totals); setError(""); }
       })
       .catch(err => current && setError(err instanceof Error ? err.message : "Orders could not be loaded."));
     return () => { current = false; };
-  }, [filter, search, sort]);
+  }, [listQuery, reload]);
 
   // The search as it is matched (capitals, without MMA-).
   const shown = search === null ? "" : orderSearch(search) ?? search;
@@ -93,12 +119,26 @@ export function AdminOrders() {
         <Button type="submit"><MagnifyingGlassIcon aria-hidden="true" className="-ml-0.5 size-5" /> Find</Button>
       </form>
     </div>
+    <div className="mt-4 flex flex-wrap items-end gap-3">
+      <Field id="order-range" label="Paid">
+        <Select id="order-range" value={preset} onChange={event => choosePreset(event.target.value as RangePreset)} className="w-48">
+          {rangePresets.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </Select>
+      </Field>
+      {preset === "custom" && <form onSubmit={applyCustom} className="flex flex-wrap items-end gap-3" aria-label="Custom range">
+        <Field id="range-from" label="From"><Input id="range-from" type="date" value={custom.from} max={easternDay()} onChange={event => setCustom({ ...custom, from: event.target.value })} /></Field>
+        <Field id="range-to" label="To"><Input id="range-to" type="date" value={custom.to} max={easternDay()} onChange={event => setCustom({ ...custom, to: event.target.value })} /></Field>
+        <Button type="submit">Apply</Button>
+      </form>}
+    </div>
+    {totals && <TotalsStrip totals={totals} range={range} exportUrl={`/api/admin/orders/export?${listQuery}`} />}
     <div className="mt-6">
       {error && <Alert tone="error" role="alert">{error}</Alert>}
       {notice && <Alert tone="success" role="status" className="mb-4">{notice}</Alert>}
       {!orders && !error && <p role="status" className="text-muted">Loading orders…</p>}
-      {orders && orders.length === 0 && <p className="text-muted">{search !== null ? `No order number contains ${shown}.` : filter === "attention" ? "Nothing needs attention." : "No orders."}</p>}
-      {orders && orders.length > 0 && <div className="overflow-x-auto rounded-lg bg-surface shadow-xs ring-1 ring-line">
+      {orders && orders.length === 0 && <p className="text-muted">{search !== null ? `No order number contains ${shown}${range ? " paid in this range" : ""}.`
+        : range ? "No orders paid in this range." : filter === "attention" ? "Nothing needs attention." : "No orders."}</p>}
+      {orders && orders.length > 0 && <div className="relative overflow-x-auto rounded-lg bg-surface shadow-xs ring-1 ring-line">
         <table className="min-w-full divide-y divide-line text-left text-sm">
           <thead><tr className="text-muted">
             <th scope="col" className="px-4 py-3 font-medium">Order</th>
@@ -140,5 +180,29 @@ export function AdminOrders() {
         </table>
       </div>}
     </div>
+  </section>;
+}
+
+// Totals for every order the list covers (the filter or search, and the date range), and its CSV export.
+// Money is from paid orders; the margin uses Prodigi's quoted print and shipping cost at checkout.
+function TotalsStrip({ totals, range, exportUrl }: { totals: OrderTotals; range: { from: string; to: string } | null; exportUrl: string }) {
+  const m = (cents: number) => money(cents, totals.currency);
+  const items: [string, string][] = [
+    ["Orders", totals.orders === totals.paid ? String(totals.orders) : `${totals.paid} paid · ${totals.orders - totals.paid} unpaid`],
+    ["Sales (excl. tax)", m(totals.salesCents)], ["Sales tax", m(totals.taxCents)], ["Refunds", m(totals.refundedCents)],
+    ["Quoted print + shipping", m(totals.quotedCostCents)], ["Est. margin", m(totals.marginCents)],
+  ];
+  return <section aria-label="Totals" className="mt-6 rounded-lg bg-surface p-4 shadow-xs ring-1 ring-line">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-muted">{range ? (range.from === range.to ? `Paid ${range.from}` : `Paid ${range.from} to ${range.to}`) : "All time"}
+        {totals.mixedCurrencies && " · more than one currency; totals add them as is"}</p>
+      <a href={exportUrl} download className={buttonClass("secondary", "md")}><ArrowDownTrayIcon aria-hidden="true" className="-ml-0.5 size-5" /> Export CSV</a>
+    </div>
+    <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
+      {items.map(([label, value]) => <div key={label}>
+        <dt className="text-xs text-muted">{label}</dt>
+        <dd className="text-lg font-semibold tabular-nums text-ink">{value}</dd>
+      </div>)}
+    </dl>
   </section>;
 }

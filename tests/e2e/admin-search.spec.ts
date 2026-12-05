@@ -152,3 +152,57 @@ test("orders sort by date placed, newest or oldest first", async ({ page }) => {
   await expect(page.getByRole("columnheader", { name: /Placed/ })).toHaveAttribute("aria-sort", "ascending");
   await expect.poll(async () => ours(await references())).toEqual(["MMA-ABC123000001", "MMA-FED987000003"]);
 });
+
+test("a date range on the date paid narrows the list, totals it and exports it", async ({ page }) => {
+  // …0001 paid 40 days ago, …0003 paid yesterday (test mode), …0002 never paid. Quotes give the costs.
+  sql(`set session_replication_role = replica;
+    update public.map_orders set paid_at = now() - interval '40 days', created_at = now() - interval '40 days', tax_cents = 264, refunded_cents = 0 where id = '${ids.a}';
+    update public.map_orders set paid_at = now() - interval '1 day', created_at = now() - interval '1 day', tax_cents = 100, refunded_cents = 500,
+      stripe_session_id = 'cs_test_e2e' where id = '${ids.c}'`);
+  await signIn(page);
+  await page.getByRole("search").getByLabel("Order number").fill("000");
+  await page.getByRole("search").getByRole("button", { name: "Find" }).click();
+  const totals = page.getByRole("region", { name: "Totals" });
+  const stat = (label: string) => totals.getByRole("definition").filter({ has: page.locator(`xpath=preceding-sibling::dt[normalize-space()="${label}"]`) });
+  await expect(totals).toContainText("All time");
+  await expect(stat("Orders")).toHaveText("2 paid · 1 unpaid");
+  // The table scrolls inside its box on a phone; the page itself doesn't scroll sideways.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(stat("Sales (excl. tax)")).toHaveText("$87.90");
+
+  await page.getByLabel("Paid").selectOption("last7");
+  await expect(page.getByRole("link", { name: "MMA-FED987000003" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "MMA-ABC123000001" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "MMA-ABC123000002" })).toHaveCount(0);
+  await expect(stat("Orders")).toHaveText("1");
+  await expect(stat("Sales (excl. tax)")).toHaveText("$43.95");
+  await expect(stat("Sales tax")).toHaveText("$1.00");
+  await expect(stat("Refunds")).toHaveText("$5.00");
+  await expect(totals).toContainText("Paid ");
+
+  // A custom range around the older order only.
+  await page.getByLabel("Paid").selectOption("custom");
+  const day = (daysAgo: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() - daysAgo * 86400000));
+  await page.getByLabel("From", { exact: true }).fill(day(45));
+  await page.getByLabel("To", { exact: true }).fill(day(35));
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("link", { name: "MMA-ABC123000001" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "MMA-FED987000003" })).toHaveCount(0);
+  await expect(totals).toContainText(`Paid ${day(45)} to ${day(35)}`);
+
+  // The export is the same orders, as CSV.
+  const href = await totals.getByRole("link", { name: "Export CSV" }).getAttribute("href");
+  const response = await page.request.get(href!);
+  expect(response.headers()["content-type"]).toContain("text/csv");
+  expect(response.headers()["content-disposition"]).toContain(`worldbuilder-orders-${day(45)}-to-${day(35)}.csv`);
+  const lines = (await response.text()).trim().split("\r\n");
+  expect(lines[0]).toContain("Order,Placed (ET),Paid (ET)");
+  expect(lines).toHaveLength(2);
+  expect(lines[1]).toMatch(/^MMA-ABC123000001,/);
+
+  // The filters still work inside the range.
+  await page.getByRole("button", { name: "Show all orders" }).click();
+  await page.getByRole("navigation", { name: "Show" }).getByRole("button", { name: "All paid" }).click();
+  await expect(page.getByRole("link", { name: "MMA-ABC123000001" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "MMA-FED987000003" })).toHaveCount(0);
+});
