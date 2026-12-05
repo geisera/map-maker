@@ -56,24 +56,6 @@ export function readSaverToken(token: string | undefined, now = Date.now(), env:
   return expected.length === given.length && timingSafeEqual(expected, given) ? customerId : null;
 }
 
-// Sent when a map is saved by email from the studio: where it is saved, and a sign-in code for opening it now.
-export function mapSavedEmail(code: string, appUrl: string | undefined) {
-  const account = appUrl ? `${appUrl}/account` : "the Your maps page";
-  const subject = "Your map is saved to Worldbuilder Maps";
-  const text = [
-    "Your map is saved to this email address. We have made you a free account; there is no password.", "",
-    `To open your maps on any device, go to ${account} and enter this email address. We will email you a sign-in code.`, "",
-    `To sign in now, use this code: ${code}. It expires in ${codeLifetimeMinutes} minutes and can be used once.`, "",
-    "If you did not save a map, you can ignore this email.",
-  ].join("\n");
-  const link = appUrl ? `<a href="${appUrl}/account">${appUrl.replace(/^https?:\/\//, "")}/account</a>` : "the Your maps page";
-  const html = "<p>Your map is saved to this email address. We have made you a free account; there is no password.</p>"
-    + `<p>To open your maps on any device, go to ${link} and enter this email address. We will email you a sign-in code.</p>`
-    + `<p>To sign in now, use this code:</p><p style="font-size:28px;font-weight:600;letter-spacing:6px">${code}</p>`
-    + `<p>It expires in ${codeLifetimeMinutes} minutes and can be used once.</p><p>If you did not save a map, you can ignore this email.</p>`;
-  return { subject, text, html };
-}
-
 export function accountToken(customerId: string, now = Date.now(), env: Record<string, string | undefined> = process.env) {
   const expires = Math.floor(now / 1000) + accountSessionSeconds;
   return `${customerId}.${expires}.${sign(customerId, expires, env)}`;
@@ -89,15 +71,47 @@ export function readAccountToken(token: string | undefined, now = Date.now(), en
   return expected.length === given.length && timingSafeEqual(expected, given) ? customerId : null;
 }
 
-export function signInEmail(code: string) {
+// A link that signs in with an emailed code: the page asks for one press before it uses the code, so a mail
+// scanner that opens links cannot use it up.
+export function signInLink(appUrl: string, email: string, code: string, next = "/account") {
+  return `${appUrl}/account/sign-in?${new URLSearchParams({ email, code, next })}`;
+}
+
+const button = (href: string, label: string) => `<p><a href="${href}" style="display:inline-block;padding:12px 20px;border-radius:6px;`
+  + `background:#2f5d50;color:#ffffff;font-weight:600;text-decoration:none">${label}</a></p>`;
+const codeBlock = (code: string) => `<p style="font-size:28px;font-weight:600;letter-spacing:6px">${code}</p>`;
+
+// Sent when a map is saved by email from the studio: the map is saved, and this signs them in to it.
+export function mapSavedEmail(code: string, email: string, appUrl: string | undefined) {
+  const link = appUrl ? signInLink(appUrl, email, code) : null;
+  const subject = "Sign in to keep your map: Worldbuilder Maps";
+  const text = [
+    "Your map is saved to this email address. We have made you a free account; there is no password.", "",
+    ...(link ? ["Sign in to finish and keep working on your map:", link, ""] : []),
+    `Or enter this code in the studio: ${code}. It expires in ${codeLifetimeMinutes} minutes and can be used once.`, "",
+    "Later, to open your maps on any device, sign in on the Your maps page with this email address.", "",
+    "If you did not save a map, you can ignore this email.",
+  ].join("\n");
+  const html = "<p>Your map is saved to this email address. We have made you a free account; there is no password.</p>"
+    + (link ? button(link, "Sign in and keep working") : "")
+    + `<p>Or enter this code in the studio:</p>${codeBlock(code)}`
+    + `<p>It expires in ${codeLifetimeMinutes} minutes and can be used once. Later, to open your maps on any device, sign in on the Your maps page with this email address.</p>`
+    + "<p>If you did not save a map, you can ignore this email.</p>";
+  return { subject, text, html };
+}
+
+export function signInEmail(code: string, email?: string, appUrl?: string) {
+  const link = appUrl && email ? signInLink(appUrl, email, code) : null;
   const subject = `Your Worldbuilder Maps sign-in code: ${code}`;
   const text = [
     `Your sign-in code is ${code}.`, "",
     `Enter it on the sign-in page to see your maps and orders. It expires in ${codeLifetimeMinutes} minutes and can be used once.`, "",
+    ...(link ? ["Or sign in with this link:", link, ""] : []),
     "If you did not ask to sign in, you can ignore this email.",
   ].join("\n");
-  const html = `<p>Your sign-in code is</p><p style="font-size:28px;font-weight:600;letter-spacing:6px">${code}</p>`
+  const html = `<p>Your sign-in code is</p>${codeBlock(code)}`
     + `<p>Enter it on the sign-in page to see your maps and orders. It expires in ${codeLifetimeMinutes} minutes and can be used once.</p>`
+    + (link ? button(link, "Sign in") : "")
     + "<p>If you did not ask to sign in, you can ignore this email.</p>";
   return { subject, text, html };
 }

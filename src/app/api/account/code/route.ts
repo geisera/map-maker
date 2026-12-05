@@ -18,7 +18,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Too many codes requested. Try again in an hour." }, { status: 429 });
     const code = newCode();
     await storeSignInCode(email, client, codeHash(email, code), new Date(Date.now() + codeLifetimeMinutes * 60_000));
-    await sendSignInCode(email, signInEmail(code));
+    await sendSignInCode(email, signInEmail(code, email, process.env.PUBLIC_APP_URL?.trim().replace(/\/$/, "")));
     return Response.json({ sent: true }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("[account] sign-in code not sent", error instanceof Error ? error.message : error);
