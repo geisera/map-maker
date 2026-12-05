@@ -66,6 +66,8 @@ test("the site address comes from PUBLIC_APP_URL, else the live domain", async (
   assert.equal(siteUrl({}), "https://worldbuildermaps.com");
   assert.equal(siteUrl({ PUBLIC_APP_URL: "not a url" }), "https://worldbuildermaps.com");
   assert.ok(publicPages.every(page => !/^\/(admin|account|order|api)/.test(page.path)));
+});
+
 test("discount codes: codes, descriptions, expiry and the admin's form", async () => {
   const { normalizeCode, describeDiscount, parseNewCode, endOfEasternDay, unusableReason } = await import("../src/lib/discounts.ts");
   assert.equal(normalizeCode(" launch20 "), "LAUNCH20");
