@@ -484,6 +484,7 @@ export async function signedPrintUrl(key: string, expiresInSeconds: number) {
 export type OrderEvent = { id: number; kind: string; detail: Record<string, unknown>; created_at: string };
 export type AdminOrderSummary = Pick<FulfilmentOrder, "id" | "merchant_reference" | "status" | "fulfilment_status" | "total_cents"
   | "currency" | "refunded_cents" | "disputed_at" | "created_at" | "fulfilment_updated_at" | "prodigi_order_id" | "tax_cents" | "stripe_session_id"> & {
+  paid_at: string | null;
   customer: Pick<Customer, "name" | "email"> | null;
   map_fulfilment_queue: Pick<QueueEntry, "attempts" | "last_error" | "next_attempt_at" | "done_at"> | null;
 };
@@ -491,22 +492,40 @@ export type AdminOrderSummary = Pick<FulfilmentOrder, "id" | "merchant_reference
 const attentionStatuses = "on_hold,failed,cancelled";
 // sort: by date placed, newest first (desc) or oldest first (asc).
 export type OrderSort = "asc" | "desc";
-export async function adminOrders(filter: "attention" | "active" | "all", sort: OrderSort = "desc", limit = 100) {
-  const where = filter === "attention" ? `&or=(fulfilment_status.in.(${attentionStatuses}),disputed_at.not.is.null)`
-    : filter === "active" ? "&status=eq.paid&fulfilment_status=in.(queued,submitted,in_production)" : "";
-  return rest<AdminOrderSummary[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,total_cents,currency,`
-    + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,stripe_session_id,`
-    + `map_fulfilment_queue(attempts,last_error,next_attempt_at,done_at)&status=neq.pending_payment${where}`
-    + `&order=created_at.${sort}&limit=${limit}`);
+// Which orders an admin list, its totals and its export cover: a filter or an order-number search, and
+// optionally a range of payment times ([from, to) as instants).
+export type OrderQuery = { filter?: "attention" | "active" | "all"; search?: string; paidFrom?: Date; paidBefore?: Date; sort?: OrderSort };
+
+function orderWhere({ filter, search, paidFrom, paidBefore }: OrderQuery) {
+  let where = search !== undefined ? `&merchant_reference=ilike.*${encodeURIComponent(search)}*`
+    : "&status=neq.pending_payment" + (filter === "attention" ? `&or=(fulfilment_status.in.(${attentionStatuses}),disputed_at.not.is.null)`
+      : filter === "active" ? "&status=eq.paid&fulfilment_status=in.(queued,submitted,in_production)" : "");
+  if (paidFrom) where += `&paid_at=gte.${paidFrom.toISOString()}`;
+  if (paidBefore) where += `&paid_at=lt.${paidBefore.toISOString()}`;
+  return where;
 }
 
-// Orders whose number contains the search (any status, newest first). The search is already reduced to
-// the characters an order number can hold.
-export async function searchAdminOrders(search: string, sort: OrderSort = "desc", limit = 50) {
+// The orders shown in the admin table (at most 100, or 50 for a search).
+export async function adminOrders(query: OrderQuery) {
   return rest<AdminOrderSummary[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,total_cents,currency,`
-    + `refunded_cents,disputed_at,created_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,stripe_session_id,`
-    + `map_fulfilment_queue(attempts,last_error,next_attempt_at,done_at)&merchant_reference=ilike.*${encodeURIComponent(search)}*`
-    + `&order=created_at.${sort}&limit=${limit}`);
+    + `refunded_cents,disputed_at,created_at,paid_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,stripe_session_id,`
+    + `map_fulfilment_queue(attempts,last_error,next_attempt_at,done_at)${orderWhere(query)}`
+    + `&order=created_at.${query.sort ?? "desc"}&limit=${query.search !== undefined ? 50 : 100}`);
+}
+
+// Every order the query covers, with what the totals and the export need (up to 10,000).
+export type OrderRecord = {
+  id: string; merchant_reference: string; status: string; fulfilment_status: string; currency: string;
+  total_cents: number; tax_cents: number; refunded_cents: number; created_at: string; paid_at: string | null;
+  customer: { name?: string; email?: string | null } | null; stripe_session_id: string | null;
+  map_quotes: { copies: number; unit_cost_cents: number; shipping_cost_cents: number; shipping_method: string } | null;
+  map_proofs: { product: string; size: string } | null;
+};
+export async function adminOrderRecords(query: OrderQuery) {
+  return rest<OrderRecord[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,currency,total_cents,tax_cents,`
+    + `refunded_cents,created_at,paid_at,customer,stripe_session_id,`
+    + `map_quotes!map_orders_quote_id_fkey(copies,unit_cost_cents,shipping_cost_cents,shipping_method),map_proofs!map_orders_proof_id_fkey(product,size)`
+    + `${orderWhere(query)}&order=created_at.${query.sort ?? "desc"}&limit=10000`);
 }
 
 // Deletes an order that is not a real sale (unpaid, or paid in Stripe test mode), with its queue entry,

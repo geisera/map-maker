@@ -1,27 +1,22 @@
 import { connection } from "next/server";
 import { adminFailure, requireAdmin } from "@/lib/admin-session";
-import { adminOrders, deletableOrder, searchAdminOrders, type AdminOrderSummary } from "@/lib/storage";
+import { orderTotals, readOrderQuery } from "@/lib/order-report";
+import { adminOrderRecords, adminOrders, deletableOrder, type AdminOrderSummary } from "@/lib/storage";
 
 // Each row says whether the admin may delete it (not a real sale); the checkout session stays on the server.
 const rows = (orders: AdminOrderSummary[]) => orders.map(({ stripe_session_id, ...order }) => ({ ...order, deletable: deletableOrder({ status: order.status, stripe_session_id }) }));
-import { orderSearch } from "@/lib/order-search";
 
+// The admin's orders: ?filter= (attention, active, all) or ?search= (all or part of an order number, any
+// state), ?sort= (desc: newest first, asc), and ?from= / ?to= (New York days, by date paid). The totals
+// cover every order the query matches, not only the rows shown.
 export async function GET(request: Request) {
   await connection();
   try {
     await requireAdmin(request);
-    const params = new URL(request.url).searchParams;
-    // ?sort=asc: oldest first; newest first otherwise.
-    const sort = params.get("sort") === "asc" ? "asc" : "desc";
-    // ?search=: orders whose number contains it, in any state (unpaid ones too).
-    if (params.has("search")) {
-      const search = orderSearch(params.get("search") ?? "");
-      if (!search) return Response.json({ error: "Order numbers look like MMA-1A2B3C4D5E6F. Search with all or part of one." }, { status: 400 });
-      return Response.json({ orders: rows(await searchAdminOrders(search, sort)) }, { headers: { "Cache-Control": "no-store" } });
-    }
-    const filter = params.get("filter");
-    const orders = await adminOrders(filter === "active" || filter === "all" ? filter : "attention", sort);
-    return Response.json({ orders: rows(orders) }, { headers: { "Cache-Control": "no-store" } });
+    const query = readOrderQuery(new URL(request.url).searchParams);
+    if ("error" in query) return Response.json({ error: query.error }, { status: 400 });
+    const [orders, records] = await Promise.all([adminOrders(query), adminOrderRecords(query)]);
+    return Response.json({ orders: rows(orders), totals: orderTotals(records) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return adminFailure(error);
   }
