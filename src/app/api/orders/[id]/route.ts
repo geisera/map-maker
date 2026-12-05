@@ -7,6 +7,7 @@ import { fullFileAvailable } from "@/lib/order-download";
 import { validOrderKey } from "@/lib/order-link";
 import { readSession } from "@/lib/session";
 import { fulfilmentOrder, NotFound, ownedOrder, queueEntry } from "@/lib/storage";
+import { trackingLink } from "@/lib/shipping";
 
 // Fulfilment may run in after() when the order is viewed.
 export const maxDuration = 300;
@@ -39,7 +40,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/orders/[id]"
       fulfilment: detail.fulfilment_status, taxCents: detail.tax_cents ?? 0, refundedCents: detail.refunded_cents ?? 0,
       fullFile: fullFileAvailable(detail),
       shipments: detail.shipments.map(item => ({
-        carrier: item.carrier, service: item.service, trackingNumber: item.trackingNumber, trackingUrl: item.trackingUrl, dispatchedAt: item.dispatchedAt,
+        carrier: item.carrier, service: item.service, trackingNumber: item.trackingNumber, trackingUrl: trackingLink(item.carrier, item.trackingNumber, item.trackingUrl), dispatchedAt: item.dispatchedAt,
       })),
     } }, { headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
   } catch (error) {

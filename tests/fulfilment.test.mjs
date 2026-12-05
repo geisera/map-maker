@@ -9,7 +9,7 @@ import { callbackToken, maxAttempts, needsAttention, nextStatus, retryAt, validC
 import { PrintFileMismatch, renderPrintFile } from "../src/lib/print-file.ts";
 import { orderRequest, readOrder, SupplierUnavailable } from "../src/lib/prodigi.ts";
 import { proofTransform } from "../src/lib/proof.ts";
-import { carrierLabel } from "../src/lib/shipping.ts";
+import { carrierLabel, trackingLink } from "../src/lib/shipping.ts";
 
 const illustration = new Uint8Array(readFileSync("tests/e2e/fixtures/illustration.jpg"));
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -163,4 +163,14 @@ test("the packing slip wraps text to its columns and goes with the Prodigi order
     "MMA-0123456789AB", "worldbuildermaps.com/feedback", "worldbuildermaps.com/account", "ready to hang", "#WorldbuilderMaps"])
     assert.ok(svg.includes(text), text);
   assert.ok(!svg.includes("$"), "no prices on the slip");
+});
+
+test("tracking links go to each carrier's standard tracking page, keeping Prodigi's link for other carriers", () => {
+  const usps = "https://tools.usps.com/go/TrackConfirmAction?qtc_tLabels1=9205590415242401148237";
+  assert.equal(trackingLink("USPS", "9205 5904 1524 2401 1482 37", usps), "https://tools.usps.com/go/TrackConfirmAction?tLabels=9205590415242401148237");
+  assert.equal(trackingLink("UPS", "1Z999AA10123456784", null), "https://www.ups.com/track?tracknum=1Z999AA10123456784");
+  assert.equal(trackingLink("FedEx", "123456789012", null), "https://www.fedex.com/fedextrack/?trknbr=123456789012");
+  assert.equal(trackingLink("Direct Link", "DL123456", "https://tracking.example/DL123456"), "https://tracking.example/DL123456");
+  assert.equal(trackingLink("USPS", null, usps), usps);
+  assert.equal(trackingLink("Other", "X1", "javascript:alert(1)"), null);
 });

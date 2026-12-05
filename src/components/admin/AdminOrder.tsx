@@ -10,6 +10,7 @@ import { money, statusLabels, statusTone, when, whenExact } from "./format";
 import { history, type Tone } from "./history";
 import { PackingSlip } from "./PackingSlip";
 import { ProdigiCharges } from "./ProdigiCharges";
+import { trackingLink } from "@/lib/shipping";
 
 const dots: Record<Tone, string> = { neutral: "bg-line", success: "bg-success", warn: "bg-accent", error: "bg-danger" };
 
@@ -119,7 +120,7 @@ export function AdminOrder() {
         </address> : <p className="mt-4 text-sm text-muted">No delivery details recorded.</p>}
         {order.shipments.length > 0 && <ul className="mt-4 space-y-1 text-sm">
           {order.shipments.map(shipment => <li key={shipment.id} className="text-ink">{carrierLabel(shipment.carrier, shipment.service)} ·{" "}
-            {shipment.trackingUrl ? <a className="text-accent underline underline-offset-2" href={shipment.trackingUrl} target="_blank" rel="noreferrer">{shipment.trackingNumber}</a> : shipment.trackingNumber ?? "no tracking"}</li>)}
+            {trackingLink(shipment.carrier, shipment.trackingNumber, shipment.trackingUrl) ? <a className="text-accent underline underline-offset-2" href={trackingLink(shipment.carrier, shipment.trackingNumber, shipment.trackingUrl)!} target="_blank" rel="noreferrer">{shipment.trackingNumber}</a> : shipment.trackingNumber ?? "no tracking"}</li>)}
         </ul>}
       </section>
     </div>
