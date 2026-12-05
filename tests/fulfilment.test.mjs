@@ -141,6 +141,14 @@ test("order links carry a key that opens only that order", async () => {
   assert.ok(!validOrderKey(id, key.slice(1), env));
   // A dedicated secret takes precedence.
   assert.notEqual(orderKey(id, { ...env, ORDER_LINK_SECRET: "dedicated" }), key);
+  // Setting it keeps links signed before it working; new links use it. Changing it later keeps the
+  // previous secret's links working through ORDER_LINK_SECRET_PREVIOUS.
+  const dedicated = { ...env, ORDER_LINK_SECRET: "dedicated" };
+  assert.ok(validOrderKey(id, key, dedicated));
+  assert.ok(validOrderKey(id, orderKey(id, dedicated), dedicated));
+  const rotated = { ...env, ORDER_LINK_SECRET: "next", ORDER_LINK_SECRET_PREVIOUS: "dedicated" };
+  assert.ok(validOrderKey(id, orderKey(id, dedicated), rotated));
+  assert.ok(!validOrderKey(id, key, rotated));
   // Emails link to the keyed address.
   assert.match(composeEmail("confirmed", { id, reference: "MMA-ABC", to: "a@b.test", name: "Ada", totalCents: 100, currency: "USD", description: "x" },
     "https://shop.test", env).text, new RegExp(`Order status: https://shop\\.test/order/${id}\\?key=${key}`));

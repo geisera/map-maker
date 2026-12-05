@@ -1,5 +1,5 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { derivedSecret } from "./order-link.ts";
+import { derivedSecret, derivedSecrets } from "./order-link.ts";
 import { maxActiveMaps } from "../config/limits.ts";
 
 export { maxActiveMaps };
@@ -39,8 +39,18 @@ export function clientKey(request: Request, env: Record<string, string | undefin
   return createHmac("sha256", derivedSecret("sign-in-client", env)).update(address).digest("hex");
 }
 
+const signWith = (secret: Buffer, customerId: string, expires: number) =>
+  createHmac("sha256", secret).update(`${customerId}.${expires}`).digest("base64url");
 const sign = (customerId: string, expires: number, env: Record<string, string | undefined>, purpose = "account-session") =>
-  createHmac("sha256", derivedSecret(purpose, env)).update(`${customerId}.${expires}`).digest("base64url");
+  signWith(derivedSecret(purpose, env), customerId, expires);
+// Whether a signature matches under the current key or the previous one (see derivedSecrets).
+const signedBy = (signature: string, customerId: string, expires: number, env: Record<string, string | undefined>, purpose: string) => {
+  const given = Buffer.from(signature);
+  return derivedSecrets(purpose, env).some(secret => {
+    const expected = Buffer.from(signWith(secret, customerId, expires));
+    return expected.length === given.length && timingSafeEqual(expected, given);
+  });
+};
 
 export function saverToken(customerId: string, now = Date.now(), env: Record<string, string | undefined> = process.env) {
   const expires = Math.floor(now / 1000) + saverSeconds;
@@ -51,9 +61,7 @@ export function readSaverToken(token: string | undefined, now = Date.now(), env:
   const [customerId, expiresText, signature] = token?.split(".") ?? [];
   const expires = Number(expiresText);
   if (!customerId || !/^[0-9a-f-]{36}$/.test(customerId) || !Number.isInteger(expires) || expires * 1000 <= now || !signature) return null;
-  const expected = Buffer.from(sign(customerId, expires, env, "map-saver"));
-  const given = Buffer.from(signature);
-  return expected.length === given.length && timingSafeEqual(expected, given) ? customerId : null;
+  return signedBy(signature, customerId, expires, env, "map-saver") ? customerId : null;
 }
 
 export function accountToken(customerId: string, now = Date.now(), env: Record<string, string | undefined> = process.env) {
@@ -66,9 +74,7 @@ export function readAccountToken(token: string | undefined, now = Date.now(), en
   const [customerId, expiresText, signature] = token?.split(".") ?? [];
   const expires = Number(expiresText);
   if (!customerId || !/^[0-9a-f-]{36}$/.test(customerId) || !Number.isInteger(expires) || expires * 1000 <= now || !signature) return null;
-  const expected = Buffer.from(sign(customerId, expires, env));
-  const given = Buffer.from(signature);
-  return expected.length === given.length && timingSafeEqual(expected, given) ? customerId : null;
+  return signedBy(signature, customerId, expires, env, "account-session") ? customerId : null;
 }
 
 // A link that signs in with an emailed code: the page asks for one press before it uses the code, so a mail
