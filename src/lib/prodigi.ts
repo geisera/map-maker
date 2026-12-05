@@ -2,6 +2,7 @@ import { currency, destinationCountry, shippingMethods, sizes, type ShippingMeth
 import type { Charge } from "./charges.ts";
 import type { CommerceConfig } from "./commerce.ts";
 import { toCents } from "./pricing.ts";
+import { trackingLink } from "./shipping.ts";
 
 // Prodigi Print API v4.0: product details and quotes. Test mode uses the sandbox host
 // (https://api.sandbox.prodigi.com/v4.0) and live mode https://api.prodigi.com/v4.0, each with the key
@@ -227,7 +228,7 @@ export function readOrder(order: ProdigiOrder | undefined): OrderState {
   if (!order?.id) throw new SupplierUnavailable("The print service returned an order without an id.");
   const shipments = (order.shipments ?? []).filter(item => item?.id).map(item => ({
     id: String(item.id), carrier: item.carrier?.name ?? null, service: item.carrier?.service ?? null,
-    trackingNumber: item.tracking?.number ?? null, trackingUrl: item.tracking?.url ?? null,
+    trackingNumber: item.tracking?.number ?? null, trackingUrl: trackingLink(item.carrier?.name ?? null, item.tracking?.number ?? null, item.tracking?.url ?? null),
     dispatchedAt: item.dispatchDate ?? null, status: item.status ?? null,
   }));
   const stage = order.status?.stage?.toLowerCase();

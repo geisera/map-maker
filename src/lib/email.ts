@@ -2,12 +2,15 @@ import { createHash } from "node:crypto";
 import { inboxAddress } from "./inbox.ts";
 import { orderUrl } from "./order-link.ts";
 import { formatCents } from "./pricing.ts";
-import { carrierLabel } from "./shipping.ts";
+import { carrierLabel, trackingLink } from "./shipping.ts";
 import { finishEmail, reserveEmail, type Shipment } from "./storage.ts";
 
 // Customer emails through Resend (https://resend.com/docs/api-reference/emails/send-email).
 // Needs RESEND_API_KEY and EMAIL_FROM; without them each email is recorded as skipped and logged.
 // Every kind is sent at most once per order (map_order_emails).
+
+const trackingFor = (shipment: { carrier: string | null; trackingNumber: string | null; trackingUrl: string | null }) =>
+  trackingLink(shipment.carrier, shipment.trackingNumber, shipment.trackingUrl);
 
 export type EmailKind = "confirmed" | "shipped" | "problem" | "refunded";
 export type EmailOrder = {
@@ -31,7 +34,7 @@ export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string 
     lines.push(`${order.description} is on its way.`);
     for (const shipment of order.shipments ?? []) {
       const tracking = shipment.trackingNumber ? `tracking number ${shipment.trackingNumber}` : "no tracking number yet";
-      lines.push(`${carrierLabel(shipment.carrier, shipment.service)}: ${tracking}${shipment.trackingUrl ? ` (${shipment.trackingUrl})` : ""}`);
+      lines.push(`${carrierLabel(shipment.carrier, shipment.service)}: ${tracking}${trackingFor(shipment) ? ` (${trackingFor(shipment)})` : ""}`);
     }
   } else if (kind === "refunded") {
     subject = `Your print order ${order.reference} has been cancelled and refunded`;
