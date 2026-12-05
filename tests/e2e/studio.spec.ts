@@ -266,7 +266,7 @@ test("New map starts a blank map after confirming, and the new map is restored a
   await expect(page).toHaveURL(/\/create$/);
   await expect(page.getByText("sketch.png")).toBeVisible();
 
-  page.once("dialog", dialog => { expect(dialog.message()).toContain("Start a new map?"); void dialog.accept(); });
+  page.once("dialog", dialog => { expect(dialog.message()).toContain("This map is saved only to this browser"); void dialog.accept(); });
   await newMap.click();
   await expect(page).toHaveURL(/\/create\?new$/);
   await expect(page.getByRole("button", { name: "Upload sketch" })).toBeVisible();

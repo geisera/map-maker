@@ -333,6 +333,8 @@ export function MapStudio() {
   };
   // A step link leaves the finished-map view if needed (its sections are hidden there), then scrolls to
   // the step's section and moves focus to it once it is on the page.
+  // The signed-in customer's email (their maps are saved to their account), or null; set by SaveToAccount.
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const jumpTo = useRef<string | null>(null);
   const scrollToPending = () => {
     const element = jumpTo.current ? document.getElementById(jumpTo.current) : null;
@@ -362,10 +364,10 @@ export function MapStudio() {
       {projectId && <div className="flex flex-col items-start gap-2 sm:items-end">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <p role="status" className={cx("text-sm", saveState === "failed" ? "text-danger" : "text-muted")}>{saveText}</p>
-          <a href="/create?new" className={buttonClass("secondary", "md")} onClick={event => { if (!window.confirm(copy.draft.newMapConfirm)) event.preventDefault(); }}>
+          <a href="/create?new" className={buttonClass("secondary", "md")} onClick={event => { if (!accountEmail && !window.confirm(copy.draft.newMapConfirm)) event.preventDefault(); }}>
             <PlusIcon aria-hidden="true" className="-ml-0.5 size-5" />{copy.draft.newMap}</a>
         </div>
-        <SaveToAccount />
+        <SaveToAccount onAccount={setAccountEmail} />
       </div>}
     </div>
 

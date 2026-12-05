@@ -21,7 +21,8 @@ export const copy = {
     cancelled: "Illustration cancelled.",
     restoreFailed: "Your saved draft could not be restored. Upload your sketch to start again.",
     newMap: "New map",
-    newMapConfirm: "Start a new map? Maps saved to your account stay in Your maps. A map saved only to this browser can't be reopened after you start a new one.",
+    // Asked only when the current map is not saved to an account; a signed-in customer's map stays in Your maps.
+    newMapConfirm: "Start a new map? This map is saved only to this browser, so you won't be able to come back to it. To keep it, choose Cancel, then Save to your account.",
   },
 };
 

@@ -9,7 +9,7 @@ import { SignInForm } from "./SignInForm";
 // The studio's "Save to your account": for a visitor who is not signed in, a dialog asks for an email
 // address and the emailed code, then saves this browser's map to that account without leaving the studio.
 // Signed-in customers see where the map is saved instead (their new maps are saved automatically).
-export function SaveToAccount() {
+export function SaveToAccount({ onAccount }: { onAccount?: (email: string | null) => void } = {}) {
   const [account, setAccount] = useState<string | null | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
@@ -18,8 +18,8 @@ export function SaveToAccount() {
     let current = true;
     fetch("/api/account/session", { cache: "no-store" })
       .then(response => response.ok ? response.json() : { email: null })
-      .then((body: { email: string | null }) => { if (current) setAccount(body.email); })
-      .catch(() => { if (current) setAccount(null); });
+      .then((body: { email: string | null }) => { if (current) { setAccount(body.email); onAccount?.(body.email); } })
+      .catch(() => { if (current) { setAccount(null); onAccount?.(null); } });
     return () => { current = false; };
   }, []);
 
@@ -48,7 +48,7 @@ export function SaveToAccount() {
           <div className="mt-4">
             <SignInForm idPrefix="save" submitLabel="Save map"
               intro="Enter your email and we'll send you a code. Your map is saved to that address, so you can open it on any device from Your maps. No password needed."
-              onSignedIn={({ email }) => { setAccount(email); setJustSaved(true); setOpen(false); }} />
+              onSignedIn={({ email }) => { setAccount(email); onAccount?.(email); setJustSaved(true); setOpen(false); }} />
           </div>
         </DialogPanel>
       </div>

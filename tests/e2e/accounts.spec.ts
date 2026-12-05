@@ -195,3 +195,20 @@ test("moving between the studio and Your maps with Back keeps the studio working
   await expect(page.getByText("This page couldn’t load")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("a signed-in customer starts a new map without a warning, and the previous map stays in Your maps", async ({ page }) => {
+  const email = unique("newmap");
+  await signIn(page, email);
+  await openStudio(page);
+  await uploadSketch(page);
+  await expect(page.getByText(`Saved to your account (${email})`)).toBeVisible();
+  let asked = false;
+  page.on("dialog", dialog => { asked = true; void dialog.dismiss(); });
+  await page.getByRole("link", { name: "New map" }).click();
+  await expect(page).toHaveURL(/\/create\?new$/);
+  await expect(page.getByRole("button", { name: "Upload sketch" })).toBeVisible();
+  expect(asked).toBe(false);
+  await page.goto("/account");
+  await expect(page.getByRole("button", { name: "Open in studio" })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Start a new map" })).toHaveAttribute("href", "/create?new");
+});
