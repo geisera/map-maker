@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import { CheckCircleIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import { Alert, Button, Field, Input } from "@/components/ui";
+import { submitWhenComplete } from "./auto-submit";
 
 type Status = { email: string; signedIn: boolean } | null;
 
@@ -28,6 +29,7 @@ export function SaveToAccount({ projectId, onSaved }: { projectId: string; onSav
   const [justSaved, setJustSaved] = useState<{ emailed: boolean } | null>(null);
   const [step, setStep] = useState<"email" | "code">("email");
   const [code, setCode] = useState("");
+  const tried = useRef<string | null>(null);
   const report = useRef(onSaved);
   useEffect(() => { report.current = onSaved; });
 
@@ -108,11 +110,12 @@ export function SaveToAccount({ projectId, onSaved }: { projectId: string; onSav
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!status) return;
+    if (!status || busy) return;
     setBusy(true); setError("");
     const response = await fetch("/api/account/session", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: status.email, code: code.replace(/\s/g, "") }),
+      // Read from the form: an automatic submit comes before the typed value reaches state.
+      body: JSON.stringify({ email: status.email, code: String(new FormData(event.currentTarget).get("code") ?? "").replace(/\s/g, "") }),
     }).catch(() => null);
     setBusy(false);
     if (!response?.ok) {
@@ -160,8 +163,8 @@ export function SaveToAccount({ projectId, onSaved }: { projectId: string; onSav
             </p>
             <form onSubmit={event => void signIn(event)} className="mt-5 space-y-4">
               <Field id="save-code" label="6-digit code">
-                <Input id="save-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7} required
-                  value={code} onChange={event => setCode(event.target.value)} className="max-w-40 tracking-widest" />
+                <Input id="save-code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7} required
+                  value={code} onChange={event => { setCode(event.target.value); if (!busy) submitWhenComplete(event, tried); }} className="max-w-40 tracking-widest" />
               </Field>
               {error && <Alert tone="error" role="alert">{error}</Alert>}
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

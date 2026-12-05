@@ -26,8 +26,8 @@ async function signIn(page: Page, email: string) {
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
   await expect(page.getByText(`We sent a 6-digit code to ${email}`)).toBeVisible();
+  // All six digits sign in without pressing Sign in.
   await page.getByLabel("6-digit code").fill(await latestCode(page, email));
-  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 }
 
@@ -58,10 +58,9 @@ test("saving a draft to an account keeps it on another device", async ({ page, b
   // The code typed in the studio signs this browser in.
   await page.getByRole("button", { name: "enter the code" }).click();
   await check.getByLabel("6-digit code").fill("000000");
-  await check.getByRole("button", { name: "Sign in" }).click();
   await expect(check.getByRole("alert")).toBeVisible();
+  // A wrong code is not sent again by itself; the right one signs in as soon as it is complete.
   await check.getByLabel("6-digit code").fill(savedCode);
-  await check.getByRole("button", { name: "Sign in" }).click();
   await expect(check).toHaveCount(0);
   await expect(page.getByText(`Saved to your account (${email}).`)).toBeVisible();
   expect((await (await page.request.get("/api/account/session")).json())).toMatchObject({ signedIn: true, email });
@@ -197,8 +196,8 @@ test("moving between the studio and Your maps with Back keeps the studio working
   await page.goto("/account");
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
+  // All six digits sign in without pressing Sign in.
   await page.getByLabel("6-digit code").fill(await latestCode(page, email));
-  await page.getByRole("button", { name: "Sign in" }).click();
 
   // Open the phone's map: the studio shows it (the studio this tab had open is shown again, with its images intact).
   await page.getByRole("listitem").filter({ hasText: "Phone map" }).getByRole("button", { name: "Open in studio" }).click();
