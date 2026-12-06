@@ -346,3 +346,35 @@ test("New map starts a blank map after confirming, and the new map is restored a
   await page.reload();
   await expect(page.getByLabel("Sketch to crop")).toBeVisible();
 });
+
+test("zoom enlarges the finished map inside its frame; nothing around it moves", async ({ page }) => {
+  await openStudio(page);
+  await uploadSketch(page);
+  await illustrate(page);
+  await expect(finishedMap(page)).toBeVisible({ timeout: 20_000 });
+  const frame = page.getByTestId("artwork-frame");
+  const zoom = page.getByRole("slider", { name: "Artwork zoom" });
+  const box = async (locator: typeof frame) => { const value = (await locator.boundingBox())!; return { x: Math.round(value.x), y: Math.round(value.y), width: Math.round(value.width), height: Math.round(value.height) }; };
+  // The artwork column can stick to the top of the window as the page scrolls, so the controls are
+  // compared with the frame, not with the page.
+  const layout = async () => {
+    const [f, s] = [await box(frame), await box(zoom)];
+    return { frame: { width: f.width, height: f.height }, slider: { x: s.x - f.x, y: s.y - f.y }, page: await page.evaluate(() => document.documentElement.scrollHeight) };
+  };
+  await expect.poll(async () => (await box(frame)).width).toBeGreaterThan(100);
+  const before = await layout();
+  const map = await box(finishedMap(page));
+
+  await zoom.fill("200");
+  await expect.poll(async () => (await box(finishedMap(page))).width).toBeGreaterThan(map.width * 1.9);
+  // The frame, the controls under it and the page keep their size and place.
+  expect(await layout()).toEqual(before);
+  // The view stays on the middle of the map: scrolled half of the extra width and height.
+  const scroll = await frame.evaluate(element => ({ left: element.scrollLeft, top: element.scrollTop, maxLeft: element.scrollWidth - element.clientWidth, maxTop: element.scrollHeight - element.clientHeight }));
+  expect(Math.abs(scroll.left - scroll.maxLeft / 2)).toBeLessThanOrEqual(2);
+  expect(Math.abs(scroll.top - scroll.maxTop / 2)).toBeLessThanOrEqual(2);
+
+  await zoom.fill("100");
+  await expect.poll(async () => (await box(finishedMap(page))).width).toBe(map.width);
+  expect(await layout()).toEqual(before);
+});
