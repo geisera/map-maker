@@ -17,6 +17,7 @@ import {
 
 import { centeredFrame, frameRatios, fullFrame as uncropped } from "@/lib/framing";
 import { PortraitCropper } from "./PortraitCropper";
+import { ZoomableArtwork } from "./ZoomableArtwork";
 import { OrderPrint } from "@/components/checkout/OrderPrint";
 import { IllustrationProgress } from "@/components/IllustrationProgress";
 import { StudioSteps, studioPanelId, type StudioStepKey } from "@/components/StudioSteps";
@@ -570,8 +571,8 @@ export function MapStudio() {
             </button>}
             {photo && !finished && !showOriginal && <PortraitCropper ratio={ratio} photo={photo} turns={turns} width={width} height={height} crop={crop} disabled={locked} onChange={next => { setCrop(next); setFramed(false); }}/>}
             <canvas ref={canvas} hidden aria-label="Prepared sketch"/>
-            {selected && finished && !showOriginal && !job && !compare && <div className="w-full overflow-auto"><div className="mx-auto w-full" style={{width: `${zoom}%`}}><Image src={assetUrl(selected.assetId)} alt="Finished illustrated map" unoptimized width={1024} height={1536}
-              onLoad={e => setArtRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} className={cx("h-auto rounded-md shadow-lg ring-1 ring-line mx-auto", zoom === 100 ? "max-h-[75vh] w-auto max-w-full" : "w-full max-w-none")} /></div></div>}
+            {selected && finished && !showOriginal && !job && !compare && <ZoomableArtwork key={selected.assetId} src={assetUrl(selected.assetId)}
+              alt="Finished illustrated map" zoom={zoom} onRatio={setArtRatio} />}
             {selected && finished && !showOriginal && !job && <div className="flex flex-wrap justify-center gap-2"><Button onClick={() => { setZoom(100); setCompare(value => !value); }}>{compare ? "Finished map" : "Compare with sketch"}</Button><Button onClick={() => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); else void artwork.current?.requestFullscreen?.().catch(() => {}); }}>Fullscreen</Button>{!compare && <label className="flex items-center gap-2 text-sm">Zoom <input type="range" aria-label="Artwork zoom" min={100} max={250} value={zoom} onChange={e => setZoom(Number(e.target.value))}/></label>}</div>}
             {compare && selected && sourceUrl && finished && !showOriginal && !job && <div className="w-full space-y-3"><div className="relative overflow-hidden rounded-md"><Image src={assetUrl(selected.assetId)} alt="Finished map" unoptimized width={1024} height={1536} className="h-auto w-full" style={{aspectRatio: artRatio ?? "auto", objectFit: "contain"}}/><Image src={preparedPreview || sourceUrl} alt="Prepared sketch" unoptimized width={photo?.width || 1} height={photo?.height || 1} className="absolute inset-0 h-full w-full object-contain bg-well" style={{clipPath: `inset(0 ${100-comparison}% 0 0)`}}/><div aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-white" style={{left: `${comparison}%`}}/></div><label className="block text-sm text-muted">Current prepared sketch / finished map<input aria-label="Before and after comparison" className="block w-full" type="range" min={0} max={100} value={comparison} onChange={e => setComparison(Number(e.target.value))}/></label></div>}
             {restoring && <p role="status" className="py-16 text-sm text-muted">{copy.draft.restoring}</p>}
