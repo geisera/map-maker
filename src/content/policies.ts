@@ -17,7 +17,7 @@ export function contactLine(env: Record<string, string | undefined> = process.en
   return email ? `email ${email}` : "reply to any email we sent about your order";
 }
 
-const updated = "December 5, 2026";
+const updated = "December 6, 2026";
 const who = `${business.tradeName} is a trade name of ${business.legalName}, a single-member limited liability company ("we", "us").`;
 
 export function policies(contact = contactLine()): Record<"terms" | "privacy" | "refunds" | "shipping", Policy> {
@@ -49,7 +49,12 @@ export function policies(contact = contactLine()): Record<"terms" | "privacy" | 
           "Colours on paper or canvas can look different from your screen, and canvas prints lose a small margin at the edges as shown on the proof.",
           "If our print partner cannot make or ship your order, we will tell you and refund you in full.",
         ] },
+        { heading: "Digital files", paragraphs: [
+          "You can buy the full-resolution file of a finished map without a print. After payment it is available as JPEG and PNG, without the watermark, from your order page and your account. Prices are in US dollars; sales tax, where it applies, is added at checkout. Nothing is shipped, so you may buy one from anywhere.",
+          "You may use a digital file you buy, and the file that comes with a print, for personal and commercial projects, including products you sell, such as books, games and prints. You may not resell or give away the file itself as a stand-alone digital image or stock asset.",
+        ] },
         { heading: "All sales are final", paragraphs: [
+          "Digital files are delivered as soon as payment is confirmed, so they cannot be refunded. If a file is missing or will not open, contact us and we will put it right.",
           "Because every print is made to order from your own map, we do not offer refunds, returns or cancellations once an order is paid. Damaged, faulty or lost prints are reprinted free of charge; see the refunds and reprints policy.",
         ] },
         { heading: "Availability and changes", paragraphs: [
@@ -123,6 +128,9 @@ export function policies(contact = contactLine()): Record<"terms" | "privacy" | 
           "Differences in your sketch or in the AI illustration that you could see before ordering.",
           "Small colour differences between your screen and the printed material.",
           "Delivery problems caused by an incorrect address entered at checkout.",
+        ] },
+        { heading: "Digital files", paragraphs: [
+          "A digital file is delivered as soon as payment is confirmed, so it cannot be refunded or exchanged. If the download is missing, incomplete or will not open, contact us and we will send it again.",
         ] },
         { heading: "Orders we cannot fulfil", paragraphs: [
           "If our print partner cannot make or ship your order, we will tell you and refund the full amount you paid, including sales tax, to your original payment method.",

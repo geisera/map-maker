@@ -16,7 +16,7 @@ type Order = {
   reference: string; status: string; currency: string; totalCents: number;
   copies: number; shippingMethod: string; product: string; size: string;
   fulfilment: Fulfilment; shipments: Shipment[]; taxCents: number; refundedCents: number; fullFile: boolean;
-  discountCents?: number; discountCode?: string | null;
+  discountCents?: number; discountCode?: string | null; digital?: boolean;
 };
 
 const badges: Record<Fulfilment, { label: string; tone: "neutral" | "warn" | "success" | "error" }> = {
@@ -24,6 +24,7 @@ const badges: Record<Fulfilment, { label: string; tone: "neutral" | "warn" | "su
   on_hold: { label: "Preparing", tone: "neutral" }, submitted: { label: "Sent to printer", tone: "neutral" },
   in_production: { label: "Printing", tone: "neutral" }, shipped: { label: "Shipped", tone: "success" },
   cancelled: { label: "Cancelled", tone: "error" }, failed: { label: "Needs attention", tone: "error" },
+  delivered: { label: "Ready to download", tone: "success" },
 };
 
 export function OrderStatus() {
@@ -50,8 +51,8 @@ export function OrderStatus() {
   // Description list in a card (template: 03-left-aligned-in-card).
   const rows = order ? [
     ["Order", order.reference],
-    ["Print", `${order.copies} × ${order.product}, ${order.size}`],
-    ["Delivery", order.shippingMethod],
+    ...(order.digital ? [["Item", "Digital file: full-resolution JPEG + PNG"]]
+      : [["Print", `${order.copies} × ${order.product}, ${order.size}`], ["Delivery", order.shippingMethod]]),
     ...(order.discountCents ? [[order.discountCode ? `Discount (${order.discountCode})` : "Discount", `−${formatCents(order.discountCents, order.currency)}`]] : []),
     ...(order.taxCents > 0 ? [["Sales tax", formatCents(order.taxCents, order.currency)]] : []),
     [order.taxCents > 0 ? "Total paid" : "Total", formatCents(order.totalCents + order.taxCents, order.currency)],
@@ -81,11 +82,16 @@ export function OrderStatus() {
         {order.fullFile && <section aria-labelledby="full-file" className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-surface px-4 py-5 shadow-xs ring-1 ring-line sm:px-6">
           <div>
             <h2 id="full-file" className="text-base/7 font-semibold text-ink">Your map file</h2>
-            <p className="mt-1 text-sm text-muted">The full-resolution illustration, without a watermark, comes with your print. It’s yours to keep for personal use.</p>
+            <p className="mt-1 text-sm text-muted">{order.digital
+              ? "The full-resolution illustration, without a watermark, as JPEG and PNG. You may use it for personal and commercial projects, as our terms describe."
+              : "The full-resolution illustration, without a watermark, as JPEG and PNG, comes with your print. You may use it for personal and commercial projects, as our terms describe."}</p>
           </div>
-          <a href={`/api/orders/${id}/download${key ? `?key=${encodeURIComponent(key)}` : ""}`} download
-            className={buttonClass("primary", "md", "shrink-0")}>
-            <ArrowDownTrayIcon aria-hidden="true" className="-ml-0.5 size-5" /> Download full resolution</a>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {(["jpg", "png"] as const).map((format, index) => <a key={format} download
+              href={`/api/orders/${id}/download?${new URLSearchParams({ ...(key ? { key } : {}), ...(format === "png" ? { format } : {}) })}`}
+              className={buttonClass(index === 0 ? "primary" : "secondary", "md")}>
+              <ArrowDownTrayIcon aria-hidden="true" className="-ml-0.5 size-5" /> Download {format.toUpperCase()}</a>)}
+          </div>
         </section>}
         {order.shipments.length > 0 && <section aria-labelledby="tracking" className="overflow-hidden rounded-lg bg-surface shadow-xs ring-1 ring-line">
           <h2 id="tracking" className="px-4 py-5 text-base/7 font-semibold text-ink sm:px-6">Tracking</h2>

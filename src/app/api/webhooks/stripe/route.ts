@@ -3,7 +3,8 @@ import Stripe from "stripe";
 import { commerceConfig } from "@/lib/commerce";
 import { isUuid } from "@/lib/draft";
 import { fulfilOrder } from "@/lib/fulfilment";
-import { customerFrom } from "@/lib/customer";
+import { customerFrom, digitalCustomerFrom } from "@/lib/customer";
+import { deliverDigitalOrder } from "@/lib/digital";
 import { recordDisputeAlert, syncRefund } from "@/lib/operations";
 import { confirmMapPayment, ensureCustomer, fulfilmentOrder, linkProject, recordDispute, recordEmailConsent } from "@/lib/storage";
 
@@ -35,7 +36,10 @@ export async function POST(request: Request) {
     if (session.payment_status !== "paid") return new Response(null, { status: 204 });
     const order = session.metadata?.order_id;
     const reference = session.metadata?.merchant_reference;
-    const customer = customerFrom(session);
+    // A digital file ships nowhere: its buyer is who paid, without a delivery address.
+    const digital = session.metadata?.kind === "digital";
+    const buyer = digital ? digitalCustomerFrom(session) : null;
+    const customer = digital ? buyer?.customer ?? null : customerFrom(session);
     if (session.mode !== "payment" || session.status !== "complete" || session.livemode !== event.livemode ||
         !isUuid(order) || order !== session.client_reference_id || !reference || !customer ||
         session.amount_total == null || !session.currency)
@@ -46,7 +50,7 @@ export async function POST(request: Request) {
     const tax = session.total_details?.amount_tax ?? 0;
     const discount = session.total_details?.amount_discount ?? 0;
     await confirmMapPayment(order, reference, session.id, session.amount_total - tax, session.currency.toUpperCase(),
-      customer.address.country, customer, tax, discount);
+      digital ? buyer?.country ?? "" : customer.address?.country ?? "", customer, tax, discount);
     // As in Shopify, the payment email is the customer's account: its maps and orders appear when they sign in.
     after(async () => {
       if (customer.email) await ensureCustomer(customer.email).then(id => linkOrderProject(order, id))
@@ -54,7 +58,8 @@ export async function POST(request: Request) {
       // Giving us an address at checkout agrees to our emails (review request), as the terms say.
       if (customer.email) await recordEmailConsent(customer.email, "order")
         .catch(error => console.error("[consent] not recorded", error instanceof Error ? error.message : error));
-      await fulfilOrder(order);
+      if (digital) await deliverDigitalOrder(order);
+      else await fulfilOrder(order);
     });
     return new Response(null, { status: 204 });
   } catch {

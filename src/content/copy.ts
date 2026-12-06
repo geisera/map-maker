@@ -87,6 +87,16 @@ export const progressCopy = {
 
 export const checkoutCopy = {
   heading: "Order a print",
+  kind: {
+    legend: "What would you like?",
+    print: "A print", printDescription: "A poster or canvas, printed and shipped to you, with the digital file included.",
+    digital: "Digital file only",
+    digitalDescription: (size: string | null) => `The full-resolution map${size ? ` (${size})` : ""}, without the watermark, as JPEG and PNG. Download it right after paying.`,
+    digitalLine: "Digital file: full-resolution JPEG + PNG",
+    digitalNote: "No watermark. For personal and commercial use.",
+    licence: "Use the file for personal and commercial projects; see the terms.",
+    finalSale: "All sales are final: the file is delivered as soon as you pay.",
+  },
   discount: {
     label: "Discount code",
     apply: "Apply", checking: "Checking…", remove: "Remove",
@@ -145,6 +155,7 @@ export const checkoutCopy = {
     shipped: "Your print has shipped.",
     cancelled: "Our print partner cancelled this order. We have emailed you about a replacement or refund.",
     failed: "We could not send this order to our print partner. We have emailed you about a replacement or refund.",
+    delivered: "Payment confirmed. Your map is ready to download below.",
   },
   orderMissing: "That order could not be found.",
   backToStudio: "Back to the studio",

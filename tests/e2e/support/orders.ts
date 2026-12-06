@@ -27,8 +27,8 @@ export async function checkout(page: Page) {
 }
 
 // Pays the stand-in session and delivers Stripe's signed checkout.session.completed event.
-// The customer's email defaults to ada@example.com.
-export async function pay(page: Page, row: Row, customer: { email?: string } = {}) {
+// The customer's email defaults to ada@example.com, the billing country to US.
+export async function pay(page: Page, row: Row, customer: { email?: string; country?: string } = {}) {
   const session = await (await page.request.post(`${servicesUrl}/__stripe/complete/${row.stripe_session_id}`, { data: customer })).json();
   const payload = JSON.stringify({ id: `evt_${Date.now()}`, object: "event", type: "checkout.session.completed", livemode: false,
     data: { object: session } });

@@ -1,3 +1,4 @@
+import { isDigital } from "../config/digital.ts";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { costRiseAllowed, products, sizes, type ProductKey, type ShippingMethod, type SizeKey } from "../config/catalog.ts";
 import { commerceConfig, CommerceUnavailable, type CommerceConfig } from "./commerce.ts";
@@ -37,13 +38,14 @@ export function validCallbackToken(config: Pick<CommerceConfig, "prodigiKey">, o
 
 // Never lets a later Prodigi status move an order backwards.
 const rank: Record<FulfilmentStatus, number> = {
-  not_started: 0, queued: 1, on_hold: 1, failed: 1, submitted: 2, in_production: 3, shipped: 4, cancelled: 5,
+  not_started: 0, queued: 1, on_hold: 1, failed: 1, submitted: 2, in_production: 3, shipped: 4, cancelled: 5, delivered: 6,
 };
 export function nextStatus(current: FulfilmentStatus, reported: OrderState["stage"]): FulfilmentStatus {
   return rank[reported] >= rank[current] ? reported : current;
 }
 
 function describe(order: FulfilmentOrder) {
+  if (isDigital(order.map_proofs.product)) return "the high-resolution digital file of your map";
   const product = products[order.map_proofs.product as ProductKey]?.label ?? order.map_proofs.product;
   const size = sizes[order.map_proofs.size as SizeKey]?.label ?? order.map_proofs.size;
   return `${order.map_quotes.copies} × ${product}, ${size}`;

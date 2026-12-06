@@ -14,7 +14,7 @@ import { finishEmail, reserveEmail, type Shipment } from "./storage.ts";
 const trackingFor = (shipment: { carrier: string | null; trackingNumber: string | null; trackingUrl: string | null }) =>
   trackingLink(shipment.carrier, shipment.trackingNumber, shipment.trackingUrl);
 
-export type EmailKind = "confirmed" | "shipped" | "problem" | "refunded";
+export type EmailKind = "confirmed" | "shipped" | "problem" | "refunded" | "digital";
 export type EmailOrder = {
   id: string; reference: string; to: string | null; name: string | null; totalCents: number; currency: string;
   description: string; shipments?: Shipment[]; problem?: string; refundedCents?: number;
@@ -32,6 +32,12 @@ export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string 
     lines.push(`Thank you for your order. We have received your payment of ${formatCents(order.totalCents, order.currency)} for ${order.description}.`,
       "We will email you again when it ships.",
       `As thanks, your daily illustrations have started again: you can make ${illustrationsPerVisitorPerDay} more in the studio today.`);
+  } else if (kind === "digital") {
+    subject = `Your map ${order.reference} is ready to download`;
+    lines.push(`Thank you for your order. We have received your payment of ${formatCents(order.totalCents, order.currency)} for ${order.description}.`,
+      link ? `Download the full-resolution JPEG and PNG, without the watermark, from your order page: ${link}` : "Download the full-resolution JPEG and PNG from your order page.",
+      "The link keeps working, so keep this email. You may use the file for personal and commercial projects, as our terms describe.",
+      `As thanks, your daily illustrations have started again: you can make ${illustrationsPerVisitorPerDay} more in the studio today.`);
   } else if (kind === "shipped") {
     subject = `Your print order ${order.reference} has shipped`;
     lines.push(`${order.description} is on its way.`);
@@ -40,7 +46,7 @@ export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string 
       lines.push(`${carrierLabel(shipment.carrier, shipment.service)}: ${tracking}${trackingFor(shipment) ? ` (${trackingFor(shipment)})` : ""}`);
     }
   } else if (kind === "refunded") {
-    subject = `Your print order ${order.reference} has been cancelled and refunded`;
+    subject = `Your order ${order.reference} has been cancelled and refunded`;
     lines.push(`We have cancelled ${order.description} and refunded ${formatCents(order.refundedCents ?? order.totalCents, order.currency)} to your original payment method.`,
       "Refunds usually appear within 5–10 business days.");
   } else {

@@ -93,7 +93,7 @@ test("a held order can be sent at Prodigi's current price, then cancelled at Pro
   const refunds = await (await page.request.get(`${servicesUrl}/__stripe/refunds`)).json();
   expect(refunds).toHaveLength(1);
   expect((await prodigiOrders(page))[0].order).toMatchObject({ status: { stage: "Cancelled" } });
-  expect((await emails(page)).map(item => item.subject)).toContain(`Your print order ${row.merchant_reference} has been cancelled and refunded`);
+  expect((await emails(page)).map(item => item.subject)).toContain(`Your order ${row.merchant_reference} has been cancelled and refunded`);
   await expect(page.getByRole("button", { name: "Cancel and refund" })).toHaveCount(0);
 
   // The customer's page shows the cancellation; a repeated refund request is refused.
