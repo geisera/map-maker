@@ -1,12 +1,13 @@
 import { downloadName, isUuid } from "@/lib/draft";
-import { screenCopy, watermarkedCopy } from "@/lib/map-images";
+import { bannerCopy } from "@/lib/map-images";
 import { jpegSize } from "@/lib/proof";
 import { readSession } from "@/lib/session";
 import { readAccount } from "@/lib/account-session";
 import { customerAsset, draftFailure, NotFound, ownedAsset, readObject } from "@/lib/storage";
 
 // Streams a private draft image to the browser that owns it, or to the signed-in customer who saved it.
-// Finished maps (role "output") only leave as a 1536 px screen copy; ?download adds the watermark, and
+// Finished maps (role "output") only leave as a 1536 px screen copy with the WorldbuilderMaps.com banner
+// (shown, saved and downloaded alike: ?download only names the file), and
 // ?meta returns the full-resolution size as JSON. The full file is for print buyers only
 // (/api/orders/[id]/download). Uploaded sketches are the customer's own and are served as stored.
 export async function GET(request: Request, ctx: RouteContext<"/api/assets/[id]">) {
@@ -29,7 +30,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/assets/[id]"
       return Response.json({ width: size?.width ?? null, height: size?.height ?? null }, { headers: { "Cache-Control": "private, max-age=3600" } });
     }
     const download = params.get("download");
-    const bytes = !finished ? stored : download !== null ? await watermarkedCopy(stored) : await screenCopy(stored);
+    const bytes = !finished ? stored : await bannerCopy(stored);
     const headers: Record<string, string> = {
       "Content-Type": "image/jpeg",
       // An asset never changes, so the browser may keep its copy.

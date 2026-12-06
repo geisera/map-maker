@@ -218,7 +218,7 @@ test("a running illustration resumes after a reload, and an edit can be cancelle
   await toStep(page, "Create");
   const download = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download preview" }).click()]);
   expect(download[0].suggestedFilename()).toBe("sketch-v1-illustrated.jpg");
-  await expect(page.getByText("The download is a screen-size preview with a small watermark.")).toBeVisible();
+  await expect(page.getByText("The download is a screen-size preview with the WorldbuilderMaps.com watermark.")).toBeVisible();
 });
 
 test("illustrations are generated at the largest size, and at the standard size if the model refuses it", async ({ page }) => {
@@ -237,18 +237,11 @@ test("illustrations are generated at the largest size, and at the standard size 
   const src = await finishedMap(page).getAttribute("src");
   expect(await (await page.request.get(`${src}?meta`)).json()).toEqual({ width, height });
 
-  // The free download is the same screen-size copy with a watermark in its bottom-right corner.
+  // The free download is the same banner-marked screen copy the studio shows (see tests/map-images.test.mjs).
   const display = Buffer.from(await (await page.request.get(src!)).body());
   const preview = Buffer.from(await (await page.request.get(`${src}?download=v1`)).body());
-  const [displayMeta, previewMeta] = await Promise.all([sharp(display).metadata(), sharp(preview).metadata()]);
-  expect(`${previewMeta.width}x${previewMeta.height}`).toBe(shown);
-  // stats() reads the whole input, so each region is cut out first.
-  const mean = async (bytes: Buffer, region: { left: number; top: number; width: number; height: number }) =>
-    (await sharp(await sharp(bytes).extract(region).toBuffer()).stats()).channels[0].mean;
-  const corner = (bytes: Buffer, meta: { width?: number; height?: number }) => mean(bytes, { left: meta.width! - 360, top: meta.height! - 80, width: 340, height: 60 });
-  expect(await corner(display, displayMeta) - await corner(preview, previewMeta)).toBeGreaterThan(15);
-  const middle = (bytes: Buffer) => mean(bytes, { left: 400, top: 400, width: 100, height: 100 });
-  expect(Math.abs(await middle(display) - await middle(preview))).toBeLessThan(3);
+  expect(`${(await sharp(preview).metadata()).width}x${(await sharp(preview).metadata()).height}`).toBe(shown);
+  expect(preview.equals(display)).toBe(true);
 
   await resetServices(page);
   await steer(page, { refuseImageLongEdgeOver: 1536 });
