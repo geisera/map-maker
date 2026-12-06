@@ -95,6 +95,7 @@ export const checkoutCopy = {
     digitalLine: "Digital file: full-resolution JPEG + PNG",
     digitalNote: "No watermark. For personal and commercial use.",
     licence: "Use the file for personal and commercial projects; see the terms.",
+    finalSale: "All sales are final: the file is delivered as soon as you pay.",
   },
   discount: {
     label: "Discount code",

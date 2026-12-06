@@ -442,7 +442,7 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
               {!digital && <li className="flex gap-2"><TruckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink" /><span>{checkoutCopy.trust.made}</span></li>}
               {digital && <li className="flex gap-2"><ShieldCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" /><span>{checkoutCopy.kind.licence}</span></li>}
             </ul>
-            <p className="mt-3 text-xs text-muted">{checkoutCopy.finalSale} By continuing you agree to the{" "}
+            <p className="mt-3 text-xs text-muted">{digital ? checkoutCopy.kind.finalSale : checkoutCopy.finalSale} By continuing you agree to the{" "}
               <Link href="/terms" className="underline underline-offset-2">terms</Link> and the{" "}
               <Link href="/refunds" className="underline underline-offset-2">refunds and reprints policy</Link>.</p>
           </div>
