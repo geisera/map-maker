@@ -30,3 +30,12 @@ for (const [width, height] of [[3504, 2336], [2336, 3504]]) {
     assert.ok(light > 5, "the address is written along the banner");
   });
 }
+
+test("the print proof copy is unmarked and preview-size", async () => {
+  const { proofCopy, proofLongEdge } = await import("../src/lib/map-images.ts");
+  const flat = await sharp({ create: { width: 3504, height: 2336, channels: 3, background: { r: 200, g: 200, b: 200 } } }).jpeg().toBuffer();
+  const proof = await proofCopy(new Uint8Array(flat));
+  const { data, info } = await sharp(proof).greyscale().raw().toBuffer({ resolveWithObject: true });
+  assert.equal(Math.max(info.width, info.height), proofLongEdge);
+  for (let index = 0; index < data.length; index += 97) assert.ok(Math.abs(data[index] - 200) <= 4, "no banner anywhere");
+});

@@ -58,5 +58,13 @@ export async function bannerCopy(bytes: Uint8Array) {
     .jpeg({ quality: 88, mozjpeg: true }).toBuffer());
 }
 
+// The print proof in the order form: unmarked, and only large enough for its 600 px preview canvas.
+export const proofLongEdge = 900;
+export async function proofCopy(bytes: Uint8Array) {
+  return new Uint8Array(await sharp(bytes, { limitInputPixels: false }).autoOrient()
+    .resize(proofLongEdge, proofLongEdge, { fit: "inside", withoutEnlargement: true, kernel: "lanczos3" })
+    .toColourspace("srgb").jpeg({ quality: 82, mozjpeg: true }).toBuffer());
+}
+
 // The free download: the same copy as shown in the studio.
 export const watermarkedCopy = bannerCopy;

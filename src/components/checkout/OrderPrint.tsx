@@ -128,7 +128,8 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
   useEffect(() => {
     const element = new Image();
     element.onload = () => setImage(element);
-    element.src = imageUrl;
+    // The proof is drawn from an unmarked preview-size copy, without the WorldbuilderMaps.com banner.
+    element.src = `${imageUrl}?proof`;
     let live = true;
     fetch(`${imageUrl}?meta`).then(response => response.ok ? response.json() : null)
       .then(size => { if (live && size?.width && size?.height) setFullSize(size); }).catch(() => undefined);
