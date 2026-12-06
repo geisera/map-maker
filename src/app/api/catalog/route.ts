@@ -2,6 +2,7 @@ import { maxCopies, pricing, products, shippingMethods, sizes, usStates, type Pr
 import { connection } from "next/server";
 import { commerceConfig, CommerceUnavailable } from "@/lib/commerce";
 import { automaticTax } from "@/lib/stripe";
+import { digitalFile } from "@/config/digital";
 
 // What the studio may offer. Ordering stays hidden unless checkout is configured for this deployment.
 export async function GET() {
@@ -24,6 +25,8 @@ export async function GET() {
     taxAtCheckout: automaticTax(),
     pricingConfirmed: pricing.pricingConfirmed,
     maxCopies,
+    // The full-resolution file alone, without a print.
+    digital: { priceCents: digitalFile.priceCents, label: digitalFile.label },
     shippingMethods: Object.keys(shippingMethods),
     states: Object.entries(usStates).map(([code, name]) => ({ code, name })),
     sizes: Object.entries(sizes).map(([key, size]) => ({ key, label: size.label })),

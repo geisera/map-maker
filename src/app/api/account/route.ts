@@ -4,6 +4,8 @@ import { readAccount } from "@/lib/account-session";
 import { fullDownloadPath, fullFileAvailable } from "@/lib/order-download";
 import { orderKey, orderUrl } from "@/lib/order-link";
 import { accountDrafts, accountOrders } from "@/lib/storage";
+import { isDigital } from "@/config/digital";
+import { digitalLabel } from "@/lib/digital";
 
 // The signed-in customer's saved maps and the orders paid with their email address.
 export async function GET(request: Request) {
@@ -22,7 +24,8 @@ export async function GET(request: Request) {
       orders: orders.map(order => ({
         id: order.id, reference: order.merchant_reference, placedAt: order.created_at, status: order.status, fulfilment: order.fulfilment_status,
         totalCents: order.total_cents + (order.tax_cents ?? 0), currency: order.currency,
-        description: `${order.map_quotes?.copies ?? 1} × ${products[order.map_proofs?.product as ProductKey]?.label ?? "Print"}, ${sizes[order.map_proofs?.size as SizeKey]?.label ?? ""}`,
+        description: isDigital(order.map_proofs?.product) ? digitalLabel
+          : `${order.map_quotes?.copies ?? 1} × ${products[order.map_proofs?.product as ProductKey]?.label ?? "Print"}, ${sizes[order.map_proofs?.size as SizeKey]?.label ?? ""}`,
         url: orderUrl(origin, order.id).replace(origin, ""),
         // The full-resolution, unmarked map comes with every paid print order.
         downloadUrl: fullFileAvailable(order) ? fullDownloadPath(order.id, orderKey(order.id)) : null,

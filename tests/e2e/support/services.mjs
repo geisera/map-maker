@@ -227,7 +227,8 @@ function stripeCreateSession(request, body, response) {
   const form = new URLSearchParams(body.toString());
   const unit = Number(form.get("line_items[0][price_data][unit_amount]"));
   const quantity = Number(form.get("line_items[0][quantity]"));
-  const shipping = Number(form.get("shipping_options[0][shipping_rate_data][fixed_amount][amount]"));
+  // A digital file has no shipping option.
+  const shipping = Number(form.get("shipping_options[0][shipping_rate_data][fixed_amount][amount]") ?? 0);
   const id = `cs_test_${sessions.size + 1}${Date.now()}`;
   // A promotion code comes off the line items (never shipping), as Stripe applies it.
   const promotion = promotionCodes.get(form.get("discounts[0][promotion_code]") ?? "");
@@ -256,16 +257,19 @@ function stripePay(id, body, response) {
   const details = JSON.parse(body.toString() || "{}");
   Object.assign(session, {
     status: "complete", payment_status: "paid", livemode: false, payment_intent: `pi_${id}`,
-    metadata: { order_id: session.params["metadata[order_id]"], merchant_reference: session.params["metadata[merchant_reference]"] },
-    customer_details: { email: details.email ?? "ada@example.com", name: "Ada Lovelace", phone: null },
+    metadata: { order_id: session.params["metadata[order_id]"], merchant_reference: session.params["metadata[merchant_reference]"],
+      ...(session.params["metadata[kind]"] ? { kind: session.params["metadata[kind]"] } : {}) },
+    customer_details: { email: details.email ?? "ada@example.com", name: "Ada Lovelace", phone: null,
+      address: { line1: null, line2: null, city: null, state: null, postal_code: "17101", country: details.country ?? "US" } },
     // Stand-in Stripe Tax: 6% of goods and shipping when automatic tax is on.
     ...(() => {
       const base = session.total_details?.amount_tax ? session.amount_total - session.total_details.amount_tax : session.amount_total;
       const tax = session.params["automatic_tax[enabled]"] === "true" ? Math.round(base * 0.06) : 0;
       return { amount_total: base + tax, total_details: { amount_tax: tax, amount_shipping: 0, amount_discount: session.total_details?.amount_discount ?? 0 } };
     })(),
-    collected_information: { shipping_details: { name: "Ada Lovelace", address: {
-      line1: "1 Market St", line2: null, city: "Harrisburg", state: "PA", postal_code: "17101", country: "US" } } },
+    // Checkout collects a delivery address only when it offers shipping (not for a digital file).
+    collected_information: session.params["shipping_options[0][shipping_rate_data][fixed_amount][amount]"] === undefined ? null
+      : { shipping_details: { name: "Ada Lovelace", address: { line1: "1 Market St", line2: null, city: "Harrisburg", state: "PA", postal_code: "17101", country: "US" } } },
   });
   const redeemed = promotionCodes.get(session.promotion_code_id ?? "");
   if (redeemed) redeemed.times_redeemed += 1;
@@ -360,6 +364,10 @@ function storage(path, method, body, response, headers = {}) {
     if (objects.has(path) && headers["x-upsert"] !== "true") return send(response, 409, { error: "Duplicate" });
     objects.set(path, body);
     return send(response, 200, { Key: path });
+  }
+  if (method === "GET" && path.startsWith("info/")) {
+    const object = path.replace(/^info\/authenticated\//, "");
+    return objects.has(object) ? send(response, 200, { name: object, size: objects.get(object).length }) : send(response, 400, { error: "not_found" });
   }
   if (method === "GET") {
     const object = path.replace(/^authenticated\//, "");
@@ -487,7 +495,11 @@ http.createServer(async (request, response) => {
     if (url.pathname.startsWith("/storage/v1/object/sign/") && request.method === "GET") {
       const object = decodeURIComponent(url.pathname.slice(24));
       if (url.searchParams.get("token") !== `e2e-${object}` || !objects.has(object)) return send(response, 400, { error: "invalid_signature" });
-      return send(response, 200, objects.get(object), "image/jpeg");
+      // ?download=name saves the file under that name, as Supabase's signed links do.
+      const name = url.searchParams.get("download");
+      response.writeHead(200, { "Content-Type": object.endsWith(".png") ? "image/png" : "image/jpeg",
+        ...(name ? { "Content-Disposition": `attachment; filename="${name}"` } : {}) });
+      return response.end(objects.get(object));
     }
     if (url.pathname.startsWith("/__stripe/pay/")) {
       const session = [...sessions.values()].find(item => item.id === url.pathname.slice(14));

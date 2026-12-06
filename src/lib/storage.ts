@@ -307,7 +307,7 @@ export async function ownedProof(session: string, id: string) {
 }
 
 export async function insertQuote(quote: Omit<QuoteRow, "id"> & {
-  destination_country: string; destination_postal_code: string; destination_state: string; supplier_quote: unknown;
+  destination_country: string; destination_postal_code: string | null; destination_state: string | null; supplier_quote: unknown;
 }) {
   const rows = await rest<QuoteRow[]>("map_quotes?select=*", {
     method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(quote),
@@ -356,7 +356,8 @@ export function draftFailure(error: unknown) {
 
 export type Customer = {
   name: string; email: string | null; phone: string | null;
-  address: { line1: string; line2: string | null; city: string; state: string; postalCode: string; country: string };
+  // The delivery address; null for a digital file, which nothing ships.
+  address: { line1: string; line2: string | null; city: string; state: string; postalCode: string; country: string } | null;
 };
 
 // total is the pre-tax amount (it must match the quote); tax is what Stripe Tax added.
@@ -372,7 +373,7 @@ export async function confirmMapPayment(order: string, reference: string, sessio
 
 // ---- Fulfilment (Phase 5). Server-side only: these read orders without a browser session. ----
 
-export type FulfilmentStatus = "not_started" | "queued" | "on_hold" | "submitted" | "in_production" | "shipped" | "cancelled" | "failed";
+export type FulfilmentStatus = "not_started" | "queued" | "on_hold" | "submitted" | "in_production" | "shipped" | "cancelled" | "failed" | "delivered";
 export type Shipment = { id: string; carrier: string | null; service: string | null; trackingNumber: string | null; trackingUrl: string | null; dispatchedAt: string | null; status: string | null };
 export type FulfilmentOrder = OrderRow & {
   customer: Customer | null; fulfilment_status: FulfilmentStatus; prodigi_order_id: string | null;
@@ -427,7 +428,7 @@ export async function staleSubmittedOrders(olderThan: Date, limit = 10) {
 }
 
 // Reserves an email so it is sent at most once. Returns false when it was already reserved.
-export async function reserveEmail(orderId: string, kind: "confirmed" | "shipped" | "problem" | "refunded") {
+export async function reserveEmail(orderId: string, kind: "confirmed" | "shipped" | "problem" | "refunded" | "digital") {
   const response = await call("/rest/v1/map_order_emails", {
     method: "POST", headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
     body: JSON.stringify({ order_id: orderId, kind }),
@@ -471,15 +472,33 @@ export async function editionNumber(versionId: string, createdAt: string) {
 }
 
 // A time-limited download link for a private object, for the print service to fetch.
-export async function signedPrintUrl(key: string, expiresInSeconds: number) {
+export const signedPrintUrl = (key: string, expiresInSeconds: number) => signedUrl(key, expiresInSeconds, printBucket);
+
+// The customer's full-resolution files: the original JPEG (the stored asset) and a PNG made from it once,
+// kept beside the print files.
+export const downloadPngKey = (assetSha: string) => `downloads/${assetSha}.png`;
+export async function hasPrintObject(key: string) {
+  const response = await call(`/storage/v1/object/info/authenticated/${objectPath(key, printBucket)}`, { timeout: 15000 });
+  return response.ok;
+}
+export async function storeDownloadPng(key: string, bytes: Uint8Array) {
+  await putObject(key, bytes, { upsert: true, timeout: 120000, to: printBucket, contentType: "image/png" });
+}
+export const signedAssetUrl = (key: string, expiresInSeconds: number, download?: string) => signedUrl(key, expiresInSeconds, bucket, download);
+export const signedDownloadUrl = (key: string, expiresInSeconds: number, download?: string) => signedUrl(key, expiresInSeconds, printBucket, download);
+
+// download: a file name, so the link saves the file under that name instead of opening it.
+async function signedUrl(key: string, expiresInSeconds: number, from: string, download?: string) {
   const { url } = config();
-  const response = await call(`/storage/v1/object/sign/${objectPath(key, printBucket)}`, {
+  const response = await call(`/storage/v1/object/sign/${objectPath(key, from)}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: expiresInSeconds }),
   });
   if (!response.ok) throw new StorageUnavailable(`Signed link returned HTTP ${response.status}`);
   const body = await response.json() as { signedURL?: string };
   if (!body.signedURL) throw new StorageUnavailable("Signed link missing");
-  return new URL(`/storage/v1${body.signedURL.startsWith("/") ? "" : "/"}${body.signedURL}`, url).toString();
+  const signed = new URL(`/storage/v1${body.signedURL.startsWith("/") ? "" : "/"}${body.signedURL}`, url);
+  if (download) signed.searchParams.set("download", download);
+  return signed.toString();
 }
 
 

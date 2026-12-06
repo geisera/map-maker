@@ -1,3 +1,4 @@
+import { isDigital } from "../config/digital.ts";
 import { commerceConfig } from "./commerce.ts";
 import { sendAdminAlert, sendOrderEmail } from "./email.ts";
 import { fulfilOrder } from "./fulfilment.ts";
@@ -56,7 +57,8 @@ export async function cancelAndRefund(orderId: string, actor: string): Promise<A
   const size = sizes[order.map_proofs.size as SizeKey]?.label ?? order.map_proofs.size;
   await sendOrderEmail("refunded", {
     id: orderId, reference: order.merchant_reference, to: order.customer?.email ?? null, name: order.customer?.name ?? null,
-    totalCents: paidCents, currency: order.currency, description: `${order.map_quotes.copies} × ${product}, ${size}`, refundedCents: refund.amount,
+    totalCents: paidCents, currency: order.currency, refundedCents: refund.amount,
+    description: isDigital(order.map_proofs.product) ? "the high-resolution digital file of your map" : `${order.map_quotes.copies} × ${product}, ${size}`,
   }).catch(error => console.error(`[email] refunded for ${order.merchant_reference} not recorded`, error instanceof Error ? error.message : error));
   return { ok: true, message: `Cancelled and refunded ${(refund.amount / 100).toFixed(2)} ${order.currency} (${refund.status}).` };
 }

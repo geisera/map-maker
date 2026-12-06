@@ -11,7 +11,7 @@ const text = (value: unknown) => value === null || value === undefined || value 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const statusWords: Record<string, string> = {
   queued: "queued", on_hold: "on hold", submitted: "sent to Prodigi", in_production: "in production",
-  shipped: "shipped", cancelled: "cancelled", failed: "failed", not_started: "not started",
+  shipped: "shipped", cancelled: "cancelled", failed: "failed", not_started: "not started", delivered: "delivered (digital file)",
 };
 const by = (detail: Record<string, unknown>) => detail.by ? ` by ${text(detail.by)}` : "";
 const megabytes = (bytes: unknown) => typeof bytes === "number" ? `${(bytes / 1_000_000).toFixed(1)} MB` : "";
@@ -82,7 +82,7 @@ export function describeEvent(event: HistoryEvent): HistoryEntry {
   }
 }
 
-const emailTitles: Record<string, string> = { confirmed: "Order confirmation", shipped: "Shipped notice", problem: "Problem notice", refunded: "Refund notice" };
+const emailTitles: Record<string, string> = { confirmed: "Order confirmation", shipped: "Shipped notice", problem: "Problem notice", refunded: "Refund notice", digital: "Digital file email" };
 const emailStatus: Record<string, [string, Tone]> = {
   sent: ["Sent to the customer.", "neutral"], sending: ["Sending…", "neutral"],
   skipped: ["Not sent: email is not configured or there is no address.", "warn"], failed: ["Not sent: the email service refused it.", "error"],

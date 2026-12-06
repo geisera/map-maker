@@ -38,7 +38,7 @@ test("admin changes must come from the same origin, and client addresses are sto
 test("the refund email states the amount, and alerts are skipped without ADMIN_EMAIL", async () => {
   const refunded = composeEmail("refunded", { id: "o1", reference: "MMA-ABC", to: "a@b.test", name: "Ada", totalCents: 3479, currency: "USD",
     description: "1 × Fine art poster, 12 × 18 in", refundedCents: 3479 }, null);
-  assert.equal(refunded.subject, "Your print order MMA-ABC has been cancelled and refunded");
+  assert.equal(refunded.subject, "Your order MMA-ABC has been cancelled and refunded");
   assert.match(refunded.text, /refunded \$34\.79 to your original payment method/);
   assert.equal(await sendAdminAlert({ id: "o1", reference: "MMA-ABC" }, "Order on hold", ["x"], {}), "skipped");
 });

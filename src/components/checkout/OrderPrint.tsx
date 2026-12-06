@@ -15,6 +15,7 @@ import { stateForZip } from "@/lib/zip";
 // approval, prices the approved proof (the only price charged) and opens Stripe Checkout.
 
 type Catalog = {
+  digital?: { priceCents: number; label: string };
   enabled: boolean; testMode: boolean; taxAtCheckout?: boolean; maxCopies: number; shippingMethods: string[];
   states: { code: string; name: string }[];
   sizes: { key: string; label: string }[];
@@ -75,6 +76,8 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
 }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [list, setList] = useState<ListPrice[] | null>(null);
+  // A print, or the full-resolution digital file alone.
+  const [kind, setKind] = useState<"print" | "digital">("print");
   const [product, setProduct] = useState("");
   const [size, setSize] = useState("");
   const [option, setOption] = useState<string | null>(null);
@@ -183,7 +186,8 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
     return prices.length ? Math.min(...prices) : null;
   };
   const starting = catalog.products.map(item => ({ label: item.plural, cents: fromPrice(item.key) })).filter(item => item.cents !== null);
-  const missing = [
+  const digital = kind === "digital" && !!catalog.digital;
+  const missing = digital ? [] : [
     !zipValid && checkoutCopy.missing.zip,
     zipValid && !state && checkoutCopy.missing.state,
     !approved && checkoutCopy.missing.approve,
@@ -217,7 +221,25 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
     setCheckingCode(false);
   }
 
+  // Opens Stripe Checkout, or says why the discount code stopped working.
+  async function openCheckout(path: string, body: Record<string, unknown>) {
+    const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+      body: JSON.stringify({ ...body, discountCode: discount?.code ?? null }) });
+    const result = await response.json().catch(() => ({})) as { url?: string; error?: string; code?: string };
+    if (response.ok && result.url) { window.location.assign(result.url); return; }
+    // The code stopped working since it was checked (expired, or its one use was taken).
+    if (result.code === "discount_invalid") { setDiscount(null); setCodeError(result.error ?? ""); }
+    else setError(result.error || "The request did not finish.");
+    setBusy(false);
+  }
+
   async function checkout() {
+    if (digital) {
+      setBusy(true); setError("");
+      try { await openCheckout("/api/checkout/digital", { projectId, versionId }); }
+      catch (err) { setError(err instanceof Error ? err.message : ""); setBusy(false); }
+      return;
+    }
     if (!ready || !chosen) { goToMissing(); return; }
     setBusy(true); setError("");
     try {
@@ -235,21 +257,14 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
         setBusy(false);
         return;
       }
-      const response = await fetch("/api/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-        body: JSON.stringify({ quoteId: quote.id, discountCode: discount?.code ?? null }) });
-      const result = await response.json().catch(() => ({})) as { url?: string; error?: string; code?: string };
-      if (response.ok && result.url) { window.location.assign(result.url); return; }
-      // The code stopped working since it was checked (expired, or its one use was taken).
-      if (result.code === "discount_invalid") { setDiscount(null); setCodeError(result.error ?? ""); }
-      else setError(result.error || "The request did not finish.");
-      setBusy(false);
+      await openCheckout("/api/checkout", { quoteId: quote.id });
     } catch (err) {
       setError(err instanceof Error ? err.message : "");
       setBusy(false);
     }
   }
 
-  const totalText = chosen ? money(chosen.totalCents) : null;
+  const totalText = digital ? money(catalog.digital!.priceCents) : chosen ? money(chosen.totalCents) : null;
 
   return <section ref={panel} aria-labelledby="order-print-heading" className="@container rounded-lg bg-surface shadow-xs ring-1 ring-line">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
@@ -272,6 +287,35 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
         <fieldset disabled={busy} className="min-w-0 space-y-6">
           <legend className="sr-only">{checkoutCopy.heading}</legend>
 
+          {catalog.digital && <RadioCards name="order-kind" legend={checkoutCopy.kind.legend} value={kind} columns="@min-[32rem]:grid-cols-2"
+            onChange={value => { setKind(value as "print" | "digital"); setError(""); }}
+            options={[
+              { value: "print", title: checkoutCopy.kind.print, label: checkoutCopy.kind.print, description: checkoutCopy.kind.printDescription,
+                detail: starting.length ? `From ${money(Math.min(...starting.map(item => item.cents!)))}` : undefined },
+              { value: "digital", title: checkoutCopy.kind.digital, label: checkoutCopy.kind.digital,
+                description: checkoutCopy.kind.digitalDescription(fullSize ? `${fullSize.width} × ${fullSize.height} px` : null),
+                detail: money(catalog.digital.priceCents) },
+            ]} />}
+
+          {digital && <section aria-labelledby="digital-summary" className="rounded-lg bg-well p-4 sm:p-5">
+            <h3 id="digital-summary" className="text-sm font-semibold text-ink">{checkoutCopy.summary}</h3>
+            <dl className="mt-3 space-y-2 text-sm">
+              <div className="flex justify-between gap-4">
+                <dt className="text-ink">{checkoutCopy.kind.digitalLine}<span className="block text-muted">{checkoutCopy.kind.digitalNote}</span></dt>
+                <dd className="text-ink tabular-nums">{money(catalog.digital!.priceCents)}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-ink">{checkoutCopy.taxLine}</dt>
+                <dd className="text-muted">{checkoutCopy.taxAtCheckout}</dd>
+              </div>
+              <div className="flex justify-between gap-4 border-t border-line pt-3 text-base">
+                <dt className="font-semibold text-ink">{checkoutCopy.totalLine}</dt>
+                <dd className="font-semibold text-ink tabular-nums" data-testid="order-total">{money(catalog.digital!.priceCents)}</dd>
+              </div>
+            </dl>
+          </section>}
+
+          {!digital && <>
           <RadioCards name="print-product" legend={checkoutCopy.product} value={product} columns="@min-[32rem]:grid-cols-2"
             onChange={value => change("Format", () => {
               const next = catalog.products.find(item => item.key === value);
@@ -362,6 +406,7 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
             <Checkbox id="proof-approved" checked={approved} onChange={e => { setApproved(e.target.checked); setChangeNote(""); }}
               label={checkoutCopy.approve} description={checkoutCopy.proofHelp} />
           </div>
+          </>}
 
           <div className="space-y-2">
             {discount
@@ -391,10 +436,11 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
               {missing.map(item => <li key={item}>{item}</li>)}
             </ul>}
             <ul className="mt-4 space-y-2 text-sm text-muted">
-              <li className="flex gap-2"><ShieldCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
-                <span>{checkoutCopy.trust.reprint} <Link href="/refunds" className="text-accent underline underline-offset-2">{checkoutCopy.trust.reprintLink}</Link></span></li>
+              {!digital && <li className="flex gap-2"><ShieldCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
+                <span>{checkoutCopy.trust.reprint} <Link href="/refunds" className="text-accent underline underline-offset-2">{checkoutCopy.trust.reprintLink}</Link></span></li>}
               <li className="flex gap-2"><LockClosedIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink" /><span>{checkoutCopy.trust.secure}</span></li>
-              <li className="flex gap-2"><TruckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink" /><span>{checkoutCopy.trust.made}</span></li>
+              {!digital && <li className="flex gap-2"><TruckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink" /><span>{checkoutCopy.trust.made}</span></li>}
+              {digital && <li className="flex gap-2"><ShieldCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" /><span>{checkoutCopy.kind.licence}</span></li>}
             </ul>
             <p className="mt-3 text-xs text-muted">{checkoutCopy.finalSale} By continuing you agree to the{" "}
               <Link href="/terms" className="underline underline-offset-2">terms</Link> and the{" "}
@@ -403,7 +449,7 @@ export function OrderPrint({ projectId, versionId, imageUrl, labelsReviewed, onL
           {error && <Alert tone="error" role="alert">{error}</Alert>}
         </fieldset>
 
-        {image && transform && <figure className="order-first space-y-2 @min-[48rem]:order-none @min-[48rem]:sticky @min-[48rem]:top-4 @min-[48rem]:self-start">
+        {!digital && image && transform && <figure className="order-first space-y-2 @min-[48rem]:order-none @min-[48rem]:sticky @min-[48rem]:top-4 @min-[48rem]:self-start">
           <figcaption className="text-sm font-medium text-ink">{checkoutCopy.proofTitle} · {transform.trimIn.width} × {transform.trimIn.height} in</figcaption>
           <ProofPreview image={image} transform={transform} />
           <p className="text-xs/5 text-muted">{checkoutCopy.proofHelp}</p>

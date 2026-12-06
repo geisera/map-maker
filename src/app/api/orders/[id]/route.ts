@@ -8,6 +8,7 @@ import { validOrderKey } from "@/lib/order-link";
 import { readSession } from "@/lib/session";
 import { fulfilmentOrder, NotFound, ownedOrder, queueEntry } from "@/lib/storage";
 import { trackingLink } from "@/lib/shipping";
+import { digitalFile, isDigital } from "@/config/digital";
 
 // Fulfilment may run in after() when the order is viewed.
 export const maxDuration = 300;
@@ -36,7 +37,9 @@ export async function GET(request: Request, ctx: RouteContext<"/api/orders/[id]"
     return Response.json({ order: {
       id: detail.id, reference: detail.merchant_reference, status: detail.status, currency: detail.currency,
       totalCents: detail.total_cents, copies: quote.copies, shippingMethod: quote.shipping_method,
-      product: products[proof.product as ProductKey]?.label ?? proof.product, size: sizes[proof.size as SizeKey]?.label ?? proof.size,
+      digital: isDigital(proof.product),
+      product: isDigital(proof.product) ? digitalFile.label : products[proof.product as ProductKey]?.label ?? proof.product,
+      size: isDigital(proof.product) ? "Full resolution" : sizes[proof.size as SizeKey]?.label ?? proof.size,
       fulfilment: detail.fulfilment_status, taxCents: detail.tax_cents ?? 0, refundedCents: detail.refunded_cents ?? 0,
       discountCents: detail.discount_cents ?? 0, discountCode: detail.discount_cents ? detail.promotion_code ?? null : null,
       fullFile: fullFileAvailable(detail),

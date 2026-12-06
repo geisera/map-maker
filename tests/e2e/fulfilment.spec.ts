@@ -80,12 +80,15 @@ test("a paid order is printed from the approved proof, sent to Prodigi once, and
   await expect(other.getByText("Your print has shipped.")).toBeVisible();
   await expect(other.getByText(row.merchant_reference)).toBeVisible();
   // The paid order comes with the full-resolution map, unmarked: the stored illustration, byte for byte.
-  const fullLink = other.getByRole("link", { name: "Download full resolution" });
+  const fullLink = other.getByRole("link", { name: "Download JPG" });
   const full = await Promise.all([other.waitForEvent("download"), fullLink.click()]);
   expect(full[0].suggestedFilename()).toMatch(/-full-resolution\.jpg$/);
   const fullBytes = await (await other.request.get((await fullLink.getAttribute("href"))!)).body();
   const fullMeta = await sharp(fullBytes).metadata();
   expect(Math.max(fullMeta.width!, fullMeta.height!)).toBe(3504);
+  // A PNG of the same map is offered beside it.
+  const pngBytes = await (await other.request.get((await other.getByRole("link", { name: "Download PNG" }).getAttribute("href"))!)).body();
+  expect(await sharp(pngBytes).metadata()).toMatchObject({ format: "png", width: fullMeta.width, height: fullMeta.height });
   expect(createHash("sha256").update(fullBytes).digest("hex"))
     .toBe(sql(`select a.sha256 from public.map_orders o join public.map_proofs p on p.id = o.proof_id join public.map_versions v on v.id = p.version_id join public.map_assets a on a.id = v.asset_id where o.id = '${row.id}'`));
   // ...but without the key, or with another order's key, it is refused with an order message.
