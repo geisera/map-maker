@@ -11,6 +11,8 @@ const links = [
   { href: "/admin/inbox", label: "Inbox", current: (path: string) => path.startsWith("/admin/inbox") },
   { href: "/admin/customers", label: "Customers", current: (path: string) => path.startsWith("/admin/customers") },
   { href: "/admin/discounts", label: "Discount codes", current: (path: string) => path.startsWith("/admin/discounts") },
+  { href: "/admin/follow-ups", label: "Follow-ups", current: (path: string) => path.startsWith("/admin/follow-ups") },
+  { href: "/admin/reviews", label: "Reviews", current: (path: string) => path.startsWith("/admin/reviews") },
   { href: "/admin/catalogue", label: "Print catalogue", current: (path: string) => path.startsWith("/admin/catalogue") },
 ];
 

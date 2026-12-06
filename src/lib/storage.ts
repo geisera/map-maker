@@ -756,3 +756,77 @@ export async function storeFeedback(message: { name: string | null; email: strin
 export async function markFeedbackEmailed(id: string, emailed: "sent" | "skipped" | "failed") {
   await rest(`map_feedback?id=${eq(id)}`, { method: "PATCH", body: JSON.stringify({ emailed }) });
 }
+
+// Follow-up emails, consent and reviews (supabase/migrations/20261205200000_follow_ups.sql).
+export type FollowUpRow = { id: number; kind: string; subject_id: string; email: string; status: string; detail: string | null; created_at: string; sent_at: string | null };
+export type ReviewRow = { id: string; order_id: string; thumbs_up: boolean; name: string | null; comment: string | null; created_at: string; updated_at: string;
+  map_orders?: { merchant_reference: string } | null };
+
+export async function marketingSettings() {
+  const rows = await rest<import("./followups").MarketingSettings[]>("map_marketing_settings?id=eq.1&select=*");
+  if (!rows[0]) throw new Error("Marketing settings are missing.");
+  return rows[0];
+}
+
+export async function saveMarketingSettings(settings: import("./followups").MarketingSettings) {
+  await rest("map_marketing_settings?id=eq.1", { method: "PATCH", body: JSON.stringify({ ...settings, updated_at: new Date().toISOString() }) });
+}
+
+export async function recordEmailConsent(email: string, source: "saved_map" | "sign_in" | "order") {
+  await rest("rpc/record_email_consent", { method: "POST", body: JSON.stringify({ p_email: email, p_source: source }) });
+}
+
+// Marks an address unsubscribed (creating its record if it never had one).
+export async function unsubscribeEmail(email: string) {
+  const address = email.toLowerCase(), now = new Date().toISOString();
+  const updated = await rest<{ email: string }[]>(`map_email_consents?email=${eq(address)}&select=email`, {
+    method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ unsubscribed_at: now }) });
+  if (!updated.length) await rest("map_email_consents?on_conflict=email", {
+    method: "POST", headers: { Prefer: "resolution=ignore-duplicates" },
+    body: JSON.stringify({ email: address, source: "sign_in", unsubscribed_at: now }) });
+}
+
+export async function emailConsent(email: string) {
+  const rows = await rest<{ email: string; consented_at: string; unsubscribed_at: string | null }[]>(
+    `map_email_consents?email=${eq(email.toLowerCase())}&select=email,consented_at,unsubscribed_at`);
+  return rows[0] ?? null;
+}
+
+export async function dueFollowUps(now = new Date(), limit = 100) {
+  return rest<import("./followups").Due[]>("rpc/due_followups", { method: "POST", body: JSON.stringify({ p_now: now.toISOString(), p_limit: limit }) });
+}
+
+export async function recordFollowUp(entry: { kind: string; subject_id: string; email: string; status: "held" | "sent" | "skipped" | "failed"; detail?: string | null }) {
+  await rest("map_followups?on_conflict=kind,subject_id", {
+    method: "POST", headers: { Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify({ ...entry, detail: entry.detail ?? null, sent_at: entry.status === "sent" ? new Date().toISOString() : null }),
+  });
+}
+
+export async function heldFollowUps() {
+  return rest<FollowUpRow[]>("map_followups?status=eq.held&select=id,kind,subject_id,email,status,detail,created_at,sent_at");
+}
+
+export async function skipFollowUp(id: number, detail: string) {
+  await rest(`map_followups?id=eq.${id}&status=eq.held`, { method: "PATCH", body: JSON.stringify({ status: "skipped", detail }) });
+}
+
+export async function recentFollowUps(limit = 100) {
+  return rest<FollowUpRow[]>(`map_followups?select=id,kind,subject_id,email,status,detail,created_at,sent_at&order=created_at.desc&limit=${limit}`);
+}
+
+export async function saveReview(orderId: string, review: { thumbsUp: boolean; name: string | null; comment: string | null }) {
+  await rest("map_reviews?on_conflict=order_id", {
+    method: "POST", headers: { Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify({ order_id: orderId, thumbs_up: review.thumbsUp, name: review.name, comment: review.comment, updated_at: new Date().toISOString() }),
+  });
+}
+
+export async function reviewFor(orderId: string) {
+  const rows = await rest<ReviewRow[]>(`map_reviews?order_id=${eq(orderId)}&select=*`);
+  return rows[0] ?? null;
+}
+
+export async function listReviews(limit = 200) {
+  return rest<ReviewRow[]>(`map_reviews?select=*,map_orders(merchant_reference)&order=created_at.desc&limit=${limit}`);
+}

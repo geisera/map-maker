@@ -27,8 +27,9 @@ export async function checkout(page: Page) {
 }
 
 // Pays the stand-in session and delivers Stripe's signed checkout.session.completed event.
-export async function pay(page: Page, row: Row) {
-  const session = await (await page.request.post(`${servicesUrl}/__stripe/complete/${row.stripe_session_id}`, { data: {} })).json();
+// The customer's email defaults to ada@example.com.
+export async function pay(page: Page, row: Row, customer: { email?: string } = {}) {
+  const session = await (await page.request.post(`${servicesUrl}/__stripe/complete/${row.stripe_session_id}`, { data: customer })).json();
   const payload = JSON.stringify({ id: `evt_${Date.now()}`, object: "event", type: "checkout.session.completed", livemode: false,
     data: { object: session } });
   const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: "whsec_e2e" });

@@ -56,7 +56,7 @@ export function composeEmail(kind: EmailKind, order: EmailOrder, appUrl: string 
   return { subject, text, html };
 }
 
-async function deliver(env: Record<string, string | undefined>, payload: Record<string, unknown>, idempotencyKey: string) {
+export async function deliver(env: Record<string, string | undefined>, payload: Record<string, unknown>, idempotencyKey: string) {
   const base = env.COMMERCE_MODE?.trim() === "test" && env.RESEND_API_BASE ? env.RESEND_API_BASE.replace(/\/$/, "") : "https://api.resend.com";
   const response = await fetch(`${base}/emails`, {
     method: "POST",

@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { submitWhenComplete } from "./auto-submit";
 import { Alert, Button, Field, Input } from "@/components/ui";
+import { EmailConsentNote } from "./EmailConsentNote";
 
 const json = (body: unknown) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -52,6 +53,7 @@ export function SignInForm({ intro, submitLabel = "Sign in", onSignedIn, idPrefi
       <Field id={`${idPrefix}-email`} label="Email address">
         <Input id={`${idPrefix}-email`} type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} />
       </Field>
+      <EmailConsentNote />
       <Button type="submit" variant="primary" disabled={busy}>{busy ? "Sending…" : "Email me a code"}</Button>
     </form> : <form onSubmit={signIn} className="space-y-5">
       <Field id={`${idPrefix}-code`} label="6-digit code">

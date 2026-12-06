@@ -6,6 +6,7 @@ import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import { CheckCircleIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { submitWhenComplete } from "./auto-submit";
+import { EmailConsentNote } from "./EmailConsentNote";
 
 type Status = { email: string; signedIn: boolean } | null;
 
@@ -181,6 +182,7 @@ export function SaveToAccount({ projectId, onSaved }: { projectId: string; onSav
               <Field id="save-email" label="Email address">
                 <Input id="save-email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} />
               </Field>
+              <EmailConsentNote />
               {error && <Alert tone="error" role="alert">{error}</Alert>}
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                 {prompted && <Button onClick={() => close(true)}>Not now</Button>}

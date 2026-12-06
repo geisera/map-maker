@@ -124,7 +124,8 @@ test("an order whose Prodigi price has risen is held, and a failed submission is
   expect(field(retried.id, "fulfilment_status")).toBe("queued");
   sql(`update public.map_fulfilment_queue set next_attempt_at = now() where order_id = '${retried.id}'`);
   const sweep = await page.request.get("/api/cron/fulfilment", { headers: { authorization: "Bearer cron-e2e" } });
-  expect(await sweep.json()).toMatchObject({ processed: 1 });
+  // At least this order (the sweep covers the whole e2e database, which other tests share).
+  expect((await sweep.json()).processed).toBeGreaterThanOrEqual(1);
   expect(field(retried.id, "fulfilment_status")).toBe("submitted");
   expect(await prodigiOrders(page)).toHaveLength(1);
 });

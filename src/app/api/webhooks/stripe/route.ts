@@ -5,7 +5,7 @@ import { isUuid } from "@/lib/draft";
 import { fulfilOrder } from "@/lib/fulfilment";
 import { customerFrom } from "@/lib/customer";
 import { recordDisputeAlert, syncRefund } from "@/lib/operations";
-import { confirmMapPayment, ensureCustomer, fulfilmentOrder, linkProject, recordDispute } from "@/lib/storage";
+import { confirmMapPayment, ensureCustomer, fulfilmentOrder, linkProject, recordDispute, recordEmailConsent } from "@/lib/storage";
 
 // Fulfilment starts in after(), so the route keeps the platform's longest duration for it.
 export const maxDuration = 300;
@@ -51,6 +51,9 @@ export async function POST(request: Request) {
     after(async () => {
       if (customer.email) await ensureCustomer(customer.email).then(id => linkOrderProject(order, id))
         .catch(error => console.error("[account] could not link order", error instanceof Error ? error.message : error));
+      // Giving us an address at checkout agrees to our emails (review request), as the terms say.
+      if (customer.email) await recordEmailConsent(customer.email, "order")
+        .catch(error => console.error("[consent] not recorded", error instanceof Error ? error.message : error));
       await fulfilOrder(order);
     });
     return new Response(null, { status: 204 });
