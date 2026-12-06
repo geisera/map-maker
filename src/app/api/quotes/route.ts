@@ -1,4 +1,4 @@
-import { currency, destinationCountry, maxCopies, parseDeliveryArea, pricing, quoteLifetimeMinutes, shippingMethods, usStates, type ShippingMethod, type SizeKey } from "@/config/catalog";
+import { currency, destinationCountry, maxCopies, parseDeliveryArea, quoteLifetimeMinutes, shippingMethods, usStates, type ShippingMethod, type SizeKey } from "@/config/catalog";
 import { commerceConfig } from "@/lib/commerce";
 import { checkoutFailure } from "@/lib/checkout-errors";
 import { isUuid } from "@/lib/draft";
@@ -6,7 +6,7 @@ import { quote as supplierQuote, verifyProduct } from "@/lib/prodigi";
 import { retailPrice } from "@/lib/pricing";
 import { readSession } from "@/lib/session";
 import { stateForZip } from "@/lib/zip";
-import { insertQuote, NotFound, ownedProof } from "@/lib/storage";
+import { appSettings, insertQuote, NotFound, ownedProof } from "@/lib/storage";
 
 // Prices an approved proof for delivery to a US ZIP code. The stored quote is the only source of the checkout price.
 export async function POST(request: Request) {
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     const proof = await ownedProof(session, body.proofId);
     await verifyProduct(config, proof.sku, proof.size as SizeKey, proof.attributes);
     const supplier = await supplierQuote(config, proof.sku, proof.attributes, copies, shippingMethod as ShippingMethod, area);
-    const price = retailPrice(supplier.itemsCostCents, copies, supplier.shippingCostCents, pricing.unitMarkupCents);
+    const price = retailPrice(supplier.itemsCostCents, copies, supplier.shippingCostCents, (await appSettings()).unit_markup_cents);
     const stored = await insertQuote({
       project_id: proof.project_id, proof_id: proof.id, copies, shipping_method: shippingMethod,
       destination_country: destinationCountry, destination_postal_code: area.postalCode, destination_state: area.state, currency,

@@ -3,6 +3,7 @@ import { adminFailure, requireAdmin } from "@/lib/admin-session";
 import { checkCatalogue, sampleArea } from "@/lib/catalogue-check";
 import { commerceConfig, CommerceUnavailable } from "@/lib/commerce";
 import { SupplierUnavailable } from "@/lib/prodigi";
+import { appSettings } from "@/lib/storage";
 
 export const maxDuration = 60;
 
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
   try {
     await requireAdmin(request);
     const config = commerceConfig();
-    const lines = await checkCatalogue(config);
+    const lines = await checkCatalogue(config, (await appSettings()).unit_markup_cents);
     return Response.json({ mode: config.mode, sampleArea, checkedAt: new Date().toISOString(), lines }, { headers });
   } catch (error) {
     if (error instanceof CommerceUnavailable || error instanceof SupplierUnavailable)

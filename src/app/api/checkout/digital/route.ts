@@ -5,7 +5,7 @@ import { checkoutFailure } from "@/lib/checkout-errors";
 import { isUuid } from "@/lib/draft";
 import { readSession } from "@/lib/session";
 import { createDigitalCheckoutSession } from "@/lib/stripe";
-import { approveProof, attachCheckoutSession, insertQuote, NotFound, openOrder } from "@/lib/storage";
+import { approveProof, attachCheckoutSession, insertQuote, NotFound, openOrder, appSettings } from "@/lib/storage";
 
 // Buys the digital file of a map version: the full-resolution, unmarked JPEG and PNG, without a print.
 // Like a print, it needs the place names checked (the proof records that); it is priced here, not by
@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     const config = commerceConfig();
     const session = await readSession();
     if (!session) throw new NotFound();
+    const priceCents = (await appSettings()).digital_price_cents;
 
     let promotion: { code: string; id: string } | null = null;
     if (body.discountCode != null && body.discountCode !== "") {
@@ -32,20 +33,20 @@ export async function POST(request: Request) {
     const quote = await insertQuote({
       project_id: body.projectId, proof_id: proof.id, copies: 1, shipping_method: digitalFile.shippingMethod, currency: digitalFile.currency,
       destination_country: "US", destination_postal_code: null, destination_state: null,
-      unit_cost_cents: 0, shipping_cost_cents: 0, unit_markup_cents: digitalFile.priceCents, unit_price_cents: digitalFile.priceCents,
-      shipping_price_cents: 0, total_cents: digitalFile.priceCents, supplier_quote: { kind: "digital" },
+      unit_cost_cents: 0, shipping_cost_cents: 0, unit_markup_cents: priceCents, unit_price_cents: priceCents,
+      shipping_price_cents: 0, total_cents: priceCents, supplier_quote: { kind: "digital" },
       expires_at: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
     });
     const order = await openOrder(session, quote.id);
     const checkout = await createDigitalCheckoutSession(config, {
-      id: order.id, merchantReference: order.merchant_reference, currency: digitalFile.currency, priceCents: digitalFile.priceCents,
+      id: order.id, merchantReference: order.merchant_reference, currency: digitalFile.currency, priceCents: priceCents,
       name: digitalFile.description, description: "Full resolution, without the watermark. For personal and commercial use.",
       expiresAt: quote.expires_at, promotionCodeId: promotion?.id ?? null,
     }, config.appUrl ?? new URL(request.url).origin);
     // Tax is added once Stripe knows the buyer's location; the price less any discount is what's charged before tax.
     const preTax = (checkout.amount_total ?? 0) - (checkout.total_details?.amount_tax ?? 0);
     const discount = checkout.total_details?.amount_discount ?? 0;
-    if (preTax + discount !== digitalFile.priceCents || (discount > 0 && !promotion) || checkout.currency?.toUpperCase() !== digitalFile.currency || !checkout.url)
+    if (preTax + discount !== priceCents || (discount > 0 && !promotion) || checkout.currency?.toUpperCase() !== digitalFile.currency || !checkout.url)
       return Response.json({ error: "Payment could not be started. Try again shortly." }, { status: 502 });
     if (!await attachCheckoutSession(order.id, checkout.id, promotion))
       return Response.json({ error: "This order already has a checkout in progress." }, { status: 409 });

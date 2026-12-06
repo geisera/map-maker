@@ -13,6 +13,8 @@ const links = [
   { href: "/admin/discounts", label: "Discount codes", current: (path: string) => path.startsWith("/admin/discounts") },
   { href: "/admin/follow-ups", label: "Follow-ups", current: (path: string) => path.startsWith("/admin/follow-ups") },
   { href: "/admin/reviews", label: "Reviews", current: (path: string) => path.startsWith("/admin/reviews") },
+  { href: "/admin/pricing", label: "Pricing", current: (path: string) => path.startsWith("/admin/pricing") },
+  { href: "/admin/prompt", label: "Illustration prompt", current: (path: string) => path.startsWith("/admin/prompt") },
   { href: "/admin/catalogue", label: "Print catalogue", current: (path: string) => path.startsWith("/admin/catalogue") },
 ];
 

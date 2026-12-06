@@ -849,3 +849,30 @@ export async function reviewFor(orderId: string) {
 export async function listReviews(limit = 200) {
   return rest<ReviewRow[]>(`map_reviews?select=*,map_orders(merchant_reference)&order=created_at.desc&limit=${limit}`);
 }
+
+// Admin-editable settings (prices and the illustration prompt). Read at most every 15 seconds per
+// server instance; saving clears this instance's copy at once.
+let settingsCache: { at: number; value: Promise<import("./settings").AppSettings> } | null = null;
+export function appSettings(now = Date.now()) {
+  if (settingsCache && now - settingsCache.at < 15_000) return settingsCache.value;
+  const value = rest<import("./settings").AppSettings[]>("map_app_settings?id=eq.1&select=*").then(rows => {
+    if (!rows[0]) throw new Error("App settings are missing.");
+    return rows[0];
+  });
+  settingsCache = { at: now, value };
+  value.catch(() => { settingsCache = null; });
+  return value;
+}
+
+export async function saveAppSettings(next: Omit<import("./settings").AppSettings, "updated_at" | "updated_by">, actor: string) {
+  const previous = await appSettings(0);
+  await rest("map_settings_history", { method: "POST", body: JSON.stringify({ changed_by: actor, previous }) });
+  await rest("map_app_settings?id=eq.1", { method: "PATCH", body: JSON.stringify({ ...next, updated_at: new Date().toISOString(), updated_by: actor }) });
+  settingsCache = null;
+  return appSettings();
+}
+
+export async function settingsHistory(limit = 20) {
+  return rest<{ id: number; changed_at: string; changed_by: string | null; previous: import("./settings").AppSettings }[]>(
+    `map_settings_history?select=id,changed_at,changed_by,previous&order=changed_at.desc&limit=${limit}`);
+}

@@ -199,3 +199,52 @@ test("the print file on an order opens the full-size image, for the admin only",
   await view.close();
   sql("delete from public.map_admin_logins");
 });
+
+test("the admin sets the print markup, the digital file's price and the illustration prompt", async ({ page }) => {
+  await signIn(page);
+  const restore = { markup: "15.00", digitalPrice: "7.00", promptSketch: "", promptEdit: "", treatments: {} };
+  try {
+    await page.getByRole("link", { name: "Pricing" }).click();
+    await expect(page.getByRole("heading", { name: "Pricing" })).toBeVisible();
+    await expect(page.getByLabel("Markup per print")).toHaveValue("15.00");
+    await expect(page.getByLabel("Digital file price")).toHaveValue("7.00");
+    await page.getByLabel("Markup per print").fill("20");
+    await page.getByLabel("Digital file price").fill("9.50");
+    await page.getByRole("button", { name: "Save prices" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Prices saved." })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Changes" }).getByRole("listitem").first()).toContainText("markup $15.00 → $20.00, digital file $7.00 → $9.50");
+    expect(sql("select unit_markup_cents || ' ' || digital_price_cents from public.map_app_settings")).toBe("2000 950");
+    expect((await (await page.request.get("/api/catalog")).json()).digital.priceCents).toBe(950);
+
+    await page.getByRole("link", { name: "Illustration prompt" }).click();
+    await expect(page.getByRole("heading", { name: "Illustration prompt" })).toBeVisible();
+    await expect(page.getByText("The built-in prompt is in use.")).toBeVisible();
+    const sketch = page.getByLabel("Sketch prompt");
+    await expect(sketch).toHaveValue(/^Redraw this specific sketch/);
+    // Each placeholder is required.
+    await sketch.fill("Paint this sketch in {style}. Notes: {directions}");
+    await page.getByRole("button", { name: "Save prompt" }).click();
+    await expect(page.locator("main [role=alert]")).toHaveText("The sketch prompt must include {lettering}.");
+    await sketch.fill("Paint this sketch in {style}. Notes: {directions}{lettering}");
+    await page.getByLabel("Vibrant Watercolor").fill("bold gouache");
+    await page.getByRole("button", { name: "Save prompt" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Prompt saved." })).toBeVisible();
+    expect(sql("select prompt_sketch || ' | ' || coalesce(prompt_edit, 'default') || ' | ' || style_treatments::text from public.map_app_settings"))
+      .toBe('Paint this sketch in {style}. Notes: {directions}{lettering} | default | {"vibrant-watercolor": "bold gouache"}');
+    // Reset puts the default text back; saving it stores no custom prompt.
+    await page.getByRole("button", { name: "Reset to default" }).first().click();
+    await expect(sketch).toHaveValue(/^Redraw this specific sketch/);
+    await page.getByRole("button", { name: "Reset to default" }).last().click();
+    await page.getByRole("button", { name: "Save prompt" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Prompt saved." })).toBeVisible();
+    expect(sql("select coalesce(prompt_sketch, 'default') || ' ' || style_treatments::text from public.map_app_settings")).toBe("default {}");
+    await expect(page.getByText("The built-in prompt is in use.")).toBeVisible();
+
+    // Only the admin can read or change them.
+    const forged = await page.request.put("/api/admin/settings", { data: restore, headers: { origin: "https://evil.example" } });
+    expect(forged.status()).toBe(403);
+  } finally {
+    expect((await page.request.put("/api/admin/settings", { data: restore, headers: { origin: new URL(page.url()).origin } })).status()).toBe(200);
+  }
+  expect(sql("select unit_markup_cents || ' ' || digital_price_cents from public.map_app_settings")).toBe("1500 700");
+});
