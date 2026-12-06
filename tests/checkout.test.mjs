@@ -196,5 +196,6 @@ test("a quote request without a delivery speed asks Prodigi for every speed", as
   for (const product of Object.keys(products)) for (const size of Object.keys(sizes)) {
     assert.deepEqual(Object.keys(transitDays[skuFor(product, size)]).sort(), ["Budget", "Express", "Standard"]);
     assert.deepEqual(transitDays[skuFor(product, size)].Standard, [4, 6]);
+    assert.deepEqual(transitDays[skuFor(product, size)].Budget, [6, 10]);
   }
 });

@@ -242,6 +242,10 @@ test("illustrations are generated at the largest size, and at the standard size 
   const preview = Buffer.from(await (await page.request.get(`${src}?download=v1`)).body());
   expect(`${(await sharp(preview).metadata()).width}x${(await sharp(preview).metadata()).height}`).toBe(shown);
   expect(preview.equals(display)).toBe(true);
+  // The print proof alone gets an unmarked 900 px copy; asking for it with ?download still gets the banner.
+  const proof = await sharp(Buffer.from(await (await page.request.get(`${src}?proof`)).body())).metadata();
+  expect(Math.max(proof.width!, proof.height!)).toBe(900);
+  expect(Buffer.from(await (await page.request.get(`${src}?proof&download=v1`)).body()).equals(display)).toBe(true);
 
   await resetServices(page);
   await steer(page, { refuseImageLongEdgeOver: 1536 });

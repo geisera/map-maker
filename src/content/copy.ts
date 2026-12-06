@@ -116,7 +116,7 @@ export const checkoutCopy = {
   each: (price: string) => `${price} each`,
   delivery: "Shipping speed",
   transit: (min: number, max: number) => min === max ? `${min} business day` : `${min}–${max} business days`,
-  transitNote: "Days in transit, counted from when your print is made.",
+  transitNote: "Days in transit, counted from when your print is shipped.",
   postalCode: "Where should we ship it? (ZIP)",
   changeState: "Change",
   state: "State",
