@@ -51,7 +51,7 @@ export async function POST(request: Request) {
     }
     if (!isJpeg(input)) return Response.json({error: copy.invalid}, {status: 400});
 
-    const prompt = illustrationPrompt(mode, mapStyle, directions, personalization);
+    const prompt = await illustrationPrompt(mode, mapStyle, directions, personalization);
     // One of today's illustrations is reserved before anything is sent to the image service.
     const slot = await reserveIllustration(request);
     if (!slot.allowed || !slot.id)

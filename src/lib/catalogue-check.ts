@@ -36,7 +36,7 @@ async function limit<T, R>(items: T[], size: number, run: (item: T) => Promise<R
 
 const reason = (error: unknown) => error instanceof Error ? error.message : "Unknown error.";
 
-export async function checkCatalogue(config: CommerceConfig): Promise<CatalogueLine[]> {
+export async function checkCatalogue(config: CommerceConfig, markupCents: number = pricing.unitMarkupCents): Promise<CatalogueLine[]> {
   return limit(catalogueLines(), 4, async line => {
     const base = { ...line.label, sku: line.sku };
     let attributes: Record<string, string>;
@@ -49,7 +49,7 @@ export async function checkCatalogue(config: CommerceConfig): Promise<CatalogueL
       try {
         const cost = await quote(config, line.sku, attributes, 1, method, sampleArea);
         return { method, ok: true, itemsCents: cost.itemsCostCents, shippingCents: cost.shippingCostCents,
-          retailCents: cost.itemsCostCents + pricing.unitMarkupCents + cost.shippingCostCents };
+          retailCents: cost.itemsCostCents + markupCents + cost.shippingCostCents };
       } catch (error) {
         if (!(error instanceof ProductUnavailable)) throw error;
         return { method, ok: false, itemsCents: null, shippingCents: null, retailCents: null };

@@ -11,7 +11,8 @@ export type DeliveryPrice = {
   method: ShippingMethod; unitPriceCents: number; shippingPriceCents: number; totalCents: number; transitDays: [number, number] | null;
 };
 
-export async function deliveryPrices(config: CommerceConfig, product: ProductKey, size: SizeKey, chosen: Record<string, string>, copies: number) {
+export async function deliveryPrices(config: CommerceConfig, product: ProductKey, size: SizeKey, chosen: Record<string, string>, copies: number,
+  markupCents: number = pricing.unitMarkupCents) {
   const sku = skuFor(product, size);
   const { attributes } = await verifyProduct(config, sku, size, chosen);
   const quotes = await quoteMethods(config, sku, attributes, copies);
@@ -19,7 +20,7 @@ export async function deliveryPrices(config: CommerceConfig, product: ProductKey
   for (const method of Object.keys(shippingMethods) as ShippingMethod[]) {
     const supplier = quotes[method];
     if (!supplier) continue;
-    const price = retailPrice(supplier.itemsCostCents, copies, supplier.shippingCostCents, pricing.unitMarkupCents);
+    const price = retailPrice(supplier.itemsCostCents, copies, supplier.shippingCostCents, markupCents);
     prices.push({ method, unitPriceCents: price.unitPriceCents, shippingPriceCents: price.shippingPriceCents,
       totalCents: price.totalCents, transitDays: transitDays[sku]?.[method] ?? null });
   }
@@ -33,23 +34,25 @@ export type PriceList = { product: ProductKey; size: SizeKey; unitPriceCents: nu
 const listMs = 30 * 60 * 1000;
 const lists = new Map<string, { at: number; list: Promise<PriceList> }>();
 
-export function priceList(config: CommerceConfig, now = Date.now()) {
-  const hit = lists.get(config.prodigiBase);
+// Keyed by Prodigi environment and markup, so a new markup is priced at once.
+export function priceList(config: CommerceConfig, markupCents: number = pricing.unitMarkupCents, now = Date.now()) {
+  const cacheKey = `${config.prodigiBase}|${markupCents}`;
+  const hit = lists.get(cacheKey);
   if (hit && now - hit.at < listMs) return hit.list;
   const list = Promise.all((Object.keys(products) as ProductKey[]).flatMap(product => (Object.keys(sizes) as SizeKey[]).map(async size => {
     const definition = products[product];
     const chosen: Record<string, string> = "option" in definition
       ? { [definition.option.attribute]: Object.keys(definition.option.values)[0] } : {};
     try {
-      const prices = await deliveryPrices(config, product, size, chosen, 1);
+      const prices = await deliveryPrices(config, product, size, chosen, 1, markupCents);
       return { product, size, unitPriceCents: Math.min(...prices.map(item => item.unitPriceCents)) };
     } catch (error) {
       if (error instanceof ProductUnavailable) return { product, size, unitPriceCents: null };
       throw error;
     }
   })));
-  lists.set(config.prodigiBase, { at: now, list });
+  lists.set(cacheKey, { at: now, list });
   // A failed lookup is not kept, so the next request asks Prodigi again.
-  list.catch(() => { if (lists.get(config.prodigiBase)?.list === list) lists.delete(config.prodigiBase); });
+  list.catch(() => { if (lists.get(cacheKey)?.list === list) lists.delete(cacheKey); });
   return list;
 }
