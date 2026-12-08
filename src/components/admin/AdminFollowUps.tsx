@@ -15,7 +15,7 @@ type Settings = {
 type FollowUp = { id: number; kind: keyof typeof kinds; subject_id: string; email: string; status: string; detail: string | null; created_at: string; sent_at: string | null };
 
 const kinds = {
-  abandoned_order: { label: "Abandoned order", after: "after checkout was opened and not paid", max: 60 },
+  abandoned_order: { label: "Abandoned order", after: "after the last studio activity on a saved map with no paid order", max: 60 },
   unfinished_map: { label: "Unfinished map", after: "after a saved map was last changed, if it was never ordered", max: 300 },
   review_request: { label: "Review request", after: "after the print shipped", max: 90 },
 } as const;

@@ -2,8 +2,8 @@ import { followUpLabels, sendFollowUp, type Due } from "./followups";
 import { dueFollowUps, heldFollowUps, marketingSettings, recordFollowUp, skipFollowUp } from "./storage";
 
 // The daily follow-up run: sends what is due, or holds it while no postal address is set. A held email
-// that is no longer due (the order was paid, the map ordered or deleted, a review left, the address
-// unsubscribed) is marked skipped.
+// that is no longer due (the order was paid, the map ordered, changed or deleted, a review left, the
+// address unsubscribed) is marked skipped; it comes back if it falls due again.
 export async function runFollowUps(now = new Date(), env: Record<string, string | undefined> = process.env) {
   const appUrl = env.PUBLIC_APP_URL?.trim().replace(/\/$/, "");
   if (!appUrl) return { sent: 0, held: 0, failed: 0, skipped: 0, note: "PUBLIC_APP_URL is not set" };
