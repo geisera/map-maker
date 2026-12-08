@@ -15,8 +15,8 @@ test("follow-up emails: sender, unsubscribe keys, content and the postal address
 
   const context = { appUrl: "https://maps.example", postalAddress: "PO Box 1\nHarrisburg, PA 17101" };
   const abandoned = followUpEmail({ kind: "abandoned_order", subject_id: "p1", email: "ada@example.com", title: "Reedwater", order_id: "o1" }, context, env);
-  assert.equal(abandoned.subject, "Your map print is still waiting");
-  assert.match(abandoned.text, /your map “Reedwater”/);
+  assert.equal(abandoned.subject, "Your map is ready to order");
+  assert.match(abandoned.text, /^Your map “Reedwater” is saved, but it hasn't been ordered yet\./);
   assert.match(abandoned.text, /https:\/\/maps\.example\/create/);
   assert.match(abandoned.text, /PO Box 1\nHarrisburg, PA 17101/);
   assert.match(abandoned.text, /Unsubscribe: https:\/\/maps\.example\/unsubscribe\?email=ada%40example\.com&key=/);

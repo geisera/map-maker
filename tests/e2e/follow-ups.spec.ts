@@ -53,17 +53,30 @@ test("reminders for an unfinished map and an abandoned order wait for the postal
   expect(sql(`select source from public.map_email_consents where email = '${email}'`)).toBe("saved_map");
   const project = sql(`select p.id from public.map_projects p join public.map_customers c on c.id = p.owner_user where c.email = '${email}'`);
 
-  // Eight days unchanged: the unfinished-map reminder is due, but there is no postal address yet.
-  sql(`update public.map_projects set updated_at = now() - interval '8 days' where id = '${project}'`);
+  const age = (days: number) => {
+    sql(`update public.map_orders set created_at = created_at - interval '${days} days' where project_id = '${project}'`);
+    sql(`update public.map_projects set updated_at = updated_at - interval '${days} days' where id = '${project}'`);
+  };
+
+  // Four days since the last studio activity, with no order: the abandoned-order reminder is due, but there
+  // is no postal address yet. The unfinished-map reminder (seven days) is not due yet.
+  age(4);
   expect((await runCron(page)).held).toBeGreaterThanOrEqual(1);
+  expect(followUp("abandoned_order", project)).toBe("held");
+  expect(followUp("unfinished_map", project)).toBe("");
+  // Eight days: both are due.
+  age(4);
+  await runCron(page);
   expect(followUp("unfinished_map", project)).toBe("held");
   expect(await sentTo(page, email)).toHaveLength(0);
   await signIn(page);
   await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Follow-ups" }).click();
   await expect(page.getByRole("status").filter({ hasText: "No follow-up emails are sent until a postal address is set" })).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(`Unfinished map ${email.replace(/[.]/g, "\\.")} Held`) })).toBeVisible();
+  await expect(page.getByText("Sent 3 days after the last studio activity on a saved map with no paid order.")).toBeVisible();
 
-  // The customer goes to checkout and leaves: the map is no longer "unfinished", the order is abandoned.
+  // The customer comes back, goes to checkout and leaves without paying: that is new activity, so neither
+  // reminder is due now (the map is no longer "unfinished" at all).
   await openStudio(page);
   await toOrder(page);
   const order = page.getByRole("region", { name: "Order a print" });
@@ -75,10 +88,17 @@ test("reminders for an unfinished map and an abandoned order wait for the postal
   await order.getByRole("checkbox", { name: "Looks good, print it exactly as shown." }).check();
   await order.getByRole("button", { name: /^Continue to checkout — \$/ }).click();
   await page.waitForURL(/__stripe\/pay\//);
-  sql(`update public.map_orders set created_at = now() - interval '4 days' where project_id = '${project}'`);
   await runCron(page);
+  expect(followUp("abandoned_order", project)).toBe("skipped");
   expect(followUp("unfinished_map", project)).toBe("skipped");
+  // Two days later it is still not due; three days after the checkout it is again. An unpaid checkout does not stop it.
+  age(2);
+  await runCron(page);
+  expect(followUp("abandoned_order", project)).toBe("skipped");
+  age(2);
+  await runCron(page);
   expect(followUp("abandoned_order", project)).toBe("held");
+  expect(followUp("unfinished_map", project)).toBe("skipped");
 
   // The admin sets the address (and checks the days); the next run sends the held reminder.
   await page.goto("/admin/follow-ups");
@@ -89,7 +109,7 @@ test("reminders for an unfinished map and an abandoned order wait for the postal
   await runCron(page);
   expect(followUp("abandoned_order", project)).toBe("sent");
   const [reminder] = await sentTo(page, email);
-  expect(reminder).toMatchObject({ from: "Worldbuilder Maps <hello@example.test>", subject: "Your map print is still waiting", reply_to: "orders@example.test" });
+  expect(reminder).toMatchObject({ from: "Worldbuilder Maps <hello@example.test>", subject: "Your map is ready to order", reply_to: "orders@example.test" });
   expect(reminder.text).toContain("/create");
   expect(reminder.text).toContain("PO Box 123\nHarrisburg, PA 17101");
   expect(reminder.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");

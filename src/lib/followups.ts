@@ -3,7 +3,8 @@ import { deliver } from "./email.ts";
 import { inboxAddress } from "./inbox.ts";
 import { derivedSecret, derivedSecrets, orderKey } from "./order-link.ts";
 
-// Follow-up emails (abandoned order, unfinished map, review request), sent by the daily cron from the
+// Follow-up emails (abandoned order: a saved map not ordered, N days after its last studio activity;
+// unfinished map; review request), sent by the daily cron from the
 // marketing subdomain (MARKETING_FROM, else hello@ on the inbox's domain, mail.worldbuildermaps.com).
 // Replies go to the shop inbox. Each email carries an unsubscribe link (and one-click List-Unsubscribe
 // headers) and the postal address set in the admin; until that address is set, due emails are held.
@@ -49,8 +50,8 @@ export function followUpEmail(due: Due, context: { appUrl: string; postalAddress
   const studio = `${context.appUrl}/create`, account = `${context.appUrl}/account`;
   let subject: string, lines: string[];
   if (due.kind === "abandoned_order") {
-    subject = "Your map print is still waiting";
-    lines = [`You started ordering a print of ${map} but didn't finish checking out. Your map is saved, and the print can still be ordered.`,
+    subject = "Your map is ready to order";
+    lines = [`${map[0].toUpperCase()}${map.slice(1)} is saved, but it hasn't been ordered yet. You can order it as a printed poster or canvas, or as a high-resolution digital file.`,
       `Pick up where you left off: ${studio}`, `On another device, sign in with ${due.email} at ${account} and open the map from Your maps.`];
   } else if (due.kind === "unfinished_map") {
     subject = "Your map is waiting in the studio";
