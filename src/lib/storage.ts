@@ -665,10 +665,18 @@ export async function customerByEmail(email: string) {
   return rows[0] ?? null;
 }
 
-// Accounts given an illustration allowance in the admin.
-export async function customersWithAllowances() {
-  return rest<{ id: string; email: string; illustrations_per_day: number | null; illustrations_unlimited: boolean }[]>(
-    "map_customers?or=(illustrations_per_day.not.is.null,illustrations_unlimited.is.true)&select=id,email,illustrations_per_day,illustrations_unlimited&order=email&limit=200");
+// The admin's customer list (admin_customers): one page, searched, filtered and sorted in the database.
+export const customerFilters = ["all", "ordered", "not_ordered", "allowance", "subscribed", "unsubscribed"] as const;
+export const customerSorts = ["created", "email", "last_sign_in", "maps", "orders", "spent"] as const;
+export type CustomerListRow = {
+  id: string; email: string; created_at: string; last_sign_in_at: string | null; maps: number; orders: number;
+  spent_cents: number; last_order_at: string | null; illustrations_per_day: number | null; illustrations_unlimited: boolean;
+  marketing: "subscribed" | "unsubscribed" | "none"; total_count: number;
+};
+export async function customerList(query: { search: string; filter: (typeof customerFilters)[number]; sort: (typeof customerSorts)[number];
+  desc: boolean; limit: number; offset: number }) {
+  return rest<CustomerListRow[]>("rpc/admin_customers", { method: "POST", body: JSON.stringify({
+    p_search: query.search, p_filter: query.filter, p_sort: query.sort, p_desc: query.desc, p_limit: query.limit, p_offset: query.offset }) });
 }
 
 export async function customerById(id: string) {

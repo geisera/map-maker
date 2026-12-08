@@ -248,3 +248,54 @@ test("the admin sets the print markup, the digital file's price and the illustra
   }
   expect(sql("select unit_markup_cents || ' ' || digital_price_cents from public.map_app_settings")).toBe("1500 700");
 });
+
+test("the customer list searches, filters, sorts and pages through accounts", async ({ page }) => {
+  const tag = `list${Date.now()}`;
+  sql(`insert into public.map_customers (email, created_at)
+    select '${tag}-' || lpad(n::text, 2, '0') || '@example.com', now() - n * interval '1 hour' from generate_series(1, 30) n`);
+  sql(`update public.map_customers set illustrations_unlimited = true where email = '${tag}-07@example.com'`);
+  sql(`insert into public.map_email_consents (email, source) values ('${tag}-03@example.com', 'sign_in')`);
+  sql(`insert into public.map_email_consents (email, source, unsubscribed_at) values ('${tag}-04@example.com', 'sign_in', now())`);
+  await signIn(page);
+  await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Customers" }).click();
+  await page.getByLabel("Search by email").fill(tag);
+  const pages = page.getByRole("navigation", { name: "Customer pages" });
+  await expect(pages.getByRole("status")).toHaveText("Showing 1–25 of 30");
+  const emails = page.getByRole("table").locator("tbody tr td:first-child");
+  // Newest account first by default.
+  await expect(emails.first()).toHaveText(`${tag}-01@example.com`);
+  await pages.getByRole("button", { name: "Next" }).click();
+  await expect(pages.getByRole("status")).toHaveText("Showing 26–30 of 30");
+  await expect(emails).toHaveCount(5);
+  await expect(emails.last()).toHaveText(`${tag}-30@example.com`);
+  // Sorting goes back to the first page; a second click reverses it.
+  await page.getByRole("columnheader", { name: "Email" }).getByRole("button").click();
+  await expect(page.getByRole("columnheader", { name: "Email" })).toHaveAttribute("aria-sort", "ascending");
+  await expect(emails.first()).toHaveText(`${tag}-01@example.com`);
+  await page.getByRole("columnheader", { name: "Email" }).getByRole("button").click();
+  await expect(emails.first()).toHaveText(`${tag}-30@example.com`);
+  // Filters.
+  await page.getByLabel("Filter", { exact: true }).selectOption("allowance");
+  await expect(emails).toHaveText([`${tag}-07@example.com`]);
+  await expect(page.getByRole("row", { name: new RegExp(`${tag}-07`) }).getByText("No limit")).toBeVisible();
+  await page.getByLabel("Filter", { exact: true }).selectOption("subscribed");
+  await expect(emails).toHaveText([`${tag}-03@example.com`]);
+  await page.getByLabel("Filter", { exact: true }).selectOption("unsubscribed");
+  await expect(emails).toHaveText([`${tag}-04@example.com`]);
+  await page.getByLabel("Filter", { exact: true }).selectOption("ordered");
+  await expect(page.getByText(`No customer whose email contains “${tag}” matches this filter.`)).toBeVisible();
+  await page.getByLabel("Filter", { exact: true }).selectOption("all");
+  await page.getByLabel("Search by email").fill(`${tag}-12@`);
+  await expect(emails).toHaveText([`${tag}-12@example.com`]);
+  // Choosing one opens its illustration allowance.
+  await page.getByRole("button", { name: `${tag}-12@example.com` }).click();
+  await expect(page.getByRole("heading", { name: `${tag}-12@example.com` })).toBeVisible();
+  await expect(page.getByLabel("Illustrations a day")).toBeVisible();
+  await page.getByLabel("Search by email").fill(`${tag}-nobody`);
+  await expect(page.getByText(`No customer whose email contains “${tag}-nobody”.`)).toBeVisible();
+  // Bad parameters fall back to the defaults; only the admin can list customers.
+  expect((await page.request.get(`/api/admin/customers?sort=password&filter=x&page=-4&q=${tag}`)).status()).toBe(200);
+  const anonymous = await page.context().browser()!.newContext();
+  expect((await anonymous.request.get(new URL("/api/admin/customers", page.url()).href)).status()).toBe(401);
+  await anonymous.close();
+});

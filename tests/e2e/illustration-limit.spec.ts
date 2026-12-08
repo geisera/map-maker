@@ -93,14 +93,14 @@ test("the admin gives an account no daily limit; it applies only when the custom
   await operator.getByLabel("Admin password").fill("e2e-admin-password");
   await operator.getByRole("button", { name: "Sign in" }).click();
   await operator.getByRole("link", { name: "Customers" }).click();
-  await operator.getByLabel("Customer email").fill(email);
-  await operator.getByRole("button", { name: "Find account" }).click();
+  await operator.getByLabel("Search by email").fill(email);
+  await operator.getByRole("row", { name: new RegExp(email.replace(/[.]/g, "\\.")) }).getByRole("button", { name: email }).click();
   await expect(operator.getByText("Usual (4 a day)")).toBeVisible();
   await expect(operator.getByRole("definition").filter({ hasText: /^4$/ }).first()).toBeVisible();
   await operator.getByLabel("No daily limit").check();
   await operator.getByRole("button", { name: "Save allowance" }).click();
   await expect(operator.getByRole("status").filter({ hasText: `Saved: ${email} now has no limit.` })).toBeVisible();
-  await expect(operator.getByRole("region", { name: "Accounts with an allowance" }).getByText(email)).toBeVisible();
+  await expect(operator.getByRole("row", { name: new RegExp(email.replace(/[.]/g, "\\.")) }).getByText("No limit")).toBeVisible();
   expect((await operator.request.patch(`/api/admin/customers/${customer}`, { data: { perDay: -1, unlimited: false },
     headers: { origin: new URL(operator.url()).origin } })).status()).toBe(400);
   await admin.close();
