@@ -8,12 +8,13 @@ export function carrierLabel(carrier: string | null, service: string | null) {
 }
 
 // The carrier's own tracking page for a tracking number. Prodigi's USPS link (TrackConfirmAction with
-// qtc_tLabels1) can open blank, so known carriers get their standard public link; others keep Prodigi's.
+// qtc_tLabels1) can open blank, so USPS (named, or a tools.usps.com link) gets tools.usps.com/tracking/<number> and
+// other known carriers their standard public link; others keep Prodigi's.
 export function trackingLink(carrier: string | null, trackingNumber: string | null, prodigiUrl: string | null) {
   const number = trackingNumber?.replace(/\s+/g, "");
   if (number && /^[A-Za-z0-9-]{6,40}$/.test(number)) {
     const name = carrier?.toLowerCase() ?? "";
-    if (/usps|postal service/.test(name)) return `https://tools.usps.com/go/TrackConfirmAction?tLabels=${number}`;
+    if (/usps|postal service/.test(name) || /^https:\/\/tools\.usps\.com\//.test(prodigiUrl ?? "")) return `https://tools.usps.com/tracking/${number}`;
     if (/\bups\b/.test(name)) return `https://www.ups.com/track?tracknum=${number}`;
     if (/fedex/.test(name)) return `https://www.fedex.com/fedextrack/?trknbr=${number}`;
     if (/dhl/.test(name)) return `https://www.dhl.com/us-en/home/tracking/tracking-express.html?tracking-id=${number}`;
