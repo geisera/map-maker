@@ -737,6 +737,20 @@ export async function accountOrders(email: string) {
     + "map_proofs!map_orders_proof_id_fkey(product,size),map_quotes!map_orders_quote_id_fkey(copies)&order=created_at.desc&limit=100");
 }
 
+// The admin's view of an account's orders: those placed with its email and those from its maps, newest first,
+// including unpaid and expired checkouts.
+export async function customerOrders(customerId: string, email: string) {
+  const pattern = email.replace(/[\\%_]/g, char => `\\${char}`);
+  const select = "&select=id,merchant_reference,status,fulfilment_status,total_cents,tax_cents,refunded_cents,currency,created_at,shipments,"
+    + "map_proofs!map_orders_proof_id_fkey(product,size),map_quotes!map_orders_quote_id_fkey(copies)";
+  const [byEmail, byMaps] = await Promise.all([
+    rest<AccountOrder[]>(`map_orders?customer->>email=ilike.${encodeURIComponent(pattern)}${select}&order=created_at.desc&limit=200`),
+    rest<AccountOrder[]>(`map_orders?map_projects.owner_user=${eq(customerId)}${select},map_projects!map_orders_project_id_fkey!inner(owner_user)&order=created_at.desc&limit=200`),
+  ]);
+  const orders = new Map([...byEmail, ...byMaps].map(order => [order.id, order]));
+  return [...orders.values()].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 200);
+}
+
 // The asset, if it belongs to a draft the customer saved or ordered from.
 export async function customerAsset(customerId: string, email: string, id: string) {
   const rows = await rest<{ object_key: string; role: string; project_id: string; map_projects: { title: string; owner_user: string | null } }[]>(

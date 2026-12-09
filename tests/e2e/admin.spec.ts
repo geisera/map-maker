@@ -299,3 +299,23 @@ test("the customer list searches, filters, sorts and pages through accounts", as
   expect((await anonymous.request.get(new URL("/api/admin/customers", page.url()).href)).status()).toBe(401);
   await anonymous.close();
 });
+
+test("a customer's orders show their status and tracking numbers", async ({ page }) => {
+  const email = `orders${Date.now()}@example.com`;
+  const row = await checkout(page);
+  expect((await pay(page, row, { email })).status()).toBe(204);
+  sql(`insert into public.map_customers (email) values ('${email}') on conflict do nothing`);
+  sql(`update public.map_orders set fulfilment_status = 'shipped', shipments = '[{"id":"sh_1","carrier":"USPS","service":"Ground","trackingNumber":"9400111899223197428490","trackingUrl":"https://tools.usps.com/go/TrackConfirmAction?tLabels=9400111899223197428490","dispatchedAt":"2026-12-08T15:00:00Z","status":"Shipped"}]'::jsonb where id = '${row.id}'`);
+  await signIn(page);
+  await page.goto("/admin/customers");
+  await page.getByLabel("Search by email").fill(email);
+  await page.getByRole("button", { name: email }).click();
+  const orders = page.getByRole("region", { name: "Orders" });
+  const line = orders.getByRole("row", { name: new RegExp(row.merchant_reference) });
+  await expect(line.getByRole("cell", { name: "Fine art poster, 12 × 18 in" })).toBeVisible();
+  await expect(line.getByText("Shipped")).toBeVisible();
+  await expect(line.getByText("USPS")).toBeVisible();
+  await expect(line.getByRole("link", { name: "9400111899223197428490" })).toHaveAttribute("href", /tLabels=9400111899223197428490/);
+  await line.getByRole("link", { name: row.merchant_reference }).click();
+  await expect(page).toHaveURL(new RegExp(`/admin/orders/${row.id}$`));
+});

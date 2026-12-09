@@ -4,10 +4,17 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeftIcon, ChevronDownIcon, ChevronUpIcon, ChevronUpDownIcon } from "@heroicons/react/20/solid";
 import { Alert, Badge, Button, Checkbox, Field, Input, Panel, Select } from "@/components/ui";
-import { money } from "./format";
+import { products, sizes } from "@/config/catalog";
+import { digitalFile, isDigital } from "@/config/digital";
+import { money, statusLabels, statusTone } from "./format";
 
 type Illustrations = { usedToday: number; total: number; perDay: number | null; unlimited: boolean };
-type Customer = { id: string; email: string; createdAt: string; illustrations: Illustrations };
+type CustomerOrder = {
+  id: string; reference: string; status: string; fulfilment: string; createdAt: string; totalCents: number; refundedCents: number;
+  currency: string; product: string | null; size: string | null; copies: number;
+  tracking: { carrier: string | null; number: string | null; url: string | null; dispatchedAt: string | null }[];
+};
+type Customer = { id: string; email: string; createdAt: string; illustrations: Illustrations; orders: CustomerOrder[] };
 type Defaults = { perDay: number; perAddress: number };
 type Row = {
   id: string; email: string; createdAt: string; lastSignInAt: string | null; maps: number; orders: number; spentCents: number;
@@ -34,6 +41,11 @@ const columns: { sort: Sort; label: string; numeric?: boolean }[] = [
   { sort: "spent", label: "Spent", numeric: true },
 ];
 const marketingLabels = { subscribed: ["Subscribed", "success"], unsubscribed: ["Unsubscribed", "neutral"], none: ["No consent", "neutral"] } as const;
+
+const paymentLabels: Record<string, string> = { pending_payment: "Not paid", expired: "Checkout expired", cancelled: "Cancelled" };
+const itemText = (order: CustomerOrder) => isDigital(order.product) ? digitalFile.label
+  : [products[order.product as keyof typeof products]?.label ?? order.product, sizes[order.size as keyof typeof sizes]?.label ?? order.size]
+    .filter(Boolean).join(", ") + (order.copies > 1 ? ` × ${order.copies}` : "");
 
 const json = (method: string, body: unknown) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const day = (iso: string | null) => iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—";
@@ -140,6 +152,44 @@ export function AdminCustomers() {
         <div><dt className="text-sm text-muted">All time</dt><dd className="text-lg font-semibold tabular-nums text-ink">{customer.illustrations.total}</dd></div>
         <div><dt className="text-sm text-muted">Allowance</dt><dd className="text-lg font-semibold text-ink">{allowanceText(customer.illustrations.perDay, customer.illustrations.unlimited, defaults)}</dd></div>
       </dl>
+      <section aria-labelledby="customer-orders-title" className="mt-6 border-t border-line pt-6">
+        <h3 id="customer-orders-title" className="text-base font-semibold text-ink">Orders</h3>
+        {customer.orders.length === 0 ? <p className="mt-2 text-sm text-muted">No orders.</p>
+          : <div className="mt-3 overflow-x-auto rounded-lg ring-1 ring-line">
+            <table className="min-w-full divide-y divide-line text-left text-sm">
+              <thead><tr className="text-muted">
+                <th scope="col" className="px-3 py-2 font-medium">Order</th>
+                <th scope="col" className="px-3 py-2 font-medium">Placed</th>
+                <th scope="col" className="px-3 py-2 font-medium">Item</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Total</th>
+                <th scope="col" className="px-3 py-2 font-medium">Status</th>
+                <th scope="col" className="px-3 py-2 font-medium">Tracking</th>
+              </tr></thead>
+              <tbody className="divide-y divide-line">
+                {customer.orders.map(order => <tr key={order.id} className="align-top">
+                  <td className="px-3 py-2 font-medium whitespace-nowrap">
+                    <Link href={`/admin/orders/${order.id}`} className="text-accent underline underline-offset-2">{order.reference}</Link>
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap text-muted">{day(order.createdAt)}</td>
+                  <td className="px-3 py-2 text-ink">{itemText(order)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-ink">{money(order.totalCents, order.currency)}</td>
+                  <td className="px-3 py-2"><div className="flex flex-wrap gap-1">
+                    {order.status === "paid"
+                      ? <Badge tone={statusTone(order.fulfilment)}>{statusLabels[order.fulfilment] ?? order.fulfilment}</Badge>
+                      : <Badge tone="neutral">{paymentLabels[order.status] ?? order.status}</Badge>}
+                    {order.refundedCents > 0 && <Badge tone="neutral">{order.refundedCents >= order.totalCents ? "Refunded" : "Part refunded"}</Badge>}
+                  </div></td>
+                  <td className="px-3 py-2">{order.tracking.length === 0 ? <span className="text-muted">—</span>
+                    : <ul className="space-y-1">{order.tracking.map((shipment, index) => <li key={index} className="whitespace-nowrap">
+                      {shipment.carrier && <span className="text-muted">{shipment.carrier} </span>}
+                      {shipment.url ? <a href={shipment.url} target="_blank" rel="noreferrer" className="text-accent underline underline-offset-2">{shipment.number ?? "Track"}</a>
+                        : <span className="font-mono text-ink">{shipment.number}</span>}
+                    </li>)}</ul>}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>}
+      </section>
       <form onSubmit={event => void save(event)} className="mt-6 space-y-4 border-t border-line pt-6">
         <Checkbox id="customer-unlimited" checked={unlimited} onChange={event => setUnlimited(event.target.checked)}
           label="No daily limit" description="For testing, or a customer you trust." />
