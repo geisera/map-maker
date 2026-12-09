@@ -3,11 +3,11 @@ import { illustrationsPerAddressPerDay, illustrationsPerVisitorPerDay } from "@/
 import { normalizeEmail } from "@/lib/accounts";
 import { adminFailure, requireAdmin } from "@/lib/admin-session";
 import { customerIllustrations } from "@/lib/illustration-limit";
-import { customerByEmail, customerFilters, customerList, customerSorts } from "@/lib/storage";
+import { customerByEmail, customerFilters, customerList, customerOrders, customerSorts } from "@/lib/storage";
 
 const customersPerPage = 25;
 
-// ?email=: one account's illustration allowance and use. Otherwise a page of the customer list:
+// ?email=: one account's illustration allowance and use, and its orders with their status and tracking. Otherwise a page of the customer list:
 // ?q= (part of an email), ?filter=, ?sort=, ?dir=asc|desc, ?page= (from 1).
 export async function GET(request: Request) {
   await connection();
@@ -36,8 +36,16 @@ export async function GET(request: Request) {
     if (!email) return Response.json({ error: "Enter a valid email address." }, { status: 400, headers });
     const customer = await customerByEmail(email);
     if (!customer) return Response.json({ defaults, customer: null }, { headers });
-    return Response.json({ defaults, customer: { id: customer.id, email: customer.email, createdAt: customer.created_at,
-      illustrations: await customerIllustrations(customer.id) } }, { headers });
+    const [illustrations, orders] = await Promise.all([customerIllustrations(customer.id), customerOrders(customer.id, customer.email)]);
+    return Response.json({ defaults, customer: { id: customer.id, email: customer.email, createdAt: customer.created_at, illustrations,
+      orders: orders.map(order => ({
+        id: order.id, reference: order.merchant_reference, status: order.status, fulfilment: order.fulfilment_status,
+        createdAt: order.created_at, totalCents: order.total_cents + order.tax_cents, refundedCents: order.refunded_cents,
+        currency: order.currency, product: order.map_proofs?.product ?? null, size: order.map_proofs?.size ?? null,
+        copies: order.map_quotes?.copies ?? 1,
+        tracking: (order.shipments ?? []).filter(shipment => shipment.trackingNumber || shipment.trackingUrl).map(shipment => ({
+          carrier: shipment.carrier, number: shipment.trackingNumber, url: shipment.trackingUrl, dispatchedAt: shipment.dispatchedAt })),
+      })) } }, { headers });
   } catch (error) {
     return adminFailure(error);
   }
