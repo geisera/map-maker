@@ -304,6 +304,8 @@ test("a customer's orders show their status and tracking numbers", async ({ page
   const email = `orders${Date.now()}@example.com`;
   const row = await checkout(page);
   expect((await pay(page, row, { email })).status()).toBe(204);
+  // Let the print go to Prodigi first, so nothing from this order reaches the next test.
+  await expect.poll(() => field(row.id, "fulfilment_status"), { timeout: 30_000 }).toBe("submitted");
   sql(`insert into public.map_customers (email) values ('${email}') on conflict do nothing`);
   sql(`update public.map_orders set fulfilment_status = 'shipped', shipments = '[{"id":"sh_1","carrier":"USPS","service":"Ground","trackingNumber":"9400111899223197428490","trackingUrl":"https://tools.usps.com/go/TrackConfirmAction?tLabels=9400111899223197428490","dispatchedAt":"2026-12-08T15:00:00Z","status":"Shipped"}]'::jsonb where id = '${row.id}'`);
   await signIn(page);
@@ -315,7 +317,7 @@ test("a customer's orders show their status and tracking numbers", async ({ page
   await expect(line.getByRole("cell", { name: "Fine art poster, 12 × 18 in" })).toBeVisible();
   await expect(line.getByText("Shipped")).toBeVisible();
   await expect(line.getByText("USPS")).toBeVisible();
-  await expect(line.getByRole("link", { name: "9400111899223197428490" })).toHaveAttribute("href", /tLabels=9400111899223197428490/);
+  await expect(line.getByRole("link", { name: "9400111899223197428490" })).toHaveAttribute("href", "https://tools.usps.com/tracking/9400111899223197428490");
   await line.getByRole("link", { name: row.merchant_reference }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/orders/${row.id}$`));
 });

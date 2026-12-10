@@ -3,6 +3,7 @@ import { illustrationsPerAddressPerDay, illustrationsPerVisitorPerDay } from "@/
 import { normalizeEmail } from "@/lib/accounts";
 import { adminFailure, requireAdmin } from "@/lib/admin-session";
 import { customerIllustrations } from "@/lib/illustration-limit";
+import { trackingLink } from "@/lib/shipping";
 import { customerByEmail, customerFilters, customerList, customerOrders, customerSorts } from "@/lib/storage";
 
 const customersPerPage = 25;
@@ -44,7 +45,8 @@ export async function GET(request: Request) {
         currency: order.currency, product: order.map_proofs?.product ?? null, size: order.map_proofs?.size ?? null,
         copies: order.map_quotes?.copies ?? 1,
         tracking: (order.shipments ?? []).filter(shipment => shipment.trackingNumber || shipment.trackingUrl).map(shipment => ({
-          carrier: shipment.carrier, number: shipment.trackingNumber, url: shipment.trackingUrl, dispatchedAt: shipment.dispatchedAt })),
+          carrier: shipment.carrier, number: shipment.trackingNumber, dispatchedAt: shipment.dispatchedAt,
+          url: trackingLink(shipment.carrier, shipment.trackingNumber, shipment.trackingUrl) })),
       })) } }, { headers });
   } catch (error) {
     return adminFailure(error);
