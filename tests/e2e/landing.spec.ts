@@ -35,7 +35,7 @@ test("the homepage sections come in order and every call to action is the same b
   const headings = await main.getByRole("heading", { level: 2 }).allTextContents();
   expect(headings).toEqual(["From sketch to map", "A world you made, hanging where you can see it.",
     "Before you start", "Your hand-drawn world, illustrated."]);
-  await expect(main.getByText("From your notebook to your wall")).toBeVisible();
+  await expect(main.getByText("From your notebook to your wall")).toHaveCount(0);
 
   const buttons = main.getByRole("link", { name: /^Illustrate my sketch/ });
   await expect(buttons).toHaveCount(3);

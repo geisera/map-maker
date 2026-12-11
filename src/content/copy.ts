@@ -27,7 +27,7 @@ export const copy = {
 };
 
 export const storefront = {
- brand: "Worldbuilder Maps", title: "Your hand-drawn world, illustrated.",
+ title: "Your hand-drawn world, illustrated.",
  intro: "Upload a sketch. Choose a style. Bring your map to life.",
  create: "Upload your sketch", gallery: "See examples", back: "Worldbuilder Maps",
  illustrate: "Illustrate my sketch", illustrateNote: "Upload a photo or scan to start.",
@@ -43,7 +43,6 @@ export const storefront = {
     { label: "In your hands", alt: "A woman at home holding the Emberfall Isles map as a framed poster." },
   ],
  wall: {
-  eyebrow: "From your notebook to your wall",
   title: "A world you made, hanging where you can see it.",
   body: "The map in your head deserves better than a folded page. Order your finished map as a fine art poster or a stretched canvas, printed to order and shipped to your door anywhere in the United States.",
   points: [
