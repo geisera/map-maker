@@ -17,6 +17,8 @@ type Row = {
   map_fulfilment_queue: { attempts: number; last_error: string | null } | null;
   // Not a real sale (unpaid, or paid in Stripe test mode), so it can be deleted.
   deletable: boolean;
+  // One per shipment with a tracking number or link.
+  tracking: { number: string | null; url: string | null }[];
 };
 
 export function AdminOrders() {
@@ -145,6 +147,7 @@ export function AdminOrders() {
             <th scope="col" className="px-4 py-3 font-medium">Customer</th>
             <th scope="col" className="px-4 py-3 font-medium">Status</th>
             <th scope="col" className="px-4 py-3 font-medium">Total</th>
+            <th scope="col" className="px-4 py-3 font-medium">Tracking</th>
             <th scope="col" className="px-4 py-3 font-medium" aria-sort={sort === "desc" ? "descending" : "ascending"}>
               <button type="button" onClick={() => { setOrders(null); setSort(sort === "desc" ? "asc" : "desc"); }}
                 className="inline-flex items-center gap-1 font-medium hover:text-ink"
@@ -170,6 +173,13 @@ export function AdminOrders() {
                 {order.map_fulfilment_queue?.last_error && <p className="mt-1 max-w-xs text-xs text-muted">{order.map_fulfilment_queue.last_error}</p>}
               </td>
               <td className="px-4 py-3 tabular-nums text-ink">{money(order.total_cents + order.tax_cents, order.currency)}</td>
+              <td className="px-4 py-3 whitespace-nowrap">{order.tracking.length === 0 ? <span className="text-muted">—</span>
+                : <ul className="space-y-1">{order.tracking.map((shipment, index) => <li key={index}>
+                  {shipment.url
+                    ? <a href={shipment.url} target="_blank" rel="noreferrer" className="text-accent underline underline-offset-2"
+                      aria-label={`Track ${order.merchant_reference}${order.tracking.length > 1 ? ` shipment ${index + 1}` : ""}${shipment.number ? ` (${shipment.number})` : ""}`}>Tracking</a>
+                    : <span className="font-mono text-xs text-ink">{shipment.number}</span>}
+                </li>)}</ul>}</td>
               <td className="px-4 py-3 whitespace-nowrap text-muted">{when(order.created_at)}</td>
               <td className="px-4 py-3 text-right">
                 {order.deletable && <Button variant="soft" disabled={deleting !== null} onClick={() => void remove(order)} aria-label={`Delete ${order.merchant_reference}`}>
