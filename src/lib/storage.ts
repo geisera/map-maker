@@ -508,6 +508,7 @@ export type OrderEvent = { id: number; kind: string; detail: Record<string, unkn
 export type AdminOrderSummary = Pick<FulfilmentOrder, "id" | "merchant_reference" | "status" | "fulfilment_status" | "total_cents"
   | "currency" | "refunded_cents" | "disputed_at" | "created_at" | "fulfilment_updated_at" | "prodigi_order_id" | "tax_cents" | "stripe_session_id"> & {
   paid_at: string | null;
+  shipments: Shipment[] | null;
   customer: Pick<Customer, "name" | "email"> | null;
   map_fulfilment_queue: Pick<QueueEntry, "attempts" | "last_error" | "next_attempt_at" | "done_at"> | null;
 };
@@ -531,7 +532,7 @@ function orderWhere({ filter, search, paidFrom, paidBefore }: OrderQuery) {
 // The orders shown in the admin table (at most 100, or 50 for a search).
 export async function adminOrders(query: OrderQuery) {
   return rest<AdminOrderSummary[]>(`map_orders?select=id,merchant_reference,status,fulfilment_status,total_cents,currency,`
-    + `refunded_cents,disputed_at,created_at,paid_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,stripe_session_id,`
+    + `refunded_cents,disputed_at,created_at,paid_at,fulfilment_updated_at,prodigi_order_id,tax_cents,customer,stripe_session_id,shipments,`
     + `map_fulfilment_queue(attempts,last_error,next_attempt_at,done_at)${orderWhere(query)}`
     + `&order=created_at.${query.sort ?? "desc"}&limit=${query.search !== undefined ? 50 : 100}`);
 }

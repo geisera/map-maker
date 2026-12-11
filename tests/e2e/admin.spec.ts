@@ -320,4 +320,10 @@ test("a customer's orders show their status and tracking numbers", async ({ page
   await expect(line.getByRole("link", { name: "9400111899223197428490" })).toHaveAttribute("href", "https://tools.usps.com/tracking/9400111899223197428490");
   await line.getByRole("link", { name: row.merchant_reference }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/orders/${row.id}$`));
+
+  // The orders table links each shipment's tracking too.
+  await page.goto("/admin");
+  await page.getByRole("navigation", { name: "Show" }).getByRole("button", { name: "All paid" }).click();
+  await expect(page.getByRole("link", { name: `Track ${row.merchant_reference} (9400111899223197428490)` }))
+    .toHaveAttribute("href", "https://tools.usps.com/tracking/9400111899223197428490");
 });
