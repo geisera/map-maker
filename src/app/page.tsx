@@ -32,8 +32,7 @@ export default function Home() {
         sections', so the gap down to the steps is the same as the gaps between the sections below. */}
     <section className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 sm:pt-24 sm:pb-20 lg:grid-cols-2 lg:px-8">
       <div>
-        <p className="text-sm font-semibold tracking-wide text-accent uppercase">{c.brand}</p>
-        <h1 className="mt-3 font-serif text-5xl font-semibold tracking-tight text-pretty text-ink sm:text-6xl">{c.title}</h1>
+        <h1 className="font-serif text-5xl font-semibold tracking-tight text-pretty text-ink sm:text-6xl">{c.title}</h1>
         <p className="mt-6 max-w-xl text-lg/8 text-pretty text-muted">{c.intro}</p>
         <div className="mt-10">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
@@ -86,8 +85,7 @@ export default function Home() {
           <figcaption className="mt-3 text-xs text-muted">{c.wall.note}</figcaption>
         </figure>
         <div>
-          <p className="text-sm font-semibold tracking-wide text-accent uppercase">{c.wall.eyebrow}</p>
-          <h2 id="wall" className="mt-3 font-serif text-3xl font-semibold tracking-tight text-pretty text-ink sm:text-4xl">{c.wall.title}</h2>
+          <h2 id="wall" className="font-serif text-3xl font-semibold tracking-tight text-pretty text-ink sm:text-4xl">{c.wall.title}</h2>
           <p className="mt-6 text-lg/8 text-pretty text-muted">{c.wall.body}</p>
           <ul className="mt-8 space-y-3">
             {c.wall.points.map(point => <li key={point} className="flex gap-3 text-base/7 text-ink">
